@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>폰 모캡 스튜디오</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap" />
+  <link rel="stylesheet" href="/css/studio.css" />
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/" } }
+  </script>
+</head>
+<body class="viewer">
+  <canvas id="stage" aria-label="3D 연습실 무대"></canvas>
+
+  <header class="masthead">
+    <h1>폰 모캡 스튜디오</h1>
+    <p class="lede">핸드폰 카메라 하나로 잡은 몸의 움직임이 이 무대로 실시간으로 넘어옵니다.</p>
+  </header>
+
+  <ul class="roster" id="roster" aria-label="무대 위 사람들"></ul>
+
+  <div class="corner">
+  <div class="recbar" id="recbar">
+    <button class="btn" id="rec"><span class="dot"></span><span id="recLabel">녹화</span></button>
+    <button class="btn" id="save" hidden>JSON 저장</button>
+  </div>
+
+  <section class="connect" id="connect" aria-labelledby="connectTitle">
+    <h2 id="connectTitle">폰 연결하기</h2>
+    <button class="fold" id="fold">접기</button>
+    <div class="qr"><img id="qr" alt="폰 캡처 페이지 QR 코드" /></div>
+    <p class="url" id="url">서버 정보를 불러오는 중</p>
+    <select id="ipSelect" hidden aria-label="네트워크 주소 선택"></select>
+    <ol>
+      <li>PC와 같은 와이파이에서 폰 카메라로 QR 스캔</li>
+      <li>"안전하지 않음" 경고가 뜨면 고급 → 계속 방문</li>
+      <li>폰을 2~3m 앞에 세우고 전신이 나오게 시작</li>
+    </ol>
+  </section>
+  <button class="connect-pill" id="unfold" hidden>폰 추가 연결</button>
+  </div>
+
+  <div class="empty" id="empty">
+    <p class="big">아직 무대가 비어 있어요</p>
+    <p>QR을 폰으로 스캔하거나, 녹화한 JSON을 끌어다 놓으면 여기서 움직입니다.</p>
+    <button class="btn" id="emptyDemo">데모 댄서 불러오기</button>
+  </div>
+
+  <nav class="dock" aria-label="무대 설정">
+    <button class="toggle" id="tMirror" aria-pressed="true" title="내 오른손이 화면 오른쪽에서 움직이도록">거울 모드</button>
+    <button class="toggle" id="tRoot" aria-pressed="true" title="화면 속 좌우 이동을 아바타 위치에 반영">좌우 이동</button>
+    <button class="toggle" id="tSkel" aria-pressed="false">뼈대 보기</button>
+    <span class="sep"></span>
+    <label class="slider">부드러움 <input type="range" id="smooth" min="0" max="1" step="0.05" value="0.45" /></label>
+    <span class="sep"></span>
+    <button class="toggle" id="tFront">정면 보기</button>
+    <button class="toggle" id="tDemo" aria-pressed="false">데모 댄서</button>
+  </nav>
+
+  <div class="dropzone" id="dropzone" hidden>녹화 파일을 놓으면 무대에서 다시 재생합니다</div>
+  <div class="toast" id="toast" hidden role="status"></div>
+
+  <script type="module" src="/js/viewer.js"></script>
+</body>
+</html>
