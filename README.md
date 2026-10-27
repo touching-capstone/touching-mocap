@@ -1,50 +1,43 @@
 # touching-mocap
 
-팀 터칭 — 일반 기기 기반 실시간 다시점 모션캡처 + 쌍방향 3D 댄스 레슨.
+팀 터칭 — 일반 스마트폰·웹캠으로 하는 실시간 다시점 모션캡처 + 강사 ⇄ 학생 쌍방향 3D 댄스 레슨.
 
-## 처음 한 번: 개발 환경 설치 (macOS)
+> 싸게 찍고, 적게 찍어도 정확하게, 서로 보며 가르친다.
+
+- 파이프라인·코어 기술: [`docs/pipeline.md`](docs/pipeline.md)
+- 로드맵(마일스톤): [`docs/roadmap.md`](docs/roadmap.md)
+- 용어집: [`docs/glossary.md`](docs/glossary.md)
+- 데이터 계약: [`shared/schema/README.md`](shared/schema/README.md)
+
+## 개발 환경 (macOS)
 ```bash
-# 1) 필수 도구
-brew install git node uv          # Node 22 이상 필요: node -v 로 확인
-curl -fsSL https://claude.ai/install.sh | bash    # Claude Code (공식 설치 스크립트)
-
-# 2) 저장소 받기
-git clone <저장소 주소> touching-mocap
+brew install git node uv gh
+curl -fsSL https://claude.ai/install.sh | bash
+gh auth login
+git clone https://github.com/rhslxkd/touching-mocap.git
 cd touching-mocap
-
-# 3) 의존성 설치
-npm install                        # 웹 + hub
-uv sync --project server/engine    # Python 엔진 (Python 3.11 자동 설치)
-
-# 4) 잘 깔렸는지 확인
-npm run check
-npm run smoke
+uv sync --project server/engine
 ```
-Windows는 Node 22, Git, uv를 각 공식 사이트에서 설치하면 같은 명령으로 동작한다.
+- Node 22 이상 (`node -v`), Python은 uv가 3.11을 알아서 설치한다.
+- 학습(캡2)은 NVIDIA GPU(연구실·학교·Colab)에서 한다.
+- 터미널에 명령을 붙여 넣을 때 `#` 주석은 빼고 넣는다 (zsh는 기본적으로 `#`을 주석으로 처리하지 않는다).
 
-## 실행
-```bash
-npm run dev       # hub 실행
-```
-- PC: http://localhost:8080 (3D 뷰어)
-- 폰: 터미널에 뜨는 QR 스캔 → `https://<PC IP>:8443/capture` (PC와 같은 와이파이)
-  - 첫 접속 "안전하지 않음" 경고 → 고급 → 계속 방문
-- 폰 없이 확인: 다른 터미널에서 `npm run fake` 또는 뷰어의 "데모 댄서"
-- 엔진(Python) 연결 확인: `uv run --project server/engine touching-engine`
+## 협업
+1. GitHub 이슈에서 할 일을 골라 본인을 Assignee로 지정
+2. `git switch -c feat/<이슈번호>-요약`
+3. 작업 → `git push -u origin HEAD` → PR 생성 (본문에 `Closes #이슈번호`)
+4. 상대 개발자 리뷰 → 머지 → `git switch main && git pull`
 
-## 협업 규칙
-- `main` 직접 수정 금지 → `feat/…` 브랜치 → PR → 상대방 리뷰 → 머지
-- 작업 시작 전 `git pull`, PR 전 `npm run check && npm run smoke`
-- 데이터 형식을 바꿀 때는 [`shared/schema/README.md`](shared/schema/README.md) 규칙을 따른다
-- Claude Code는 저장소의 `CLAUDE.md`와 `.claude/settings.json`을 같이 읽는다. 팀 규칙을 바꾸려면 이 파일을 고쳐 PR로 올린다.
-  개인 설정은 `.claude/settings.local.json`, `CLAUDE.local.md`에 둔다 (git 제외)
+**Claude Code**: 저장소의 `CLAUDE.md`(규칙·파이프라인)와 `.claude/settings.json`(공용 권한)을 둘 다 자동으로 읽는다.
+팀 규칙을 바꾸려면 이 파일들을 고쳐 PR로 올린다. 개인 설정은 `.claude/settings.local.json`, `CLAUDE.local.md` (git 제외).
 
 ## 폴더
-| 경로 | 내용 |
-|---|---|
-| `apps/web` | 폰 촬영 페이지 + 3D 뷰어 |
-| `server/hub` | 실시간 중계 서버 (Node) |
-| `server/engine` | 3D 엔진 (Python, uv) |
-| `shared/schema` | 데이터 표준 포맷 |
-| `ml` | 학습 (캡스톤 2) |
-| `data` | 녹화·데이터셋 (git 제외) |
+| 경로 | 내용 | 담당 |
+|---|---|---|
+| `apps/capture` | 촬영 + 2D 관절 추출 | B + A |
+| `apps/viewer` | 강사·학생 3D 화면, 영상통화, 고스트 | A |
+| `server/hub` | 실시간 중계 + 시계 동기화 | A |
+| `server/engine` | 3D 복원 · 보정 · 리타게팅 (Python) | B |
+| `ml` | 모델 학습 (캡스톤 2) | B |
+| `shared/schema` | 데이터 계약 | A + B |
+| `data` | 녹화·데이터셋 (git 제외) | |
