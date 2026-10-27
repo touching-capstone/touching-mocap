@@ -1,0 +1,25 @@
+# 의존성 / 가상환경
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+
+# 로컬 생성물 (hub)
+server/hub/.cert/
+server/hub/models/
+*.part
+
+# 데이터 (README만 포함)
+data/*
+!data/README.md
+
+# 개인 설정
+.claude/settings.local.json
+CLAUDE.local.md
+.env
+.env.*
+
+# OS / 에디터
+.DS_Store
+.vscode/
+.idea/
