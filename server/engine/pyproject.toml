@@ -1,16 +1,12 @@
 [project]
 name = "touching-engine"
 version = "0.1.0"
-description = "3D 엔진: 다시점 합치기(삼각측량), 보정, 리타게팅 계산. hub에 뷰어로 붙어 포즈 프레임을 받는다."
+description = "3D 엔진: 공통 시간축 보간, 삼각측량, 제약 보정, 리타게팅 계산"
 authors = [{ name = "rhslxkd" }]
 requires-python = ">=3.11"
 dependencies = [
     "numpy>=1.26",
-    "websockets>=13",
 ]
-
-[project.scripts]
-touching-engine = "touching_engine.listen:main"
 
 [build-system]
 requires = ["uv_build>=0.11,<0.12"]

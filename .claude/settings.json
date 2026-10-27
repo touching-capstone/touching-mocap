@@ -1,23 +1,25 @@
 {
   "permissions": {
     "allow": [
-      "Bash(npm run *)",
-      "Bash(npm install)",
-      "Bash(npm ls *)",
       "Bash(uv sync *)",
       "Bash(uv run *)",
       "Bash(uv lock)",
+      "Bash(npm run *)",
       "Bash(git status)",
       "Bash(git diff *)",
       "Bash(git log *)",
-      "Bash(git branch *)"
+      "Bash(git branch *)",
+      "Bash(gh issue view *)",
+      "Bash(gh issue list *)",
+      "Bash(gh pr view *)",
+      "Bash(gh pr list *)"
     ],
     "deny": [
       "Bash(git push --force *)",
       "Bash(git push -f *)",
       "Read(./.env)",
       "Read(./.env.*)",
-      "Read(./server/hub/.cert/**)"
+      "Read(./**/.cert/**)"
     ]
   }
 }

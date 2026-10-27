@@ -4,12 +4,12 @@ node_modules/
 __pycache__/
 *.pyc
 
-# 로컬 생성물 (hub)
-server/hub/.cert/
-server/hub/models/
-*.part
-
-# 데이터 (README만 포함)
+# 인증서 · 모델 가중치 · 데이터
+.cert/
+*.task
+*.onnx
+*.pt
+*.pth
 data/*
 !data/README.md
 
