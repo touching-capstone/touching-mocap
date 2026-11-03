@@ -38,7 +38,7 @@ def main():
 
     branch = git("rev-parse", "--abbrev-ref", "HEAD")
     if branch:
-        out.append(f"- 현재 브랜치: {branch}" + (" (main에서 직접 작업 금지 → feat/역할-내용 브랜치를 만들 것)" if branch == "main" else ""))
+        out.append(f"- 현재 브랜치: {branch}" + (" (main에서 직접 작업 금지 → /start로 이번 주 이슈 브랜치 <번호>-<역할>-<영어> 만들기)" if branch == "main" else ""))
 
     try:
         git("fetch", "--quiet", "origin", "main", timeout=10)
