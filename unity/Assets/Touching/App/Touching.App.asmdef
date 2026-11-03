@@ -1,0 +1,17 @@
+{
+    "name": "Touching.App",
+    "rootNamespace": "Touching.App",
+    "references": [
+        "Touching.Core",
+        "Touching.Engine"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
