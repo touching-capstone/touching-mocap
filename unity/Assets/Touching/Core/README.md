@@ -1,0 +1,9 @@
+# Core (공통 약속) — 주인 B
+
+모든 덩어리가 공유하는 정의. **Unity 기능을 쓰지 않는다**(asmdef의 No Engine References) → Unity 없이도 테스트 가능.
+
+- `Pose/Joints17.cs` — 17관절 이름·순서·부모
+- `Pose/PoseFrame.cs` — 한 순간의 자세 (시각, 51개 좌표, 못 잡은 관절 표시)
+- `Pose/PoseCodec.cs` — PoseFrame ↔ 222바이트 (LiveKit 데이터 패킷)
+
+여기를 바꾸면 폰·엔진·상대 앱이 모두 영향을 받는다 → `shared/schema/README.md` 규칙대로.
