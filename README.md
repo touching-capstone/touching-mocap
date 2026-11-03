@@ -118,35 +118,42 @@ Core ← Engine ← App 화면(App)은 엔진을 쓰고, 엔진은 화면을 모
 ## 매일 작업 순서
 
 ```
-main 받기 → 내 브랜치 만들기 → 작업 → 커밋 → 올리기 → PR
+이슈 고르기 → 이슈에서 브랜치 만들기 → 작업 → 커밋 → push → PR 열기 → (현수가 확인·합치기)
 ```
 
-**GitHub Desktop**
-1. Current branch: `main` → **Fetch origin / Pull**
-2. Current branch → New branch → `feat/A-rtmw-ios` 같이 이름
-3. Unity에서 작업 → 저장
-4. 왼쪽 변경 목록 확인 → 요약 쓰고 **Commit**
-5. **Push origin** → **Create Pull Request**
+**규칙: 일(이슈) 하나 = 브랜치 하나.** 사람마다 하나가 아니다. 1~3일 쓰고 합친 뒤 지운다.
+브랜치 이름: **`<이슈번호>-<역할>-<영어 짧은 이름>`** — 예: `27-A-rtmw-speed`, `29-C-livekit-connect`, `65-B-frame2d-schema` (한글 금지: 터미널·Windows에서 깨짐)
 
-**터미널**
-```
-git checkout main
-git pull
-git checkout -b feat/A-rtmw-ios
-git add .
-git commit -m "RTMW 아이폰 실행 테스트"
-git push -u origin feat/A-rtmw-ios
-```
-그다음 GitHub 웹에서 Pull Request 생성 → 리뷰어 지정. **화·금에 B가 main에 합친다.**
+| 누가 | 어디까지 |
+|---|---|
+| 범관 · 민채 (각자 개발) | 브랜치 만들기 → 개발 → push → **PR 열기** |
+| 현수 (코드 관리) | PR 확인 → **화·금에 main에 합치기** |
 
-브랜치 이름: `feat/역할-내용` (기능), `fix/역할-내용` (버그). 예: `feat/C-livekit-room`, `fix/B-head-outlier`
-PR 본문 첫 줄에 `Closes #이슈번호` → 머지되면 이슈가 자동으로 닫힌다.
+**방법 1 — Claude (추천):** `/start` → 이번 주 내 이슈로 브랜치 이름을 제안하고 만들어 준다 → 작업 → `/handoff` → 커밋·push·PR까지
+
+**방법 2 — GitHub 이슈 화면**
+1. 이슈(예: #27) 열기 → 오른쪽 **Development** → **Create a branch**
+2. 이름을 `27-A-rtmw-speed` 형식으로 고치고 → **Create branch**
+3. 화면에 나오는 명령을 터미널에 붙여 넣기
+   ```
+   git fetch origin
+   git checkout 27-A-rtmw-speed
+   ```
+4. 작업 → 커밋 → push
+   ```
+   git add .
+   git commit -m "RTMW-m 아이폰 추론 속도 측정"
+   git push
+   ```
+5. GitHub에서 **Compare & pull request** → PR 열기 (이슈에서 만든 브랜치라 이슈와 자동 연결, 합쳐지면 이슈가 자동으로 닫힘)
+
+**방법 3 — GitHub Desktop:** 방법 2의 1~2로 브랜치를 만든 뒤 Fetch origin → Current branch에서 그 브랜치 선택 → 작업 → Commit → Push origin → **Create Pull Request**
 
 **main의 최신 내용을 내 브랜치로 가져오기** (합치기 날 이후에 꼭)
 ```
 git checkout main
 git pull
-git checkout feat/A-rtmw-ios
+git checkout 27-A-rtmw-speed
 git merge main
 ```
 GitHub Desktop: Branch 메뉴 → **Update from main**
