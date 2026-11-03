@@ -1,7 +1,7 @@
 # 폴더 주인 → 이 폴더를 바꾼 PR에 자동으로 리뷰 요청
-# 팀원 초대 후 각 역할 줄에 GitHub 아이디를 채운다 (아이디가 없는 줄은 주석 처리)
+# A 범관 bumkwanson · B 현수 rhslxkd · C 민채 badminchae · D 민지 dddhkk · E 예찬 kych0322
 
-# B — Core·Engine·Editor·도구·저장소 설정
+# B 현수 — Core·Engine·Editor·도구·저장소 설정
 /unity/Assets/Touching/Core/    @rhslxkd
 /unity/Assets/Touching/Engine/  @rhslxkd
 /unity/Assets/Touching/Editor/  @rhslxkd
@@ -14,19 +14,20 @@
 /.github/                       @rhslxkd
 /CLAUDE.md                      @rhslxkd
 
-# A — 폰 앱·학습
-# /unity/Assets/Touching/Phone/              (A 아이디)
-# /unity/Assets/Touching/Scenes/Phone.unity  (A 아이디)
-# /ml/                                       (A 아이디)
+# A 범관 — 폰 앱·학습
+/unity/Assets/Touching/Phone/              @bumkwanson
+/unity/Assets/Touching/Scenes/Phone.unity  @bumkwanson
+/unity/Assets/StreamingAssets/Models/      @bumkwanson
+/ml/                                       @bumkwanson
 
-# C — 노트북 앱·서버
-# /unity/Assets/Touching/App/                (C 아이디)
-# /unity/Assets/Touching/Art/                (C 아이디)
-# /unity/Assets/Touching/Scenes/Desktop.unity (C 아이디)
-# /server/                                   (C 아이디)
+# C 민채 — 노트북 앱·서버 (Art는 민지 디자인을 민채가 넣음 → 둘 다)
+/unity/Assets/Touching/App/                 @badminchae
+/unity/Assets/Touching/Scenes/Desktop.unity @badminchae
+/unity/Assets/Touching/Art/                 @badminchae @dddhkk
+/server/                                    @badminchae
 
-# D — 디자인
-# /design/                                   (D 아이디)
+# D 민지 — 디자인
+/design/                                    @dddhkk
 
-# E — 리서치
-# /research/                                 (E 아이디)
+# E 예찬 — 리서치
+/research/                                  @kych0322
