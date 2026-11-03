@@ -39,5 +39,5 @@ asmdef 참조 방향: `Core ← Phone`, `Core ← Engine ← App`. 이 방향을
 - 사용자에게 보이는 문구는 한국어.
 
 ## 참고
-- Unity 버전: `unity/ProjectSettings/ProjectVersion.txt` (Unity 6.3 LTS). 모두 같은 버전을 쓴다.
+- Unity 버전: `unity/ProjectSettings/ProjectVersion.txt` (Unity 6.3 LTS, 6000.3.27f2). 모두 같은 버전을 쓴다.
 - MediaPipe 단안 프로토타입(비교 기준선): git 태그 `prototype-mediapipe`
