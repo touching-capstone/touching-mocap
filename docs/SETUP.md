@@ -105,6 +105,7 @@ Unity Hub → Add → `touching-test/unity` → Console 에러 없음 + `Touchin
 4. Unity Hub → Add → touching-mocap/unity 폴더 열기 (첫 실행 5~10분)
 5. 상단에 Touching 메뉴 보이면 성공 → 단톡에 ✅
 
+규칙: 설치 순서: docs/INSTALL.md (Mac/Windows 따로)
 규칙: README의 "규칙 5개" 꼭 읽기
 - 내 폴더 + 내 Sandbox 씬만 수정
 - main 직접 push 금지 → 브랜치 + PR (화·금 합침)
