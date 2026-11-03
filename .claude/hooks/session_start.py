@@ -9,7 +9,7 @@ import os
 import subprocess
 import sys
 
-ROLE_NAME = {"A": "A(폰 앱)", "B": "B(엔진·코드 관리)", "C": "C(노트북 앱·서버)", "D": "D(디자인)", "E": "E(리서치)"}
+ROLE_NAME = {"A": "A 범관(폰 앱)", "B": "B 현수(엔진·코드 관리)", "C": "C 민채(노트북 앱·서버)", "D": "D(디자인)", "E": "E(리서치)"}
 WATCH = [
     ("unity/Assets/Touching/Core/", "데이터 약속(Core)"),
     ("shared/schema/", "데이터 약속 문서"),
@@ -62,7 +62,7 @@ def main():
         n = len(dirty.splitlines())
         out.append(f"- 커밋 안 한 변경 {n}개 있음 (pull·merge 전에 commit 필요)")
 
-    out.append("- 팀 진행 상황: docs/STATUS.md / 결정 기록: docs/decisions/ / 작업 시작 /start, 끝 /handoff")
+    out.append("- 이번 주 내 계획: docs/PLAN.md / 팀 진행 상황: docs/STATUS.md / 결정 기록: docs/decisions/ / 작업 시작 /start, 끝 /handoff")
     print("\n".join(out))
     return 0
 
