@@ -1,0 +1,21 @@
+{
+    "name": "Touching.Editor",
+    "rootNamespace": "Touching.EditorTools",
+    "references": [
+        "Touching.Core",
+        "Touching.Engine",
+        "Touching.Phone",
+        "Touching.App"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

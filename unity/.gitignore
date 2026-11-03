@@ -1,0 +1,55 @@
+# Unity가 각자 컴퓨터에서 다시 만드는 폴더 (절대 올리지 않음)
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# IDE가 만드는 파일 (Rider, Visual Studio, VS Code)
+.vs/
+.vscode/
+.idea/
+.gradle/
+*.csproj
+*.unityproj
+*.sln
+*.slnx
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+/[Aa]ssets/Plugins/Editor/JetBrains*
+
+# 빌드 결과물
+*.apk
+*.aab
+*.app
+*.ipa
+/[Bb]uilds/
+crashlytics-build.properties
+
+# 기타
+sysinfo.txt
+mono_crash.*
+*.unitypackage
+*.unitypackage.meta
+
+# 관절 모델 파일 (용량이 커서 git에 안 올림 → StreamingAssets/Models/README.md 참고)
+/[Aa]ssets/StreamingAssets/Models/*
+!/[Aa]ssets/StreamingAssets/Models/README.md
+!/[Aa]ssets/StreamingAssets/Models/README.md.meta
+!/[Aa]ssets/StreamingAssets/Models.meta

@@ -1,38 +1,43 @@
 # touching-mocap
 
-캡스톤 팀 **터칭**: 일반 기기(스마트폰·웹캠) 여러 대로 실시간 3D 모션캡처를 하고,
-강사 ⇄ 학생이 서로의 3D 동작을 보며 춤을 가르치는 원격 댄스 레슨 서비스.
-
-지금은 **구현 전 뼈대** 상태다. 각 폴더 README에 역할·입출력·기술·완료 기준이 있고, 코드는 마일스톤 순서대로 채운다.
+캡스톤 팀 **터칭**: 폰 여러 대로 춤추는 사람의 3D 관절을 실시간으로 만들고, 원격의 강사 ⇄ 학생이
+서로의 3D 캐릭터를 돌려 보며 춤을 가르치는 서비스. 영상이 아니라 **관절 좌표**를 보낸다.
 
 ## 파이프라인과 코어 기술 (전체 내용)
 @docs/pipeline.md
 
-## 폴더
-| 경로 | 파이프라인 단계 | 담당 |
-|---|---|---|
-| `apps/capture` | 촬영 → 2D 추출 (RTMW) | B + A |
-| `server/hub` | 중계 · 시계 동기화 · 방 관리 | A |
-| `server/engine` | 보간 → 삼각측량 → 보정 → 리타게팅 계산 (Python, uv) | B |
-| `apps/viewer` | 3D 화면 · 쌍방향 공유 · 영상통화 · 고스트 | A |
-| `ml` | 캡2 lifting 모델 학습 | B |
-| `shared/schema` | 데이터 계약 — A와 B의 유일한 접점 | A + B |
-| `data` | 녹화·데이터셋 (git 제외) | |
+## 구조 (2026-11-03 Unity 전환)
+**Unity 프로젝트 하나(`unity/`)에서 앱 두 개를 빌드한다**: 폰 앱(`Phone` 씬, iOS/Android) · 노트북 앱(`Desktop` 씬, Mac/Windows).
+앱 서버는 별도 Spring Boot(`server/`).
 
-- 로드맵(마일스톤): `docs/roadmap.md` — GitHub 마일스톤·이슈와 1:1 대응
-- 용어집: `docs/glossary.md`
-- 역할: A = 실시간 시스템, B = 비전·AI
+| 경로 | 내용 | 주인 |
+|---|---|---|
+| `unity/Assets/Touching/Core` | 공통 약속: 17관절, PoseFrame, PoseCodec. **UnityEngine 참조 금지**(asmdef noEngineReferences) | B |
+| `unity/Assets/Touching/Phone` | 카메라(AR Foundation) → RTMW 2D → UDP 전송, QR, 시계 동기화 | A |
+| `unity/Assets/Touching/Engine` | 수신 → 시간 맞추기 → 보정 → 삼각측량 → 17관절 → 리타게팅 | B |
+| `unity/Assets/Touching/App` | 노트북 앱 화면, LiveKit, 서버 연결, 교육 기능 UI | C |
+| `unity/Assets/Touching/Editor` | 상단 `Touching` 메뉴 (처음 설정, 씬 열기, 빌드) | B |
+| `server/` | Spring Boot: 로그인, 레슨 방, LiveKit 토큰, 클립 저장 | C |
+| `tools/` | Python: 가짜 mocap 서버, 변환기 | B |
+| `ml/` | 캡2 학습 (1~2대 → 3D) | A → B |
+| `shared/schema` | 데이터 약속 문서 | B |
+| `design/`, `research/` | Figma 링크·화면 목록 / 인터뷰·테스트 결과 | D / E |
+| `legacy/` | 예전 웹 뼈대 (수정 금지) | |
+
+asmdef 참조 방향: `Core ← Phone`, `Core ← Engine ← App`. 이 방향을 거스르는 참조를 추가하지 않는다.
 
 ## 작업 규칙
-- 작업은 GitHub 이슈 단위로 한다. 시작 전 해당 폴더 README의 완료 기준을 확인한다.
-- `main`에 직접 커밋하지 않는다. `feat/<이슈번호>-요약` 브랜치 → PR(`Closes #번호`) → 상대 개발자 리뷰 → 머지.
-- `shared/schema`를 바꾸는 변경은 보내는 쪽·받는 쪽 코드를 같은 PR에서 함께 고친다.
-- 새 폴더에 코드를 시작하면 그 폴더 README에 실행 방법을 적고, 이 파일의 폴더 표를 갱신한다.
+- `main`에 직접 커밋하지 않는다. `feat/역할-요약` 브랜치 → PR(`Closes #번호`) → 리뷰 → B가 화·금에 머지.
+- 각자 자기 폴더와 자기 `Sandbox_X` 씬만 수정한다. `Phone.unity`는 A, `Desktop.unity`는 C만 수정한다. 기능은 프리팹으로 넘긴다.
+- `.meta` 파일은 항상 같이 커밋한다. Unity 에셋을 git 명령으로 옮기거나 지우지 말고 Unity 에디터에서 한다.
+- `Core/`·`shared/schema`를 바꾸는 변경은 보내는 쪽·받는 쪽 코드를 같은 PR에서 함께 고치고, 형식이 바뀌면 `PoseCodec.Version`을 올린다.
+- Core는 순수 C#으로 유지한다 (Unity 없이 테스트 가능해야 함).
 - 결정한 기술을 바꿀 때는 `docs/pipeline.md`를 먼저 고치고 이유를 PR에 적는다.
 - 실시간 경로는 지연이 중요하다. 프레임을 쌓아 두지 말고 밀리면 버린다.
-- 영상은 기기 밖으로 보내지 않는다 (관절 좌표만). 참가자 데이터는 `data/`에만 둔다.
-- Python 의존성은 `uv add --project <프로젝트>`로 추가하고 `uv.lock`을 같이 커밋한다.
+- 영상은 기기 밖으로 보내지 않는다 (관절 좌표만). 참가자 데이터는 `data/`(git 제외)에만 둔다.
+- 모델 가중치·녹화·비밀 키(LiveKit API 키 등)는 커밋하지 않는다.
 - 사용자에게 보이는 문구는 한국어.
 
 ## 참고
-- MediaPipe 단안 프로토타입(비교 기준선)은 git 태그 `prototype-mediapipe`에 있다: `git checkout prototype-mediapipe`
+- Unity 버전: `unity/ProjectSettings/ProjectVersion.txt` (Unity 6.3 LTS). 모두 같은 버전을 쓴다.
+- MediaPipe 단안 프로토타입(비교 기준선): git 태그 `prototype-mediapipe`
