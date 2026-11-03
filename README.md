@@ -46,11 +46,19 @@ Core ← Engine ← App 화면(App)은 엔진을 쓰고, 엔진은 화면을 모
 
 ## 처음 한 번: 설치 (개발 A·B·C)
 
-1. **Unity Hub** 설치 → Installs → Install Editor → **Unity `6000.3.27f2`** (← 프로젝트 버전, 정확히 같은 번호)
-   - 모듈 체크: `iOS Build Support`(Mac만), `Android Build Support`(OpenJDK·SDK·NDK 포함), 자기 OS의 `Build Support`
+1. **Unity Hub** 설치 → Installs → Install Editor → **Unity 6.3 LTS `6000.3.27f2`** (← 정확히 같은 번호. 6.6 Recommended 아님)
+   - 모듈 (내 OS에 맞게):
+
+     | 모듈 | Mac | Windows |
+     |---|---|---|
+     | Android Build Support + OpenJDK + Android SDK & NDK Tools | ✅ | ✅ |
+     | iOS Build Support | ✅ | ❌ (아이폰 빌드는 Mac에서만 가능) |
+     | Mac Build Support (IL2CPP) | ✅ | ❌ |
+     | Windows Build Support (Mono) | 선택 | 기본 포함 |
+     | tvOS·visionOS·Linux·Web·Dedicated Server·언어 팩 | ❌ | ❌ |
 2. **Git + Git LFS**
    - Mac: `brew install git git-lfs`
-   - Windows: [git-scm.com](https://git-scm.com) 설치 (LFS 포함)
+   - Windows: [git-scm.com](https://git-scm.com) 설치 (LFS 포함, 설치 옵션은 기본값 그대로)
    - 그다음 한 번: `git lfs install`
 3. (터미널이 낯설면) **GitHub Desktop** 설치 → GitHub 로그인
 4. 저장소 받기: GitHub Desktop → File → Clone repository → `touching-mocap`
@@ -58,8 +66,16 @@ Core ← Engine ← App 화면(App)은 엔진을 쓰고, 엔진은 화면을 모
    ```
    git clone https://github.com/rhslxkd/touching-mocap.git
    ```
+   - **Windows는 `C:\dev\touching-mocap` 처럼 짧고 영어로만 된 경로에** 받는다.
+     바탕화면·문서 폴더(경로에 한글 사용자 이름이 들어감)나 OneDrive 폴더는 안 됨 → Android 빌드 실패, 경로 길이 초과의 원인
 5. Unity Hub → Projects → **Add → Add project from disk** → `touching-mocap/unity` 폴더 선택
 6. 처음 열 때 5~10분 걸린다 (Library 폴더를 만드는 중). 다 열리면 상단 메뉴에 **Touching**이 보이면 성공
+
+### Mac · Windows 섞여 있을 때 알아 둘 것
+- **아이폰 앱 빌드·실행은 Mac에서만** 된다. Windows 팀원은 안드로이드 폰으로 테스트하고, 아이폰 빌드는 Mac 팀원이 맡는다.
+- 노트북 앱은 Mac 빌드는 Mac에서, Windows 빌드는 Windows에서 하는 게 가장 안전하다.
+- 줄바꿈(CRLF/LF)은 `.gitattributes`가 자동으로 맞춘다. 따로 설정하지 않는다.
+- 파일 이름의 대소문자만 바꾸지 않는다 (Mac·Windows 모두 대소문자를 구분하지 않아 git이 헷갈린다). 바꿔야 하면 Unity에서 다른 이름으로 바꿨다가 다시 바꾼다.
 
 **디자인 D · 리서치 E**: Unity 설치 불필요. GitHub 계정만 있으면 된다 (이슈·보드·`design/`·`research/` 폴더).
 

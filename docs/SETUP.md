@@ -97,8 +97,9 @@ Unity Hub → Add → `touching-test/unity` → Console 에러 없음 + `Touchin
 [터칭 개발 환경] 저장소 준비 완료 — Unity 6로 전환했습니다
 
 개발(A·B·C)
-1. Unity Hub → Unity 6000.3.27f2 설치 (번호 정확히 같게!)
-   모듈: iOS(맥만) / Android / 내 컴퓨터 OS Build Support
+1. Unity Hub → Unity 6.3 LTS 6000.3.27f2 설치 (번호 정확히 같게! 6.6 아님)
+   모듈: Android(+OpenJDK, SDK & NDK 하위 2개 꼭) / 맥이면 iOS·Mac(IL2CPP) 추가
+   Windows는 C:\dev 처럼 한글 없는 짧은 경로에 clone
 2. Git LFS 설치 후 터미널에서 git lfs install 한 번
 3. GitHub 초대 수락 → touching-mocap clone
 4. Unity Hub → Add → touching-mocap/unity 폴더 열기 (첫 실행 5~10분)
