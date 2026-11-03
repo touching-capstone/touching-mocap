@@ -90,7 +90,7 @@ Core ← Engine ← App 화면(App)은 엔진을 쓰고, 엔진은 화면을 모
 4. clone → Unity Hub **Add → `touching-mocap/unity`** → 상단 **Touching** 메뉴가 보이면 성공
    - **Windows는 `C:\dev`처럼 짧고 한글 없는 경로에** clone (바탕화면·문서·OneDrive ❌)
 
-**디자인 D · 리서치 E**: Unity 설치 불필요. GitHub 계정만 있으면 된다 (이슈·보드·`design/`·`research/` 폴더).
+**디자인 D · 리서치 E**: Unity 설치 불필요. GitHub 계정만 있으면 된다 (이슈·`design/`·`research/` 폴더).
 
 ### Mac · Windows 섞여 있을 때 알아 둘 것
 - **아이폰 앱 빌드·실행은 Mac에서만** 된다 → 폰 앱 담당 A는 Mac. Windows 팀원은 안드로이드 폰으로 테스트한다.
@@ -107,7 +107,7 @@ Core ← Engine ← App 화면(App)은 엔진을 쓰고, 엔진은 화면을 모
 | **B** | 현수 | `rhslxkd` | Core, Engine(시간 맞추기·카메라 위치 계산·삼각측량·보정·리타게팅), `tools/` | **코드 관리**: PR 리뷰·머지(화·금), **통합 빌드**(금) | Mac |
 | **C** | 민채 | (초대 후) | 노트북 앱(App): 화면, LiveKit, 교육 기능 UI · 앱 서버(`server/`) | Desktop 씬 주인 | Mac / Windows |
 | **D** |  | (초대 후) | 더미 캐릭터 남·여 디자인 + 리깅 (Humanoid, `Art/Characters/`) | 화면 디자인, 전시 흐름·전시 공간 디자인, A의 카메라 성능 테스트 지원 | 아무거나 |
-| **E** |  | (초대 후) | — | 리서치·인터뷰, 보드·회의 관리, 디자인 지원, 전시 흐름·전시 공간 디자인, A의 카메라 성능 테스트 지원 | 아무거나 |
+| **E** | 예찬 | (초대 후) | — | 전문가 인터뷰, 사용성 테스트, 회의 관리, 지원금 집행, 디자인 지원, 전시 흐름·전시 공간 디자인, A의 카메라 성능 테스트 지원 | 아무거나 |
 
 **시연 PC**: Windows 1대. 최종 노트북 앱이 여기서 돌아간다.
 
