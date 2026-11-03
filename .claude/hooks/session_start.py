@@ -9,7 +9,7 @@ import os
 import subprocess
 import sys
 
-ROLE_NAME = {"A": "A 범관(폰 앱)", "B": "B 현수(엔진·코드 관리)", "C": "C 민채(노트북 앱·서버)", "D": "D(디자인)", "E": "E(리서치)"}
+ROLE_NAME = {"A": "A 범관(폰 앱)", "B": "B 현수(엔진·코드 관리)", "C": "C 민채(노트북 앱·서버)", "D": "D 민지(디자인)", "E": "E 예찬(리서치)"}
 WATCH = [
     ("unity/Assets/Touching/Core/", "데이터 약속(Core)"),
     ("shared/schema/", "데이터 약속 문서"),
