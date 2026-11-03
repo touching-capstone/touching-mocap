@@ -39,6 +39,14 @@ asmdef 참조 방향: `Core ← Phone`, `Core ← Engine ← App`. 이 방향을
 - 모델 가중치·녹화·비밀 키(LiveKit API 키 등)는 커밋하지 않는다.
 - 사용자에게 보이는 문구는 한국어.
 
+## Claude끼리 맞추는 법 (각자의 Claude는 서로의 대화를 모른다)
+- 내 역할은 환경 변수 `TOUCHING_ROLE` (A~E). 시작 알림 훅이 알려 준다. 없으면 사용자에게 설정을 안내한다.
+- 작업 시작은 `/start`, 마무리는 `/handoff`. 사용자가 부르지 않아도 큰 작업을 시작·끝낼 때 권한다.
+- **공유해야 할 것은 파일로 남긴다**: 진행 상황 → `docs/STATUS.md`(내 칸만), 형식·알고리즘·기준값 결정 → `docs/decisions/`, 다른 역할 요청 → GitHub 이슈(`role:X`).
+- 남의 폴더는 직접 고치지 않는다 (훅이 막음). 필요한 변경을 정리해 이슈로 요청한다.
+- 다른 역할의 현재 결정은 그 폴더의 `CLAUDE.md`와 `docs/decisions/`를 근거로 한다. 추측하지 않는다.
+- `unity/Packages/`, `unity/ProjectSettings/` 변경은 모두에게 영향 → 사용자 확인 후, PR에 이유를 적는다.
+
 ## 참고
 - 컴퓨터: A는 Mac(아이폰 빌드), 시연 PC는 Windows. 팀은 Mac·Windows 혼합 → 설치는 `docs/INSTALL.md`.
 - Unity 버전: `unity/ProjectSettings/ProjectVersion.txt` (Unity 6.3 LTS, 6000.3.27f2). 모두 같은 버전을 쓴다.
