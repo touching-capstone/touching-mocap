@@ -149,8 +149,8 @@ pull 전에: Unity에서 저장 → 내 작업 commit. pull 후 Unity가 "Reload
 4. A에게: `Touching > 빌드 > 폰 앱 - iOS` → 실제 아이폰에서 앱이 뜨는지
 5. 다 되면 태그 (시연 직전에 문제 생기면 이 버전으로 돌아간다)
    ```
-   git tag weekly-1107
-   git push origin weekly-1107
+   git tag weekly-1106
+   git push origin weekly-1106
    ```
 6. 단톡에 결과 한 줄: ✅ / ❌ + 깨진 PR
 
