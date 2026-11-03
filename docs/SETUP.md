@@ -6,7 +6,7 @@
 
 ## 0. 준비 (한 번)
 
-- Unity Hub → Installs → Install Editor → **Unity 6.3 LTS (6000.3.x 중 최신)**
+- Unity Hub → Installs → Install Editor → **Unity 6.3 LTS **6000.3.27f2** (팀 고정 버전)**
   - 모듈: iOS Build Support, Android Build Support (OpenJDK·SDK·NDK), Mac Build Support
 - Git LFS
   ```
@@ -88,7 +88,7 @@ Unity Hub → Add → `touching-test/unity` → Console 에러 없음 + `Touchin
 1. Settings → Collaborators → 팀원 4명 초대
 2. Settings → Branches → `main` 보호: **Require a pull request before merging**
    - Private 저장소는 GitHub Pro 이상에서만 됨 → [GitHub Education](https://education.github.com/pack) 학생 무료 Pro 신청. 안 되면 규칙으로만 지킨다
-3. README "처음 한 번: 설치" 1번의 Unity 버전 칸(`6000.3.__f_`)을 `unity/ProjectSettings/ProjectVersion.txt`의 번호로 채워 커밋
+3. README의 Unity 버전(`6000.3.27f2`)이 `unity/ProjectSettings/ProjectVersion.txt`와 같은지 확인
 4. 팀 단톡에 공지 (아래)
 
 ## 팀 공지 문구
@@ -97,7 +97,7 @@ Unity Hub → Add → `touching-test/unity` → Console 에러 없음 + `Touchin
 [터칭 개발 환경] 저장소 준비 완료 — Unity 6로 전환했습니다
 
 개발(A·B·C)
-1. Unity Hub → Unity 6000.3.__f_ 설치 (번호 정확히 같게!)
+1. Unity Hub → Unity 6000.3.27f2 설치 (번호 정확히 같게!)
    모듈: iOS(맥만) / Android / 내 컴퓨터 OS Build Support
 2. Git LFS 설치 후 터미널에서 git lfs install 한 번
 3. GitHub 초대 수락 → touching-mocap clone

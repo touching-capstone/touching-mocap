@@ -46,7 +46,7 @@ Core ← Engine ← App 화면(App)은 엔진을 쓰고, 엔진은 화면을 모
 
 ## 처음 한 번: 설치 (개발 A·B·C)
 
-1. **Unity Hub** 설치 → Installs → Install Editor → **Unity `6000.3.__f_`** (← 프로젝트 버전, 정확히 같은 번호)
+1. **Unity Hub** 설치 → Installs → Install Editor → **Unity `6000.3.27f2`** (← 프로젝트 버전, 정확히 같은 번호)
    - 모듈 체크: `iOS Build Support`(Mac만), `Android Build Support`(OpenJDK·SDK·NDK 포함), 자기 OS의 `Build Support`
 2. **Git + Git LFS**
    - Mac: `brew install git git-lfs`
