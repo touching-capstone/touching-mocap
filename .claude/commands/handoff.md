@@ -13,5 +13,5 @@ description: 작업 마무리 — STATUS 갱신, 결정 기록, 다른 역할 �
    하나라도 아니면 사용자에게 알린다.
 5. **STATUS 갱신**: `docs/STATUS.md`에서 **내 역할 칸만** 고친다 (지금 상태 / 다음 할 일 / 막힌 것 / 다른 역할에 요청 / 갱신 날짜). 다른 칸은 건드리지 않는다.
 6. **다른 역할에 요청**: 남의 폴더 변경이 필요하면 이슈 초안(제목·이유·원하는 변경·급한 정도)을 보여 주고, 사용자가 좋다고 하면 `gh issue create --label role:<그 역할>`로 만든다.
-7. **커밋·PR**: 커밋 메시지 초안을 보여 주고 사용자 확인 후 커밋 → push → PR (본문은 `.github/pull_request_template.md`, 관련 이슈 `Closes #번호`). `main`에 직접 push하지 않는다.
+7. **커밋·PR**: 커밋 메시지 초안을 보여 주고 사용자 확인 후 커밋 → push → PR (`gh pr create`, 본문은 `.github/pull_request_template.md`). 브랜치 이름 앞 숫자가 이슈 번호다 → 본문 첫 줄 `Closes #번호`. 리뷰어는 CODEOWNERS로 자동 지정되고, 합치는 건 B(현수)가 화·금에 한다. `main`에 직접 push하지 않는다.
 8. **보고**: 무엇을 남겼는지(커밋, STATUS, 결정, 이슈, PR 링크) 한 줄씩.
