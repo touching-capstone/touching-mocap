@@ -48,12 +48,19 @@ git lfs install
 ```
 (brew가 없으면 [brew.sh](https://brew.sh) 첫 줄 명령으로 먼저 설치)
 
-### 5. 코드 편집기 (하나 선택)
+### 5. GitHub CLI (Claude로 작업할 때)
+```
+brew install gh
+gh auth login
+```
+(Claude가 이슈·PR을 읽고 쓰는 데 쓴다. 역할 설정은 README "Claude로 작업하기")
+
+### 6. 코드 편집기 (하나 선택)
 - **VS Code** + 확장 `Unity`(Microsoft) — 가볍다
 - **JetBrains Rider** — 비상업 무료, Unity 지원이 가장 좋다
 - Unity → Settings → External Tools → External Script Editor 에서 선택
 
-### 6. 프로젝트 받기 → 열기
+### 7. 프로젝트 받기 → 열기
 ```
 mkdir -p ~/dev
 cd ~/dev
@@ -106,11 +113,18 @@ git clone https://github.com/rhslxkd/touching-mocap.git
 ```
 Unity Hub → Projects → **Add → Add project from disk** → `C:\dev\touching-mocap\unity` → 열기 → 상단 **Touching** 메뉴가 보이면 성공
 
-### 5. 코드 편집기
+### 5. GitHub CLI (Claude로 작업할 때)
+PowerShell에서:
+```
+winget install --id GitHub.cli
+```
+그다음 Git Bash에서 `gh auth login`. Claude 훅이 파이썬을 쓰므로 [python.org](https://www.python.org/downloads/)에서 Python 3도 설치 (설치 화면에서 **Add python.exe to PATH** 체크).
+
+### 6. 코드 편집기
 - Visual Studio Community (Hub에서 같이 설치했으면 끝) 또는 Rider / VS Code
 - Unity → Edit → Preferences → External Tools → External Script Editor 에서 선택
 
-### 6. 아이폰 테스트는?
+### 7. 아이폰 테스트는?
 Windows에서는 안 된다. 안드로이드 폰으로 개발·테스트하고, 아이폰 빌드는 Mac 팀원(A)에게 부탁한다.
 
 ---

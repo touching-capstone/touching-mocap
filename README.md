@@ -139,6 +139,42 @@ pull 전에: Unity에서 저장 → 내 작업 commit. pull 후 Unity가 "Reload
 
 ---
 
+## Claude로 작업하기 (A·B·C 공통)
+
+각자의 Claude는 **서로의 대화를 볼 수 없고, 세션이 끝나면 기억도 사라진다.** 셋이 공유하는 기억은 이 저장소뿐이다.
+그래서 같아야 하는 정보는 전부 파일로 남기고, Claude가 시작·끝에 그걸 읽고 쓰게 한다.
+
+| 무엇 | 어디 | 누가 읽나 |
+|---|---|---|
+| 프로젝트 구조·규칙 | `CLAUDE.md` | 모든 Claude가 자동으로 |
+| 내 폴더의 규칙·현재 결정 | `Phone/` `Engine/` `App/` `Core/` `server/` 안의 `CLAUDE.md` | 그 폴더에서 일할 때 자동으로 |
+| 팀 진행 상황 (역할별 상태·막힌 것·요청) | `docs/STATUS.md` | `/start` 때 |
+| 결정과 이유 | `docs/decisions/` | `/start` 때 |
+| 데이터 약속 | `Core/` 코드 (문서가 아니라 코드가 정답) | 필요할 때 |
+| 다른 역할에게 요청 | GitHub 이슈 (`role:A`~`role:E` 라벨) | `/start` 때 |
+
+**처음 한 번: 내 역할 설정**
+`.claude/settings.local.example.json`을 복사해서 `.claude/settings.local.json`으로 만들고 역할을 적는다 (git에 안 올라감).
+```
+cp .claude/settings.local.example.json .claude/settings.local.json
+```
+```json
+{ "env": { "TOUCHING_ROLE": "A" } }
+```
+그리고 GitHub CLI 로그인 (이슈를 Claude가 읽고 쓰기 위해): `gh auth login`
+
+**매일**
+1. Claude를 켜면 자동으로 알려 준다: 내 역할, main에 새 커밋이 있는지, 데이터 약속·패키지가 바뀌었는지
+2. **`/start`** — main 받기 → 다른 역할이 바꾼 것 요약 → 나에게 온 요청 → 오늘 할 일 제안
+3. 작업 — 내 폴더만. 남의 폴더를 고치려 하면 **자동으로 막히고** 이슈로 요청하라고 안내된다
+4. **`/handoff`** — STATUS 내 칸 갱신 → 결정 기록 → 다른 역할 요청 이슈 → 커밋·PR
+
+**왜 이렇게 하나:** A가 자기 Claude와 정한 것을 B의 Claude는 절대 모른다. `/handoff`가 "정한 것을 파일로 남기는" 습관을 대신 해 준다.
+
+**한계:** 폴더 주인 확인은 Claude의 파일 편집에만 걸린다 (터미널 명령이나 사람이 직접 고치는 건 못 막는다). 최종 방어선은 PR 리뷰.
+
+---
+
 ## 금요일 통합 빌드 (B, 30분 이내)
 
 "main은 항상 실행되는 상태"를 지키는 시간. 빌드가 깨지면 B가 혼자 고치지 않고 **원인 PR 주인에게 돌려보낸다.**
@@ -204,5 +240,5 @@ Unity: `Sandbox_B` 씬 → Mixamo 캐릭터(Humanoid) 배치 → `Bodycheck Reta
 ## 터미널 명령 붙여 넣을 때
 `#` 주석은 빼고 넣는다 (zsh는 기본적으로 `#`을 주석으로 처리하지 않는다).
 
-## Claude Code
-저장소의 `CLAUDE.md`(규칙·구조)와 `.claude/settings.json`(공용 권한)을 자동으로 읽는다. 팀 규칙을 바꾸려면 이 파일을 고쳐 PR로 올린다. 개인 설정은 `.claude/settings.local.json`, `CLAUDE.local.md` (git 제외).
+## Claude Code 설정 파일
+`CLAUDE.md`(규칙·구조), `.claude/settings.json`(공용 권한·훅), `.claude/commands/`(`/start`, `/handoff`), `.claude/hooks/`(폴더 주인 확인, 시작 알림). 팀 규칙을 바꾸려면 이 파일을 고쳐 PR로 올린다. 개인 설정은 `.claude/settings.local.json`, `CLAUDE.local.md` (git 제외).
