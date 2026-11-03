@@ -182,15 +182,25 @@ pull 전에: Unity에서 저장 → 내 작업 commit. pull 후 Unity가 "Reload
 | 데이터 약속 | `Core/` 코드 (문서가 아니라 코드가 정답) | 필요할 때 |
 | 다른 역할에게 요청 | GitHub 이슈 (`role:A`~`role:E` 라벨) | `/start` 때 |
 
-**처음 한 번: 내 역할 설정**
-`.claude/settings.local.example.json`을 복사해서 `.claude/settings.local.json`으로 만들고 역할을 적는다 (git에 안 올라감).
-```
-cp .claude/settings.local.example.json .claude/settings.local.json
-```
-```json
-{ "env": { "TOUCHING_ROLE": "A" } }
-```
-그리고 GitHub CLI 로그인 (이슈를 Claude가 읽고 쓰기 위해): `gh auth login`
+**처음 한 번: Claude Code 설정 (현수가 직접 해 본 순서 그대로)**
+
+1. **Claude Code 설치** — 개인 Claude **Pro 이상 계정**이 필요하다 (무료 플랜은 Claude Code 불가)
+   - Mac (터미널): `curl -fsSL https://claude.ai/install.sh | bash`
+   - Windows (**PowerShell**): `irm https://claude.ai/install.ps1 | iex`
+   - 새 터미널을 열고 `claude --version` → 버전이 나오면 성공
+2. **GitHub CLI 로그인** (Claude가 이슈·PR을 읽고 쓰기 위해): `gh auth login` (설치는 [`docs/INSTALL.md`](docs/INSTALL.md))
+3. **내 역할 파일 만들기** — 저장소 폴더에서 자기 줄 **하나만** 실행 (Mac 터미널 / Windows Git Bash 둘 다 됨, git에 안 올라감)
+   ```
+   echo '{ "env": { "TOUCHING_ROLE": "A" } }' > .claude/settings.local.json
+   ```
+   범관 `A` · 현수 `B` · 민채 `C` 로 바꿔서. 확인: `cat .claude/settings.local.json`
+   - `.claude`는 점으로 시작하는 숨김 폴더라 Finder·탐색기에서 안 보인다 (Mac: Cmd+Shift+. 로 보기)
+4. **Claude 켜기**: 저장소 폴더에서 `claude`
+   - 처음 켤 때 나오는 질문: 이 폴더 신뢰 → **허용** · 화면 표시 방식 → 아무거나 · 크롬 브라우저 도구 → **끄기**
+   - 로그인 만료(`401 ... token has expired`)가 뜨면 입력창에 `/login`
+5. **확인**: `내 역할이 뭐야` → "A 범관(폰 앱)"처럼 내 역할을 말하면 성공
+   - 역할 파일을 바꿨다면 Claude를 **껐다 켜야** 반영된다 (`/exit` → `claude`)
+6. 이제 **`/start`** 로 첫 작업 시작
 
 **매일**
 1. Claude를 켜면 자동으로 알려 준다: 내 역할, main에 새 커밋이 있는지, 데이터 약속·패키지가 바뀌었는지
