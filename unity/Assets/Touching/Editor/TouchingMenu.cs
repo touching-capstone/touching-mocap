@@ -21,7 +21,7 @@ namespace Touching.EditorTools
         [MenuItem("Touching/처음 설정 (프로젝트 만든 사람이 한 번만)", priority = 0)]
         static void FirstSetup()
         {
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsToSave()) return;
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
 
             // 1) git으로 협업하기 위한 필수 설정 (Unity 6 기본값이지만 확실히)
             EditorSettings.serializationMode = SerializationMode.ForceText;
@@ -76,7 +76,7 @@ namespace Touching.EditorTools
         static void Open(string path)
         {
             if (!File.Exists(path)) { Debug.LogError($"[Touching] {path} 없음 → 메뉴 Touching > 처음 설정을 먼저 실행"); return; }
-            if (EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsToSave())
+            if (EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
                 EditorSceneManager.OpenScene(path);
         }
 
@@ -103,7 +103,7 @@ namespace Touching.EditorTools
                 EditorUtility.DisplayDialog("Touching", $"{target} 빌드 모듈이 없습니다.\n\nUnity Hub → Installs → 이 버전의 ⚙ → Add modules 에서 설치하세요.\n(iOS 빌드는 Mac에서만 가능)", "확인");
                 return;
             }
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsToSave()) return;
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
 
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
