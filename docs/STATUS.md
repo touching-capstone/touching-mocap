@@ -3,7 +3,7 @@
 > 각자 **자기 칸만** 고친다 (`/handoff`가 대신 갱신). 다른 칸을 고치지 않으면 git 충돌이 나지 않는다.
 > 금요일 통합 빌드 때 B가 이 문서와 주차 이슈를 같이 본다.
 
-이번 주: **W1 · 11/6 (금)** — 다 같이 열리고 각자 첫 실험 · [마일스톤](https://github.com/rhslxkd/touching-mocap/milestones)
+이번 주: **W1 · 11/6 (금)** — 세팅 + 첫 실험 · 12/4 개발 동결 · 12/11 전시 · [마일스톤](https://github.com/rhslxkd/touching-mocap/milestones)
 
 ---
 
