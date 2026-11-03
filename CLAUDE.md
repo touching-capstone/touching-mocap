@@ -28,6 +28,7 @@ asmdef 참조 방향: `Core ← Phone`, `Core ← Engine ← App`. 이 방향을
 
 ## 작업 규칙
 - `main`에 직접 커밋하지 않는다. `feat/역할-요약` 브랜치 → PR(`Closes #번호`) → 리뷰 → B가 화·금에 머지.
+- B는 코드 관리(리뷰·머지)와 금요일 통합 빌드(Mac 에디터 확인 → Windows 시연 PC 빌드 → A가 아이폰 빌드 → `weekly-MMDD` 태그)를 맡는다. 깨지면 원인 PR 주인에게 돌려보낸다.
 - 각자 자기 폴더와 자기 `Sandbox_X` 씬만 수정한다. `Phone.unity`는 A, `Desktop.unity`는 C만 수정한다. 기능은 프리팹으로 넘긴다.
 - `.meta` 파일은 항상 같이 커밋한다. Unity 에셋을 git 명령으로 옮기거나 지우지 말고 Unity 에디터에서 한다.
 - `Core/`·`shared/schema`를 바꾸는 변경은 보내는 쪽·받는 쪽 코드를 같은 PR에서 함께 고치고, 형식이 바뀌면 `PoseCodec.Version`을 올린다.
@@ -39,5 +40,6 @@ asmdef 참조 방향: `Core ← Phone`, `Core ← Engine ← App`. 이 방향을
 - 사용자에게 보이는 문구는 한국어.
 
 ## 참고
+- 컴퓨터: A는 Mac(아이폰 빌드), 시연 PC는 Windows. 팀은 Mac·Windows 혼합 → 설치는 `docs/INSTALL.md`.
 - Unity 버전: `unity/ProjectSettings/ProjectVersion.txt` (Unity 6.3 LTS, 6000.3.27f2). 모두 같은 버전을 쓴다.
 - MediaPipe 단안 프로토타입(비교 기준선): git 태그 `prototype-mediapipe`

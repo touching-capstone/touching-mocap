@@ -11,7 +11,7 @@
 ```
 
 - 파이프라인·코어 기술: [`docs/pipeline.md`](docs/pipeline.md) · 용어집: [`docs/glossary.md`](docs/glossary.md) · 데이터 약속: [`shared/schema/README.md`](shared/schema/README.md)
-- 처음 프로젝트 세팅(B가 한 번): [`docs/SETUP.md`](docs/SETUP.md)
+- 설치(컴퓨터별): [`docs/INSTALL.md`](docs/INSTALL.md) · 처음 프로젝트 세팅(B가 한 번): [`docs/SETUP.md`](docs/SETUP.md)
 
 ---
 
@@ -44,40 +44,45 @@ Core ← Engine ← App 화면(App)은 엔진을 쓰고, 엔진은 화면을 모
 
 ---
 
-## 처음 한 번: 설치 (개발 A·B·C)
+## 처음 한 번: 설치
 
-1. **Unity Hub** 설치 → Installs → Install Editor → **Unity 6.3 LTS `6000.3.27f2`** (← 정확히 같은 번호. 6.6 Recommended 아님)
-   - 모듈 (내 OS에 맞게):
+**→ 컴퓨터별 자세한 순서: [`docs/INSTALL.md`](docs/INSTALL.md)** (Mac / Windows / 시연 PC)
 
-     | 모듈 | Mac | Windows |
-     |---|---|---|
-     | Android Build Support + OpenJDK + Android SDK & NDK Tools | ✅ | ✅ |
-     | iOS Build Support | ✅ | ❌ (아이폰 빌드는 Mac에서만 가능) |
-     | Mac Build Support (IL2CPP) | ✅ | ❌ |
-     | Windows Build Support (Mono) | 선택 | 기본 포함 |
-     | tvOS·visionOS·Linux·Web·Dedicated Server·언어 팩 | ❌ | ❌ |
-2. **Git + Git LFS**
-   - Mac: `brew install git git-lfs`
-   - Windows: [git-scm.com](https://git-scm.com) 설치 (LFS 포함, 설치 옵션은 기본값 그대로)
-   - 그다음 한 번: `git lfs install`
-3. (터미널이 낯설면) **GitHub Desktop** 설치 → GitHub 로그인
-4. 저장소 받기: GitHub Desktop → File → Clone repository → `touching-mocap`
-   또는 터미널:
-   ```
-   git clone https://github.com/rhslxkd/touching-mocap.git
-   ```
-   - **Windows는 `C:\dev\touching-mocap` 처럼 짧고 영어로만 된 경로에** 받는다.
-     바탕화면·문서 폴더(경로에 한글 사용자 이름이 들어감)나 OneDrive 폴더는 안 됨 → Android 빌드 실패, 경로 길이 초과의 원인
-5. Unity Hub → Projects → **Add → Add project from disk** → `touching-mocap/unity` 폴더 선택
-6. 처음 열 때 5~10분 걸린다 (Library 폴더를 만드는 중). 다 열리면 상단 메뉴에 **Touching**이 보이면 성공
+요약:
+1. Unity Hub → **Unity 6.3 LTS `6000.3.27f2`** (← 정확히 같은 번호. Hub 추천 6.6 아님)
+2. 모듈
+
+   | 모듈 | Mac | Windows |
+   |---|---|---|
+   | Android Build Support + OpenJDK + Android SDK & NDK Tools | ✅ | ✅ |
+   | iOS Build Support | ✅ | ❌ (아이폰 빌드는 Mac에서만) |
+   | Mac Build Support (IL2CPP) | ✅ | ❌ |
+   | Windows Build Support | Mono 선택 (B는 ✅) | 기본 포함 · 시연 PC는 IL2CPP 추가 |
+   | 그 외 (tvOS·visionOS·Linux·Web·Server·언어 팩) | ❌ | ❌ |
+3. Git + Git LFS → `git lfs install` (Windows는 `git config --global core.longpaths true`도)
+4. clone → Unity Hub **Add → `touching-mocap/unity`** → 상단 **Touching** 메뉴가 보이면 성공
+   - **Windows는 `C:\dev`처럼 짧고 한글 없는 경로에** clone (바탕화면·문서·OneDrive ❌)
+
+**디자인 D · 리서치 E**: Unity 설치 불필요. GitHub 계정만 있으면 된다 (이슈·보드·`design/`·`research/` 폴더).
 
 ### Mac · Windows 섞여 있을 때 알아 둘 것
-- **아이폰 앱 빌드·실행은 Mac에서만** 된다. Windows 팀원은 안드로이드 폰으로 테스트하고, 아이폰 빌드는 Mac 팀원이 맡는다.
-- 노트북 앱은 Mac 빌드는 Mac에서, Windows 빌드는 Windows에서 하는 게 가장 안전하다.
+- **아이폰 앱 빌드·실행은 Mac에서만** 된다 → 폰 앱 담당 A는 Mac. Windows 팀원은 안드로이드 폰으로 테스트한다.
 - 줄바꿈(CRLF/LF)은 `.gitattributes`가 자동으로 맞춘다. 따로 설정하지 않는다.
 - 파일 이름의 대소문자만 바꾸지 않는다 (Mac·Windows 모두 대소문자를 구분하지 않아 git이 헷갈린다). 바꿔야 하면 Unity에서 다른 이름으로 바꿨다가 다시 바꾼다.
 
-**디자인 D · 리서치 E**: Unity 설치 불필요. GitHub 계정만 있으면 된다 (이슈·보드·`design/`·`research/` 폴더).
+---
+
+## 역할
+
+| | 개발 | 관리·지원 | 컴퓨터 |
+|---|---|---|---|
+| **A** | 폰 앱(Phone): 카메라, RTMW, QR, 전송 → 끝나면 캡2 학습(`ml/`), 모션캡처 슈트로 성능 비교 | 아이폰 빌드·테스트 | **Mac** (필수) |
+| **B** | Core, Engine(시간 맞추기·카메라 위치 계산·삼각측량·보정·리타게팅), `tools/` | **코드 관리**: PR 리뷰·머지(화·금), **통합 빌드**(금) | Mac |
+| **C** | 노트북 앱(App): 화면, LiveKit, 교육 기능 UI · 앱 서버(`server/`) | Desktop 씬 주인 | Mac / Windows |
+| **D** | — | 화면·캐릭터 디자인, 전시 흐름·전시 공간 디자인, A의 카메라 성능 테스트 지원 | 아무거나 |
+| **E** | — | 리서치·인터뷰, 보드·회의 관리, 디자인 지원, 전시 흐름·전시 공간 디자인, A의 카메라 성능 테스트 지원 | 아무거나 |
+
+**시연 PC**: Windows 1대. 최종 노트북 앱이 여기서 돌아간다.
 
 ---
 
@@ -131,6 +136,37 @@ pull 전에: Unity에서 저장 → 내 작업 commit. pull 후 Unity가 "Reload
 5. **`main`에 직접 push 하지 않는다.** 항상 브랜치 + PR
 
 데이터 형식(`Core/`, `shared/schema/`)을 바꾸는 PR은 **보내는 쪽과 받는 쪽 코드를 같은 PR에서** 함께 고친다.
+
+---
+
+## 금요일 통합 빌드 (B, 30분 이내)
+
+"main은 항상 실행되는 상태"를 지키는 시간. 빌드가 깨지면 B가 혼자 고치지 않고 **원인 PR 주인에게 돌려보낸다.**
+
+1. 쌓인 PR 전부 머지 → `main` pull
+2. Mac 에디터: `Desktop` 씬 Play → 가짜 mocap 서버(아래)로 캐릭터가 움직이는지
+3. `Touching > 빌드 > 노트북 앱 - Windows` → 결과물을 **시연 PC**에 복사해 실행 (방화벽 허용 확인)
+4. A에게: `Touching > 빌드 > 폰 앱 - iOS` → 실제 아이폰에서 앱이 뜨는지
+5. 다 되면 태그 (시연 직전에 문제 생기면 이 버전으로 돌아간다)
+   ```
+   git tag weekly-1107
+   git push origin weekly-1107
+   ```
+6. 단톡에 결과 한 줄: ✅ / ❌ + 깨진 PR
+
+---
+
+## 시연 준비 (Windows 시연 PC)
+
+| 위험 | 대비 |
+|---|---|
+| **Windows 방화벽**이 폰 데이터(UDP)를 막음 | 앱 첫 실행 때 **개인 네트워크 허용** + Wi-Fi 네트워크 프로필을 **개인**으로 (공용이면 허용해도 막힘) |
+| **학교·전시장 Wi-Fi**가 기기끼리 통신을 막음 (클라이언트 격리) | **우리 공유기를 가져가서** 폰 3대 + 시연 PC를 연결. 인터넷(LiveKit)은 공유기에 유선 랜/핫스팟 |
+| 시연 PC 성능 부족 | 1주차에 Windows 빌드로 fps 측정 (목표 60 근처), 외장 GPU면 고성능 GPU 지정 |
+| 시연 중 절전·업데이트 | 절전 "안 함", Windows 업데이트 일시 중지 |
+| 마지막에 뭔가 깨짐 | 마지막으로 성공한 `weekly-` 태그 빌드를 시연 PC에 항상 보관 |
+
+자세한 설정: [`docs/INSTALL.md` 시연 PC](docs/INSTALL.md#시연-pc-추가-설정-windows)
 
 ---
 
