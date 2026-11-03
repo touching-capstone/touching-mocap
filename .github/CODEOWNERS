@@ -1,0 +1,32 @@
+# 폴더 주인 → 이 폴더를 바꾼 PR에 자동으로 리뷰 요청
+# 팀원 초대 후 각 역할 줄에 GitHub 아이디를 채운다 (아이디가 없는 줄은 주석 처리)
+
+# B — Core·Engine·Editor·도구·저장소 설정
+/unity/Assets/Touching/Core/    @rhslxkd
+/unity/Assets/Touching/Engine/  @rhslxkd
+/unity/Assets/Touching/Editor/  @rhslxkd
+/unity/Assets/Touching/Clips/   @rhslxkd
+/unity/Packages/                @rhslxkd
+/unity/ProjectSettings/         @rhslxkd
+/tools/                         @rhslxkd
+/shared/                        @rhslxkd
+/.claude/                       @rhslxkd
+/.github/                       @rhslxkd
+/CLAUDE.md                      @rhslxkd
+
+# A — 폰 앱·학습
+# /unity/Assets/Touching/Phone/              (A 아이디)
+# /unity/Assets/Touching/Scenes/Phone.unity  (A 아이디)
+# /ml/                                       (A 아이디)
+
+# C — 노트북 앱·서버
+# /unity/Assets/Touching/App/                (C 아이디)
+# /unity/Assets/Touching/Art/                (C 아이디)
+# /unity/Assets/Touching/Scenes/Desktop.unity (C 아이디)
+# /server/                                   (C 아이디)
+
+# D — 디자인
+# /design/                                   (D 아이디)
+
+# E — 리서치
+# /research/                                 (E 아이디)
