@@ -1,25 +1,41 @@
-# 의존성 / 가상환경
-node_modules/
-.venv/
-__pycache__/
-*.pyc
+# Unity 관련 규칙은 unity/.gitignore 에 있음
 
-# 인증서 · 모델 가중치 · 데이터
-.cert/
-*.task
-*.onnx
-*.pt
-*.pth
+# 데이터 · 모델 가중치 (공유 드라이브에. README만 올림)
 data/*
 !data/README.md
+*.onnx
+*.tflite
+*.task
+*.pt
+*.pth
+*.ckpt
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Spring Boot (server/)
+server/**/build/
+server/**/.gradle/
+server/**/target/
+server/**/out/
+
+# 비밀 정보 (LiveKit 키 등은 절대 올리지 않음)
+.cert/
+.env
+.env.*
+!.env.example
+**/application-local.yml
+**/application-local.properties
 
 # 개인 설정
 .claude/settings.local.json
 CLAUDE.local.md
-.env
-.env.*
 
 # OS / 에디터
 .DS_Store
-.vscode/
+Thumbs.db
 .idea/
+.vscode/
