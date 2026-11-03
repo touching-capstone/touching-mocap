@@ -10,6 +10,12 @@
 [앱 서버]   로그인 · 레슨 방 · LiveKit 입장권 · 클립 저장     [상대 노트북 앱]
 ```
 
+> **개발자(범관·현수·민채)가 기억할 것은 두 개뿐**
+> 1. 작업 시작: Claude Code에서 **`/start`** → 이번 주 내 이슈 확인 + 그 이슈로 브랜치 만들기
+> 2. 작업 끝: **`/handoff`** → 진행 상황 기록 + 커밋·push·PR
+>
+> 처음 한 번 설정은 아래 [Claude로 작업하기](#claude로-작업하기-abc-공통) · 설치는 [`docs/INSTALL.md`](docs/INSTALL.md)
+
 - 파이프라인·코어 기술: [`docs/pipeline.md`](docs/pipeline.md) · 용어집: [`docs/glossary.md`](docs/glossary.md) · 데이터 약속: [`shared/schema/README.md`](shared/schema/README.md)
 - 설치(컴퓨터별): [`docs/INSTALL.md`](docs/INSTALL.md) · 처음 프로젝트 세팅(B가 한 번): [`docs/SETUP.md`](docs/SETUP.md)
 
@@ -211,9 +217,9 @@ pull 전에: Unity에서 저장 → 내 작업 commit. pull 후 Unity가 "Reload
 
 **매일**
 1. Claude를 켜면 자동으로 알려 준다: 내 역할, main에 새 커밋이 있는지, 데이터 약속·패키지가 바뀌었는지
-2. **`/start`** — main 받기 → 다른 역할이 바꾼 것 요약 → 나에게 온 요청 → 오늘 할 일 제안
+2. **`/start`** — main 받기 → 다른 역할이 바꾼 것 요약 → 나에게 온 요청 → 이번 주 내 이슈 → **그 이슈로 브랜치 만들기**
 3. 작업 — 내 폴더만. 남의 폴더를 고치려 하면 **자동으로 막히고** 이슈로 요청하라고 안내된다
-4. **`/handoff`** — STATUS 내 칸 갱신 → 결정 기록 → 다른 역할 요청 이슈 → 커밋·PR
+4. **`/handoff`** (개발이 끝나면 꼭) — STATUS 내 칸 갱신 → 결정 기록 → 다른 역할 요청 이슈 → 커밋·push·**PR 열기** → 현수가 화·금에 합침
 
 **왜 이렇게 하나:** A가 자기 Claude와 정한 것을 B의 Claude는 절대 모른다. `/handoff`가 "정한 것을 파일로 남기는" 습관을 대신 해 준다.
 
