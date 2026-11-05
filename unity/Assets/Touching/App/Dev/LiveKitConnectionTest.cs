@@ -1,0 +1,315 @@
+// #29 LiveKit 연결 테스트 (개발용). Sandbox_C 에 빈 GameObject 를 만들고 이 컴포넌트를 붙여 쓴다.
+//
+// 하는 일
+//   1. 서버 주소 + 토큰으로 방에 입장
+//   2. (켜면) 내 웹캠 · 마이크를 방에 올림
+//   3. 상대의 영상은 화면에 그리고, 음성은 스피커로 재생
+//   4. "데이터 보내기" 버튼 → 상대 Console 에 글자가 찍히는지 (W2 관절 전송의 기초)
+//
+// 토큰은 server/dev/make_dev_token.py 로 만든다. 키·시크릿은 이 코드에 넣지 않는다.
+// 화면은 IMGUI(OnGUI)로 간단히 그린다 — 실제 앱 화면은 W3에 D 와이어프레임대로 새로 만든다.
+
+using System.Collections;
+using System.Collections.Generic;
+using System.Text;
+using LiveKit;
+using LiveKit.Proto;
+using UnityEngine;
+using RoomOptions = LiveKit.RoomOptions;
+
+namespace Touching.App.Dev
+{
+    public class LiveKitConnectionTest : MonoBehaviour
+    {
+        [Header("연결")]
+        [SerializeField] string serverUrl = "ws://127.0.0.1:7880";
+        [SerializeField, TextArea(2, 6)] string token = "";
+        [SerializeField] bool connectOnStart = false;
+
+        [Header("내 장치")]
+        [SerializeField] bool publishCamera = true;
+        [SerializeField] bool publishMicrophone = true;
+        [SerializeField] int cameraWidth = 640;
+        [SerializeField] int cameraHeight = 480;
+        [SerializeField] int cameraFps = 30;
+
+        Room _room;
+        string _status = "연결 전";
+        readonly List<string> _log = new();
+
+        // 내 쪽
+        WebCamTexture _webCam;
+        WebCameraSource _camSource;
+        LocalVideoTrack _camTrack;
+        MicrophoneSource _micSource;
+        LocalAudioTrack _micTrack;
+        GameObject _micObject;
+
+        // 상대 쪽 (트랙 Sid → 스트림)
+        readonly Dictionary<string, VideoStream> _remoteVideo = new();
+        readonly Dictionary<string, Texture> _remoteTextures = new();
+        readonly Dictionary<string, string> _remoteVideoOwner = new();
+        readonly Dictionary<string, AudioStream> _remoteAudio = new();
+        readonly Dictionary<string, GameObject> _remoteAudioObjects = new();
+
+        void Awake()
+        {
+            // 창이 포커스를 잃어도 멈추지 않게 (기본값은 멈춤 → 상대 영상이 클릭할 때만 갱신됨).
+            // 팀 공용 PlayerSettings 대신 여기서만 켠다. 실제 앱(Desktop)은 W3에 팀과 정해 PlayerSettings 로.
+            Application.runInBackground = true;
+        }
+
+        void Start()
+        {
+            if (connectOnStart && !string.IsNullOrWhiteSpace(token))
+                StartCoroutine(Connect());
+        }
+
+        // ── 연결 ────────────────────────────────────────────
+
+        IEnumerator Connect()
+        {
+            if (_room != null) yield break;
+            _status = "연결 중…";
+
+            _room = new Room();
+            _room.ParticipantConnected += p => Log($"입장: {p.Identity}");
+            _room.ParticipantDisconnected += p => Log($"퇴장: {p.Identity}");
+            _room.TrackSubscribed += OnTrackSubscribed;
+            _room.TrackUnsubscribed += OnTrackUnsubscribed;
+            _room.DataReceived += OnDataReceived;
+            _room.Disconnected += _ => { _status = "연결 끊김"; Log("서버와 연결이 끊겼습니다"); };
+
+            var connect = _room.Connect(serverUrl.Trim(), token.Trim(), new RoomOptions());
+            yield return connect;
+
+            if (connect.IsError)
+            {
+                _status = "연결 실패 — 서버가 켜져 있는지, 토큰이 맞는지 확인하세요";
+                Log(_status);
+                _room = null;
+                yield break;
+            }
+
+            _status = $"연결됨 · 방 '{_room.Name}' · 나 '{_room.LocalParticipant.Identity}'";
+            Log(_status);
+            foreach (var p in _room.RemoteParticipants.Values) Log($"이미 있는 참가자: {p.Identity}");
+
+            if (publishCamera) yield return PublishCamera();
+            if (publishMicrophone) yield return PublishMicrophone();
+        }
+
+        void Disconnect()
+        {
+            CleanUp();
+            _status = "연결 전";
+            Log("나가기");
+        }
+
+        // ── 내 웹캠 · 마이크 올리기 ──────────────────────────
+
+        IEnumerator PublishCamera()
+        {
+            if (WebCamTexture.devices.Length == 0) { Log("웹캠이 없습니다"); yield break; }
+
+            var device = WebCamTexture.devices[0].name;
+            _webCam = new WebCamTexture(device, cameraWidth, cameraHeight, cameraFps);
+            _webCam.Play();
+
+            // 웹캠이 실제로 켜질 때까지 최대 3초 기다림 (다른 프로그램이 쓰고 있으면 안 켜짐)
+            float t = 0f;
+            while (_webCam.width <= 16 && t < 3f) { t += Time.deltaTime; yield return null; }
+            if (_webCam.width <= 16)
+            {
+                Log($"웹캠 '{device}'을 켤 수 없습니다 (다른 프로그램이 쓰는 중일 수 있음) — 영상 없이 계속");
+                _webCam.Stop(); _webCam = null;
+                yield break;
+            }
+
+            _camSource = new WebCameraSource(_webCam);
+            _camTrack = LocalVideoTrack.CreateVideoTrack("camera", _camSource, _room);
+            var options = new TrackPublishOptions
+            {
+                VideoCodec = VideoCodec.Vp8,
+                VideoEncoding = new VideoEncoding { MaxBitrate = 512_000, MaxFramerate = cameraFps },
+                Simulcast = false,
+                Source = TrackSource.SourceCamera,
+            };
+            var publish = _room.LocalParticipant.PublishTrack(_camTrack, options);
+            yield return publish;
+            if (publish.IsError) { Log("웹캠 올리기 실패"); yield break; }
+
+            _camSource.Start();
+            StartCoroutine(_camSource.Update());
+            Log($"내 웹캠 올림: {device} {_webCam.width}x{_webCam.height}");
+        }
+
+        IEnumerator PublishMicrophone()
+        {
+            if (Microphone.devices.Length == 0) { Log("마이크가 없습니다"); yield break; }
+
+            var device = Microphone.devices[0];
+            _micObject = new GameObject($"내 마이크: {device}");
+            _micObject.transform.SetParent(transform);
+
+            var processing = new AudioProcessingOptions { EchoCancellation = true, NoiseSuppression = true, AutoGainControl = true };
+            _micSource = new MicrophoneSource(device, _micObject, processing);
+            _micTrack = LocalAudioTrack.CreateAudioTrack("microphone", _micSource, _room);
+            var options = new TrackPublishOptions
+            {
+                AudioEncoding = new AudioEncoding { MaxBitrate = 64_000 },
+                Source = TrackSource.SourceMicrophone,
+            };
+            var publish = _room.LocalParticipant.PublishTrack(_micTrack, options);
+            yield return publish;
+            if (publish.IsError) { Log("마이크 올리기 실패"); yield break; }
+
+            _micSource.Start();
+            Log($"내 마이크 올림: {device}");
+        }
+
+        // ── 상대 영상 · 음성 받기 ────────────────────────────
+
+        void OnTrackSubscribed(IRemoteTrack track, RemoteTrackPublication publication, RemoteParticipant participant)
+        {
+            switch (track)
+            {
+                case RemoteVideoTrack video:
+                {
+                    var sid = video.Sid;
+                    var stream = new VideoStream(video);
+                    stream.TextureReceived += tex => _remoteTextures[sid] = tex;
+                    _remoteVideo[sid] = stream;
+                    _remoteVideoOwner[sid] = participant.Identity;
+                    stream.Start();
+                    StartCoroutine(stream.Update());
+                    Log($"{participant.Identity}의 영상 받는 중");
+                    break;
+                }
+                case RemoteAudioTrack audio:
+                {
+                    var obj = new GameObject($"상대 음성: {participant.Identity}");
+                    obj.transform.SetParent(transform);
+                    var source = obj.AddComponent<AudioSource>();
+                    _remoteAudio[audio.Sid] = new AudioStream(audio, source);
+                    _remoteAudioObjects[audio.Sid] = obj;
+                    Log($"{participant.Identity}의 음성 받는 중");
+                    break;
+                }
+            }
+        }
+
+        void OnTrackUnsubscribed(IRemoteTrack track, RemoteTrackPublication publication, RemoteParticipant participant)
+        {
+            var sid = publication.Sid;
+            if (_remoteVideo.TryGetValue(sid, out var v)) { v.Stop(); v.Dispose(); _remoteVideo.Remove(sid); }
+            _remoteTextures.Remove(sid);
+            _remoteVideoOwner.Remove(sid);
+            if (_remoteAudio.TryGetValue(sid, out var a)) { a.Dispose(); _remoteAudio.Remove(sid); }
+            if (_remoteAudioObjects.TryGetValue(sid, out var o)) { Destroy(o); _remoteAudioObjects.Remove(sid); }
+        }
+
+        // ── 데이터 (W2에 PoseCodec 222바이트로 바뀔 자리) ─────
+
+        void SendTestData()
+        {
+            if (_room == null) return;
+            var msg = $"안녕! from {_room.LocalParticipant.Identity} @ {System.DateTime.Now:HH:mm:ss}";
+            // reliable: false = 손실 허용 (늦은 프레임은 버림, docs/decisions/0002)
+            _room.LocalParticipant.PublishData(Encoding.UTF8.GetBytes(msg), reliable: false, topic: "test");
+            Log($"보냄: {msg}");
+        }
+
+        void OnDataReceived(byte[] data, Participant participant, DataPacketKind kind, string topic)
+        {
+            var who = participant != null ? participant.Identity : "?";
+            Log($"받음 ({who}, {data.Length}바이트): {Encoding.UTF8.GetString(data)}");
+        }
+
+        // ── 정리 ────────────────────────────────────────────
+
+        void CleanUp()
+        {
+            StopAllCoroutines();
+
+            if (_camSource != null) { _camSource.Stop(); _camSource.Dispose(); _camSource = null; }
+            if (_webCam != null) { _webCam.Stop(); _webCam = null; }
+            if (_micSource != null) { _micSource.Stop(); _micSource.Dispose(); _micSource = null; }
+            if (_micObject != null) { Destroy(_micObject); _micObject = null; }
+            _camTrack = null; _micTrack = null;
+
+            foreach (var v in _remoteVideo.Values) { v.Stop(); v.Dispose(); }
+            _remoteVideo.Clear(); _remoteTextures.Clear(); _remoteVideoOwner.Clear();
+            foreach (var a in _remoteAudio.Values) a.Dispose();
+            _remoteAudio.Clear();
+            foreach (var o in _remoteAudioObjects.Values) if (o != null) Destroy(o);
+            _remoteAudioObjects.Clear();
+
+            _room?.Disconnect();
+            _room = null;
+        }
+
+        void OnDestroy() => CleanUp();
+
+        void Log(string msg)
+        {
+            Debug.Log($"[LiveKit 테스트] {msg}");
+            _log.Add($"{System.DateTime.Now:HH:mm:ss}  {msg}");
+            if (_log.Count > 12) _log.RemoveAt(0);
+        }
+
+        // ── 화면 (IMGUI) ────────────────────────────────────
+
+        void OnGUI()
+        {
+            GUI.skin.label.fontSize = 14;
+            GUI.skin.button.fontSize = 14;
+            GUI.skin.textField.fontSize = 13;
+
+            GUILayout.BeginArea(new Rect(10, 10, 460, Screen.height - 20));
+            GUILayout.Label("<b>LiveKit 연결 테스트 (#29)</b>", new GUIStyle(GUI.skin.label) { richText = true, fontSize = 16 });
+            GUILayout.Label($"상태: {_status}");
+
+            if (_room == null)
+            {
+                GUILayout.Label("서버 주소");
+                serverUrl = GUILayout.TextField(serverUrl);
+                GUILayout.Label("토큰 (python server/dev/make_dev_token.py 로 만든 것)");
+                token = GUILayout.TextArea(token, GUILayout.Height(60));
+                publishCamera = GUILayout.Toggle(publishCamera, " 내 웹캠 올리기");
+                publishMicrophone = GUILayout.Toggle(publishMicrophone, " 내 마이크 올리기");
+                GUI.enabled = !string.IsNullOrWhiteSpace(token);
+                if (GUILayout.Button("방에 들어가기", GUILayout.Height(32))) StartCoroutine(Connect());
+                GUI.enabled = true;
+            }
+            else
+            {
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("데이터 보내기", GUILayout.Height(32))) SendTestData();
+                if (GUILayout.Button("나가기", GUILayout.Height(32))) Disconnect();
+                GUILayout.EndHorizontal();
+            }
+
+            GUILayout.Space(8);
+            GUILayout.Label("기록");
+            foreach (var line in _log) GUILayout.Label(line);
+            GUILayout.EndArea();
+
+            // 오른쪽: 내 웹캠(작게) + 상대 영상
+            float x = 490, y = 10, w = 320, h = 240;
+            if (_webCam != null && _webCam.isPlaying)
+            {
+                GUI.Label(new Rect(x, y, w, 20), "나");
+                GUI.DrawTexture(new Rect(x, y + 20, w * 0.5f, h * 0.5f), _webCam, ScaleMode.ScaleToFit);
+                y += h * 0.5f + 30;
+            }
+            foreach (var kv in _remoteTextures)
+            {
+                if (kv.Value == null) continue;
+                GUI.Label(new Rect(x, y, w, 20), _remoteVideoOwner.TryGetValue(kv.Key, out var who) ? who : "상대");
+                GUI.DrawTexture(new Rect(x, y + 20, w, h), kv.Value, ScaleMode.ScaleToFit);
+                y += h + 30;
+            }
+        }
+    }
+}
