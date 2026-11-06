@@ -9,7 +9,7 @@
 
 ## 현재 결정 (바뀌면 docs/decisions에 기록하고 여기 갱신)
 - 모델: RTMW-m (133점)
-- 실행 방식: **Sentis GPUCompute** (`com.unity.ai.inference` 2.2.1) — 아이폰 18,1에서 모델만 19.8ms(약 51fps). 근거·예비 순서: `docs/decisions/0003-phone-inference-sentis.md`
+- 실행 방식: **Sentis GPUCompute** (`com.unity.ai.inference` 2.2.1) — 아이폰 18,1에서 모델만 19.8ms(약 51fps). 근거·예비 순서: `docs/decisions/0005-phone-inference-sentis.md`
 - 모델 파일 위치: `Phone/Models/rtmw-m-256x192.onnx` (git 제외, Sentis는 Assets/ 안의 onnx만 불러옴)
 - 카메라: AR Foundation (ARKit/ARCore) — 렌즈 정보(intrinsics)와 촬영 시각을 같이 얻기 위해
 - 폰 → 노트북 전송 형식: **미정** — B와 정해서 `shared/schema/README.md` Frame2D에 기록 (W2 #32)

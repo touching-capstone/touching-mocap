@@ -8,7 +8,7 @@
 ---
 
 ## A · 폰 앱 (범관)
-- **지금 상태:** #27 RTMW 속도 측정 완료 → **Sentis GPUCompute + RTMW-m** 결정. iPhone 18,1에서 모델만 19.8ms(약 51fps), 빈 입력 기준 (`docs/decisions/0003`). 아이폰 빈 앱 빌드 성공(#26 아이폰 부분)
+- **지금 상태:** #27 RTMW 속도 측정 완료 → **Sentis GPUCompute + RTMW-m** 결정. iPhone 18,1에서 모델만 19.8ms(약 51fps), 빈 입력 기준 (`docs/decisions/0005`). 아이폰 빈 앱 빌드 성공(#26 아이폰 부분)
 - **다음 할 일:** 2D 전송 형식 B와 확정 (#65, 11/6 마감) · W2 카메라 연동 → 관절 표시 20fps (#31)
 - **막힌 것:** 
 - **다른 역할에 요청:** 모두 — Unity를 열면 Sentis 패키지가 자동 설치됨. 모델 파일은 `StreamingAssets/Models/README.md` 보고 받기
