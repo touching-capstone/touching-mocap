@@ -34,6 +34,7 @@ namespace Touching.App.Dev
         [SerializeField] int cameraFps = 30;
 
         Room _room;
+        bool _connected; // _room 은 연결 시도 중에도 null 이 아니다. 연결이 끝나야 LocalParticipant 를 쓸 수 있다.
         string _status = "연결 전";
         readonly List<string> _log = new();
 
@@ -91,12 +92,25 @@ namespace Touching.App.Dev
                 yield break;
             }
 
+            _connected = true;
             _status = $"연결됨 · 방 '{_room.Name}' · 나 '{_room.LocalParticipant.Identity}'";
             Log(_status);
             foreach (var p in _room.RemoteParticipants.Values) Log($"이미 있는 참가자: {p.Identity}");
 
-            if (publishCamera) yield return PublishCamera();
-            if (publishMicrophone) yield return PublishMicrophone();
+            // Mac·iOS 는 권한을 요청해야 허락 창이 뜨고, 허락 전에는 웹캠·마이크가 올라가지 않는다.
+            // 권한이 없으면 해당 장치만 건너뛰고 방에는 남는다 (받기·데이터는 계속 된다).
+            if (publishCamera)
+            {
+                yield return Application.RequestUserAuthorization(UserAuthorization.WebCam);
+                if (Application.HasUserAuthorization(UserAuthorization.WebCam)) yield return PublishCamera();
+                else Log("카메라 권한이 없어 웹캠을 올리지 않습니다 — 시스템 설정에서 허용하세요");
+            }
+            if (publishMicrophone)
+            {
+                yield return Application.RequestUserAuthorization(UserAuthorization.Microphone);
+                if (Application.HasUserAuthorization(UserAuthorization.Microphone)) yield return PublishMicrophone();
+                else Log("마이크 권한이 없어 마이크를 올리지 않습니다 — 시스템 설정에서 허용하세요");
+            }
         }
 
         void Disconnect()
@@ -213,8 +227,8 @@ namespace Touching.App.Dev
 
         void SendTestData()
         {
-            if (_room == null) return;
-            var msg = $"안녕! from {_room.LocalParticipant.Identity} @ {System.DateTime.Now:HH:mm:ss}";
+            if (!_connected) return;
+            var msg =$"안녕! from {_room.LocalParticipant.Identity} @ {System.DateTime.Now:HH:mm:ss}";
             // reliable: false = 손실 허용 (늦은 프레임은 버림, docs/decisions/0002)
             _room.LocalParticipant.PublishData(Encoding.UTF8.GetBytes(msg), reliable: false, topic: "test");
             Log($"보냄: {msg}");
@@ -247,6 +261,7 @@ namespace Touching.App.Dev
 
             _room?.Disconnect();
             _room = null;
+            _connected = false;
         }
 
         void OnDestroy() => CleanUp();
@@ -282,7 +297,7 @@ namespace Touching.App.Dev
                 if (GUILayout.Button("방에 들어가기", GUILayout.Height(32))) StartCoroutine(Connect());
                 GUI.enabled = true;
             }
-            else
+            else if (_connected)
             {
                 GUILayout.BeginHorizontal();
                 if (GUILayout.Button("데이터 보내기", GUILayout.Height(32))) SendTestData();
