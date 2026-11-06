@@ -2,7 +2,8 @@
     "name": "Touching.Phone",
     "rootNamespace": "Touching.Phone",
     "references": [
-        "Touching.Core"
+        "Touching.Core",
+        "Unity.InferenceEngine"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
