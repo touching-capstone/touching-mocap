@@ -17,6 +17,8 @@ namespace Touching.Retarget
         const float HeadHalfWidth = 0.075f;   // 귀 → 머리 중심 (m)
         const float NoseDepth = 0.09f;        // 코 → 머리 중심 (m)
         const float HeadReach = 0.45f;        // 어깨 가운데 → 귀·코 최대 거리 (m)
+        const float HeadBiasRate = 0.1f;      // 머리 대체 계산 보정값 학습 속도 (프레임당)
+        const int HeadHoldFrames = 6;         // 양 귀가 이 프레임 수 이하로 빠지면 직전 목 방향 유지 (30fps에서 0.2초)
         // bodycheck 17관절의 부모 (부모 번호가 항상 더 작음)
         static readonly int[] Parent = { 0, 0, 1, 2, 3, 2, 5, 6, 2, 8, 9, 0, 11, 12, 0, 14, 15 };
         // 뼈 최대 길이(m). 성인 평균의 약 1.5배 — 이보다 길면 측정 오류로 본다. 부모→자식 순서
@@ -32,6 +34,11 @@ namespace Touching.Retarget
         {
             public int count;
             public int nose, lEar, rEar, lSh, rSh, lEl, rEl, lWr, rWr, lHip, rHip, lKn, rKn, lAn, rAn;
+
+            // 머리 대체 계산(0 왼귀만, 1 오른귀만, 2 코만)이 '양 귀 가운데'와 어긋나는 양 (몸 기준 좌표, 스트림마다 학습)
+            internal readonly Vector3[] headBias = new Vector3[3];
+            internal readonly bool[] hasHeadBias = new bool[3];
+            internal int headMiss;   // 양 귀가 연속으로 안 보인 프레임 수
 
             public static Layout FromNames(IList<string> names)
             {
@@ -86,6 +93,10 @@ namespace Touching.Retarget
 
             // 머리 중심: 양 귀 가운데가 기본. 한쪽만 보이면 어깨 좌우축으로 머리 반폭(7.5cm)만큼 안쪽,
             // 귀가 다 안 보이면 코에서 9cm 뒤. (한쪽 귀를 그대로 쓰면 목이 25~30° 옆으로 꺾임)
+            // 대체 계산은 실제 '양 귀 가운데'와 평균 5~9cm 어긋나서, 귀가 가끔 빠지면 방식이 바뀔 때마다 머리가 튄다
+            // → 잠깐(HeadHoldFrames 이하) 빠지면 직전 목 방향 유지(Hold), 오래 빠지면 대체 계산을 쓰되
+            //   양 귀가 보이는 동안 학습해 둔 차이(몸 기준 좌표)를 더해 준다
+            //   (yechan 녹화 + 관절 15% 빠짐, 목 각도 프레임간 변화 p95: 기존 25.1° → 3.8°, 빠짐 없을 때 2.8°)
             Vector3 head = default(Vector3);
             bool hasHead = false;
             Vector3 left = sh ? (lSh - rSh).normalized : Vector3.zero;
@@ -93,15 +104,55 @@ namespace Touching.Retarget
             Vector3 csm = sh ? Mid(lSh, rSh) : Vector3.zero;
             bool le = Get(xyz133, L.lEar, out a) && (!sh || Vector3.Distance(a, csm) < HeadReach);
             bool re = Get(xyz133, L.rEar, out b) && (!sh || Vector3.Distance(b, csm) < HeadReach);
-            if (le && re) { head = Mid(a, b); hasHead = true; }
-            else if (sh && le) { head = a - left * HeadHalfWidth; hasHead = true; }
-            else if (sh && re) { head = b + left * HeadHalfWidth; hasHead = true; }
-            else if (sh && Get(xyz133, L.nose, out a) && Vector3.Distance(a, csm) < HeadReach)
+            if (sh)
             {
-                Vector3 up = (a - Mid(lSh, rSh)).normalized;
-                Vector3 fwd = Vector3.Cross(left, up).normalized;    // 오른손 좌표계: 왼쪽 × 위 = 앞
-                head = a - fwd * NoseDepth; hasHead = true;
+                // 몸 기준 축: 왼쪽, (세계 위를 왼쪽에 직교하게), 앞
+                Vector3 bu = Vector3.up - left * Vector3.Dot(Vector3.up, left);
+                bu = bu.sqrMagnitude > 1e-6f ? bu.normalized : Vector3.up;
+                Vector3 bf = Vector3.Cross(left, bu);
+                var est = new Vector3[3];
+                var has = new bool[3];
+                if (le) { est[0] = a - left * HeadHalfWidth; has[0] = true; }
+                if (re) { est[1] = b + left * HeadHalfWidth; has[1] = true; }
+                Vector3 n;
+                if (Get(xyz133, L.nose, out n) && Vector3.Distance(n, csm) < HeadReach)
+                {
+                    Vector3 up = (n - csm).normalized;
+                    Vector3 fwd = Vector3.Cross(left, up).normalized;    // 오른손 좌표계: 왼쪽 × 위 = 앞
+                    est[2] = n - fwd * NoseDepth; has[2] = true;
+                }
+                if (le && re) L.headMiss = 0;
+                else L.headMiss++;
+                if (le && re)
+                {
+                    head = Mid(a, b); hasHead = true;
+                    for (int m = 0; m < 3; m++)
+                    {
+                        if (!has[m]) continue;
+                        Vector3 d = head - est[m];
+                        var local = new Vector3(Vector3.Dot(d, left), Vector3.Dot(d, bu), Vector3.Dot(d, bf));
+                        L.headBias[m] = L.hasHeadBias[m] ? Vector3.Lerp(L.headBias[m], local, HeadBiasRate) : local;
+                        L.hasHeadBias[m] = true;
+                    }
+                }
+                else if (prev == null || L.headMiss > HeadHoldFrames)
+                {
+                    // 잠깐 빠진 것은 아래 Hold가 직전 목 방향을 유지한다 (가장 안 튐: 목 각도 p95 3.8°, 빠짐 없을 때 2.8°)
+                    // 오래 가려지면(고개 돌림 등) 머리가 어깨에 굳지 않게 보정된 대체 계산으로 따라간다
+                    for (int m = 0; m < 3 && !hasHead; m++)
+                    {
+                        if (!has[m]) continue;
+                        head = est[m];
+                        if (L.hasHeadBias[m])
+                        {
+                            Vector3 o = L.headBias[m];
+                            head += left * o.x + bu * o.y + bf * o.z;
+                        }
+                        hasHead = true;
+                    }
+                }
             }
+            else if (le && re) { head = Mid(a, b); hasHead = true; }
             if (hasHead)
             {
                 Put(out51, 3, head); got[3] = true;                                        // center_head

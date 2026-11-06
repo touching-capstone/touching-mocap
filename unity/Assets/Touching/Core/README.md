@@ -5,5 +5,7 @@
 - `Pose/Joints17.cs` — 17관절 이름·순서·부모
 - `Pose/PoseFrame.cs` — 한 순간의 자세 (시각, 51개 좌표, 못 잡은 관절 표시)
 - `Pose/PoseCodec.cs` — PoseFrame ↔ 222바이트 (LiveKit 데이터 패킷)
+- `Capture/Frame2D.cs`, `Capture/Frame2DCodec.cs` — 폰 1대의 2D 133점 ↔ 709바이트 (폰 → 노트북 UDP 9870)
+- `Capture/ClockSync.cs` — 폰 시계 → 노트북 시계 (Ping/Pong, 같은 포트)
 
 여기를 바꾸면 폰·엔진·상대 앱이 모두 영향을 받는다 → `shared/schema/README.md` 규칙대로.

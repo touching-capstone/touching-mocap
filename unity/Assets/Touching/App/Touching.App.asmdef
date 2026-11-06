@@ -3,7 +3,8 @@
     "rootNamespace": "Touching.App",
     "references": [
         "Touching.Core",
-        "Touching.Engine"
+        "Touching.Engine",
+        "LiveKit"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
