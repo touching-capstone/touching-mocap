@@ -9,7 +9,8 @@
 
 ## 현재 결정
 - 3D 관절 전송: LiveKit 데이터 패킷(손실 허용) + `Core.PoseCodec` 222바이트 (docs/decisions/0002)
-- LiveKit Unity SDK: Package Manager git URL, **버전 태그 고정**. WebGL 미지원
+- LiveKit Unity SDK: Package Manager git URL, **버전 태그 고정 = v2.1.1** (docs/decisions/0003). WebGL 미지원
+- 개발 테스트: 로컬 `livekit-server --dev` + `server/dev/make_dev_token.py`, `Dev/LiveKitConnectionTest`(Sandbox_C). LiveKit 쓰는 앱은 `Application.runInBackground = true` 필요
 - 입장권(토큰)은 앱 서버(`server/`)가 발급. **LiveKit API 키·시크릿을 앱에 넣지 않는다**
 - 영상은 작은 창 → 360~480p (LiveKit 무료 한도는 데이터 50GB/월)
 
