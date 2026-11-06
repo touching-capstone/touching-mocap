@@ -11,7 +11,7 @@
 - 버전: 메시지마다 `v` 필드. 하위 호환이 깨지면 올린다
 
 ## 메시지 초안
-### 1. Frame2D — 폰 앱 → 노트북 앱 (UDP) — **확정 v1** ([결정 0003](../../docs/decisions/0003-frame2d-udp.md))
+### 1. Frame2D — 폰 앱 → 노트북 앱 (UDP) — **확정 v1** ([결정 0004](../../docs/decisions/0004-frame2d-udp.md))
 코드가 곧 정의다: `unity/Assets/Touching/Core/Capture/` (`Frame2D`, `Frame2DCodec`, `ClockSync`)
 - **포트:** 노트북이 UDP **9870**에서 받는다. 2D 프레임과 시계 패킷이 같은 포트로 온다 (첫 바이트로 구분: `'F'` 프레임, `'C'` 시계)
 - **1프레임 = 709바이트** 바이너리, 한 패킷 = 한 프레임 (1300바이트 이하, 쪼개지 않음)
