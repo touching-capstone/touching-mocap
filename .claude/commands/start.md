@@ -7,6 +7,11 @@ description: 작업 시작 — main 최신 내용 받기, 다른 역할 변경 �
 
 1. **내 역할 확인**: `TOUCHING_ROLE` 환경 변수(A~E). 없으면 멈추고 README "Claude로 작업하기"대로 `.claude/settings.local.json`에 역할을 넣으라고 안내한다.
 2. **작업 상태 확인**: `git status`. 커밋 안 한 변경이 있으면 멈추고 "먼저 커밋할까요?"라고 묻는다. (Unity에서 저장 안 한 씬이 있을 수 있으니 Unity 저장도 확인하라고 안내)
+   - **빌드가 자동으로 바꾼 설정 파일이면 커밋하지 말고 되돌린다.** 바뀐 파일이 아래뿐이면 "빌드할 때 Unity가 자동으로 바꾼 공용 설정이라 커밋하지 않고 되돌린다"고 알리고, 사용자 확인 후 Unity를 닫은 상태에서 `git restore <파일들>`:
+     `unity/Assets/Settings/*.asset`, `unity/ProjectSettings/ProjectSettings.asset`, `unity/ProjectSettings/UnityConnectSettings.asset`, `unity/ProjectSettings/EditorBuildSettings.asset`
+     - 사용자가 일부러 바꾼 설정(이유가 있는 변경)이라고 하면 되돌리지 않는다 → 그 이슈 브랜치에서 커밋하고 PR에 이유를 적는다 (`unity/ProjectSettings/` 변경은 모두에게 영향).
+     - 같은 파일이 빌드 때마다 계속 바뀌면 B에게 알린다 (한 번 커밋해 두면 다시 안 바뀌는 업그레이드인 경우가 많음, #83).
+     - 위 파일 말고 다른 변경(내 코드·씬)이 같이 있으면 그것만 커밋 여부를 묻는다.
 3. **다른 역할이 바꾼 것 요약**: `git fetch origin` 후 `git log --oneline HEAD..origin/main`, `git diff --stat HEAD...origin/main`
    - 폴더별로 묶어서 "누가(역할) 무엇을" 한 줄씩.
    - 특히 강조: `unity/Assets/Touching/Core/`, `shared/schema/`, `unity/Packages/`, `unity/ProjectSettings/`, `CLAUDE.md`, `docs/decisions/` — 내 코드에 영향이 있으면 어디가 영향받는지까지.

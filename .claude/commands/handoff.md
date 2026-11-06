@@ -4,6 +4,7 @@ description: 작업 마무리 — STATUS 갱신, 결정 기록, 다른 역할 �
 터칭 팀의 작업 마무리 절차다. 다른 역할의 Claude는 이 대화를 볼 수 없다. **공유해야 할 것은 전부 파일과 이슈로 남긴다.** 사용자에게 보이는 문구는 한국어.
 
 1. **한 일 정리**: `git status`, `git diff --stat origin/main...HEAD` 와 지금 변경을 보고 오늘 한 일을 3줄 이내로 요약한다.
+   - 변경에 `unity/Assets/Settings/*.asset`, `unity/ProjectSettings/*.asset`이 있으면 이번 작업에서 일부러 바꿨는지 묻는다. 빌드하다 Unity가 자동으로 바꾼 것이면 커밋에서 빼고 `git restore`로 되돌린다 (자세한 건 `/start` 2번).
 2. **Unity 확인**: `unity/Assets/` 아래 새 파일·폴더마다 `.meta`가 같이 있는지 확인한다. 없으면 "Unity를 한 번 열어서 .meta를 만들어야 한다"고 안내하고 멈춘다.
 3. **결정 기록**: 이번 작업에서 형식·알고리즘·라이브러리·수치 기준(예: 실행 방식 결정, 임계값)을 **정했거나 바꿨다면** `docs/decisions/NNNN-짧은-제목.md`를 `docs/decisions/README.md` 양식으로 쓴다. 번호는 기존 최대 번호 + 1. 단순 구현은 기록하지 않는다.
 4. **데이터 약속 확인**: `unity/Assets/Touching/Core/` 또는 `shared/schema/`를 바꿨다면
