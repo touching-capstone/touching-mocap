@@ -22,10 +22,10 @@
 - **갱신:** 11/3
 
 ## C · 노트북 앱 · 서버 (민채)
-- **지금 상태:** #29 LiveKit 연결 — 노트북 1대(에디터 ↔ Sandbox_C .exe)에서 영상·음성·데이터 확인, PR 올림. #25 C 컴퓨터 통과. SDK v2.1.1 고정 · 로컬 서버 방식 결정 (decisions/0003)
-- **다음 할 일:** 금요일 통합 때 팀원 노트북으로 2대 확인(#29) → Spring Boot 프로젝트 생성 → W2: PoseCodec LiveKit 송수신(#33), 토큰 API(#34)
-- **막힌 것:** 노트북이 1대뿐 → 양쪽 웹캠 동시 확인은 팀원 노트북 필요
-- **다른 역할에 요청:** B — 빌드할 때 Unity가 URP 설정·ProjectSettings를 자동으로 바꿈, Desktop 앱 `runInBackground` 켜기 (#83)
+- **지금 상태:** #29 LiveKit 연결 통과 — 노트북 2대(Windows ↔ Mac)에서 영상·음성·데이터 양방향 확인, PR #84 머지 대기. #25 C 컴퓨터 통과. SDK v2.1.1 고정 · 로컬 서버 방식 결정 (decisions/0003)
+- **다음 할 일:** Spring Boot 프로젝트 생성 → W2: PoseCodec LiveKit 송수신(#33), 토큰 API(#34)
+- **막힌 것:** 
+- **다른 역할에 요청:** B — 빌드할 때 Unity가 URP 설정·ProjectSettings를 자동으로 바꿈, Desktop 앱 `runInBackground` 켜기 (#83). Mac 빌드 전 `microphoneUsageDescription` 채우기 (지금 비어 있음)
 - **갱신:** 11/6
 
 ## D · 디자인 · 전시 (민지)
