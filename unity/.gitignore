@@ -53,3 +53,10 @@ mono_crash.*
 !/[Aa]ssets/StreamingAssets/Models/README.md
 !/[Aa]ssets/StreamingAssets/Models/README.md.meta
 !/[Aa]ssets/StreamingAssets/Models.meta
+# Assets/ 안에 넣은 모델 파일과 Unity가 만드는 .meta (예: Touching/Phone/Models/)
+*.onnx
+*.onnx.meta
+*.sentis
+*.sentis.meta
+*.tflite
+*.tflite.meta
