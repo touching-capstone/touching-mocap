@@ -28,5 +28,5 @@
 |---|---|---|
 | 0001 | [Unity 6 프로젝트 하나에서 폰 앱·노트북 앱 빌드](0001-unity6-single-project.md) | 확정 |
 | 0002 | [상대에게는 영상이 아니라 17관절을 LiveKit 데이터로](0002-livekit-pose-packet.md) | 확정 |
-| 0004 | [폰 → 노트북 2D 전송: 709바이트 UDP + 시계 맞추기](0004-frame2d-udp.md) | 시험 중 |
 | 0003 | [LiveKit Unity SDK v2.1.1 고정 + 개발은 로컬 LiveKit 서버](0003-livekit-sdk-version-local-server.md) | 확정 |
+| 0004 | [폰 → 노트북 2D 전송: 709바이트 UDP + 시계 맞추기](0004-frame2d-udp.md) | 확정 |
