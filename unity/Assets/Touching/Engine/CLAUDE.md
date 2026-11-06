@@ -8,7 +8,7 @@
 
 ## 지금 있는 코드
 - `Retarget/BodycheckRetargeter.cs` — 17관절 → Unity Humanoid (몸통 기저 회전 + 팔다리 swing, 접지)
-- `Retarget/MocapJoints.cs` — 133점 → 17관절, 머리 튐 제거(HeadReach 0.45m), 뼈 최대 길이 검사, 못 잡은 관절은 부모 기준 직전 벡터 유지
+- `Retarget/MocapJoints.cs` — 133점 → 17관절, 머리 튐 제거(HeadReach 0.45m), 뼈 최대 길이 검사, 못 잡은 관절은 부모 기준 직전 벡터 유지. 양 귀가 잠깐(6프레임 이하) 빠지면 직전 목 방향 유지, 오래 빠지면 한쪽 귀·코 대체 계산 + 학습한 차이 보정 (#28)
 - `Sources/MocapStream*.cs` — mocap.py 웹소켓 수신 (개발용 입력). 폰 UDP 수신이 여기 추가될 자리
 
 ## 기준 답 (golden test)
