@@ -28,5 +28,5 @@
 |---|---|---|
 | 0001 | [Unity 6 프로젝트 하나에서 폰 앱·노트북 앱 빌드](0001-unity6-single-project.md) | 확정 |
 | 0002 | [상대에게는 영상이 아니라 17관절을 LiveKit 데이터로](0002-livekit-pose-packet.md) | 확정 |
-| 0003 | [폰 RTMW 실행 방식: Sentis (GPUCompute) + RTMW-m](0003-phone-inference-sentis.md) | 확정 |
-| 0005 | [폰 카메라 프레임 기준: 센서 원래 방향 이미지 + Stopwatch 시계](0005-phone-camera-frame-basis.md) | 확정 |
+| 0005 | [폰 RTMW 실행 방식: Sentis (GPUCompute) + RTMW-m](0005-phone-inference-sentis.md) | 확정 |
+| 0006 | [폰 카메라 프레임 기준: 센서 원래 방향 이미지 + Stopwatch 시계](0006-phone-camera-frame-basis.md) | 확정 |

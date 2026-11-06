@@ -1,4 +1,4 @@
-# 0003. 폰 RTMW 실행 방식: Sentis (GPUCompute) + RTMW-m
+# 0005. 폰 RTMW 실행 방식: Sentis (GPUCompute) + RTMW-m
 
 - 날짜: 2026-11-06
 - 역할: A
