@@ -22,11 +22,11 @@
 - **갱신:** 11/5
 
 ## C · 노트북 앱 · 서버 (민채)
-- **지금 상태:** 시작 전
-- **다음 할 일:** LiveKit 노트북 2대 연결 (#29)
+- **지금 상태:** #29 LiveKit 연결 통과 — 노트북 2대(Windows ↔ Mac)에서 영상·음성·데이터 양방향 확인, PR #84 머지 대기. #25 C 컴퓨터 통과. SDK v2.1.1 고정 · 로컬 서버 방식 결정 (decisions/0003)
+- **다음 할 일:** Spring Boot 프로젝트 생성 → W2: PoseCodec LiveKit 송수신(#33), 토큰 API(#34)
 - **막힌 것:** 
-- **다른 역할에 요청:** 
-- **갱신:** 
+- **다른 역할에 요청:** B — 빌드할 때 Unity가 URP 설정·ProjectSettings를 자동으로 바꿈, Desktop 앱 `runInBackground` 켜기 (#83). Mac 빌드 전 `microphoneUsageDescription` 채우기 (지금 비어 있음)
+- **갱신:** 11/6
 
 ## D · 디자인 · 전시 (민지)
 - **지금 상태:** 시작 전
