@@ -12,5 +12,9 @@ EditorBuildSettings:
     path: Assets/Touching/Scenes/Phone.unity
     guid: a8d962658dfa8455d95c7a4ca5acee6d
   m_configObjects:
+    UnityEditor.XR.ARCore.ARCoreSettings: {fileID: 11400000, guid: c0154544f95604c26974563d75dc8478, type: 2}
+    UnityEditor.XR.ARKit.ARKitSettings: {fileID: 11400000, guid: 3e1bcf6674bf347c7a47aac82e1e5193, type: 2}
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
+    com.unity.xr.arfoundation.simulation_settings: {fileID: 11400000, guid: a8a8314c91ec0450c8cbfc26e11d1626, type: 2}
+    com.unity.xr.management.loader_settings: {fileID: 11400000, guid: 15b785fcac3484ab4ab1c0c981601278, type: 2}
   m_UseUCBPForAssetBundles: 0

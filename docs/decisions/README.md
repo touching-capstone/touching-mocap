@@ -31,3 +31,4 @@
 | 0003 | [LiveKit Unity SDK v2.1.1 고정 + 개발은 로컬 LiveKit 서버](0003-livekit-sdk-version-local-server.md) | 확정 |
 | 0004 | [폰 → 노트북 2D 전송: 709바이트 UDP + 시계 맞추기](0004-frame2d-udp.md) | 확정 |
 | 0005 | [폰 RTMW 실행 방식: Sentis (GPUCompute) + RTMW-m](0005-phone-inference-sentis.md) | 확정 |
+| 0006 | [폰 카메라 프레임 기준: 센서 원래 방향 이미지 + Stopwatch 시계](0006-phone-camera-frame-basis.md) | 확정 |
