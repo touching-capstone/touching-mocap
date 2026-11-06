@@ -86,7 +86,7 @@ PlayerSettings:
   androidApplicationEntry: 2
   defaultIsNativeResolution: 1
   macRetinaSupport: 1
-  runInBackground: 0
+  runInBackground: 1
   muteOtherAudioSources: 0
   Prepare IOS For Recording: 0
   Force IOS Speakers When Recording: 0
@@ -532,6 +532,9 @@ PlayerSettings:
   - m_BuildTarget: iPhone
     m_StaticBatching: 1
     m_DynamicBatching: 0
+  - m_BuildTarget: Standalone
+    m_StaticBatching: 1
+    m_DynamicBatching: 0
   m_BuildTargetShaderSettings: []
   m_BuildTargetGraphicsJobs: []
   m_BuildTargetGraphicsJobMode: []
@@ -577,7 +580,8 @@ PlayerSettings:
   cameraUsageDescription: "\uCDA4\uCD94\uB294 \uBAA8\uC2B5\uC744 \uCD2C\uC601\uD574
     3D \uAD00\uC808\uC744 \uACC4\uC0B0\uD569\uB2C8\uB2E4."
   locationUsageDescription: 
-  microphoneUsageDescription: "\uC601\uC0C1\uD1B5\uD654 \uC74C\uC131\uC744 \uC704\uD574 \uB9C8\uC774\uD06C\uB97C \uC0AC\uC6A9\uD569\uB2C8\uB2E4"
+  microphoneUsageDescription: "\uC601\uC0C1\uD1B5\uD654 \uC74C\uC131\uC744 \uC704\uD574
+    \uB9C8\uC774\uD06C\uB97C \uC0AC\uC6A9\uD569\uB2C8\uB2E4"
   bluetoothUsageDescription: 
   macOSTargetOSVersion: 12.0
   switchNMETAOverride: 
