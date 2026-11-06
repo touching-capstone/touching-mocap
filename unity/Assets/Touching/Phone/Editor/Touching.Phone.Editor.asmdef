@@ -1,7 +1,12 @@
 {
     "name": "Touching.Phone.Editor",
     "rootNamespace": "Touching.Phone.Editor",
-    "references": [],
+    "references": [
+        "Touching.Phone",
+        "Unity.XR.ARFoundation",
+        "Unity.XR.Management",
+        "Unity.XR.Management.Editor"
+    ],
     "includePlatforms": [
         "Editor"
     ],

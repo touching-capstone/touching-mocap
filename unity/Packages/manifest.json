@@ -1,7 +1,6 @@
 {
   "dependencies": {
     "com.unity.ai.inference": "2.2.1",
-    "io.livekit.livekit-sdk": "https://github.com/livekit/client-sdk-unity.git#v2.1.1",
     "com.unity.ai.navigation": "2.0.16",
     "com.unity.collab-proxy": "2.13.6",
     "com.unity.ide.rider": "3.1.0",
@@ -46,6 +45,10 @@
     "com.unity.test-framework": "1.6.0",
     "com.unity.timeline": "1.8.13",
     "com.unity.ugui": "2.0.0",
-    "com.unity.visualscripting": "1.9.12"
+    "com.unity.visualscripting": "1.9.12",
+    "com.unity.xr.arcore": "6.3.5",
+    "com.unity.xr.arfoundation": "6.3.5",
+    "com.unity.xr.arkit": "6.3.5",
+    "io.livekit.livekit-sdk": "https://github.com/livekit/client-sdk-unity.git#v2.1.1"
   }
 }
