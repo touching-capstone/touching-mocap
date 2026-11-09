@@ -32,3 +32,4 @@
 | 0004 | [폰 → 노트북 2D 전송: 709바이트 UDP + 시계 맞추기](0004-frame2d-udp.md) | 확정 |
 | 0005 | [폰 RTMW 실행 방식: Sentis (GPUCompute) + RTMW-m](0005-phone-inference-sentis.md) | 확정 |
 | 0006 | [폰 카메라 프레임 기준: 센서 원래 방향 이미지 + Stopwatch 시계](0006-phone-camera-frame-basis.md) | 확정 |
+| 0007 | [손·발을 버리지 않는다: 손가락 펴기·굽히기 필수, 마디까지 목표](0007-hands-fingers.md) | 확정 (기준값은 W3 측정 후) |
