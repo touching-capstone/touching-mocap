@@ -23,3 +23,6 @@ zip을 풀어 안의 `end2end.onnx`를 다음 이름으로 바꿔 넣는다.
 - Sentis는 `Assets/` 안의 onnx만 모델로 불러온다 (StreamingAssets 폴더는 불러오지 않음). 그래서 측정 단계에서는 위 폴더를 쓴다.
 - 폰 앱에서 파일로 불러오게 바꾸면 `.sentis`로 변환해 이 폴더(`StreamingAssets/Models/`)에 둔다. 그때 이 문서를 고친다.
 - `*.onnx`는 git에서 제외되어 있다. 같이 생기는 `.onnx.meta`도 커밋하지 않는다.
+
+## 아이폰 Core ML 모델 (지금 쓰는 것, #31 · 결정 0008)
+`rtmw-l-384x288-img.mlmodelc` — 만드는 법은 [`ml/coreml/README.md`](../../../../ml/coreml/README.md). 이 폴더에 넣고 git에는 올리지 않는다.
