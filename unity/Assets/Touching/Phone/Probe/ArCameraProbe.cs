@@ -81,11 +81,15 @@ namespace Touching.Phone.Probe
             else _sb.AppendLine("촬영 시각: 없음 (timestampNs 비어 있음)");
 
             _text = _sb.ToString();
-            if (_frames % 30 == 1) UnityEngine.Debug.Log(_text.Replace("\n", " | "));
+            if (showText && _frames % 30 == 1) UnityEngine.Debug.Log(_text.Replace("\n", " | "));
         }
+
+        /// <summary>예전 확인용 흰 글씨 (#65). 다른 화면과 겹쳐서 기본은 숨김. Inspector에서 켤 수 있음</summary>
+        public bool showText = false;
 
         void OnGUI()
         {
+            if (!showText) return;
             GUI.skin.label.fontSize = Mathf.Max(14, Screen.height / 55);
             GUI.Label(new Rect(20, 60, Screen.width - 40, Screen.height - 80), _text);
         }

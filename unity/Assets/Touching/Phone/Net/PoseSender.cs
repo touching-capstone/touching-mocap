@@ -180,15 +180,17 @@ namespace Touching.Phone.Net
 
         void OnGUI()
         {
-            float x = 30, y = 410, w = Screen.width - 60;
+            var area = HudLayout.Sender;
+            float x = area.x, y = area.y, w = area.width;
             var label = new GUIStyle(GUI.skin.label) { fontSize = 34 };
             label.normal.textColor = Color.white;
             var field = new GUIStyle(GUI.skin.textField) { fontSize = 38 };
             var btn = new GUIStyle(GUI.skin.button) { fontSize = 36 };
 
             GUI.color = new Color(0, 0, 0, 0.55f);
-            GUI.DrawTexture(new Rect(x - 10, y - 10, w + 20, 300), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(x - 10, y - 10, w + 20, area.height + 10), Texture2D.whiteTexture);
             GUI.color = Color.white;
+            y += 6;
 
             GUI.Label(new Rect(x, y, 230, 60), "노트북 주소", label);
             GUI.enabled = !_running;
