@@ -28,28 +28,60 @@ namespace Touching.Phone.Pose
         [DllImport("__Internal")] static extern double Rtmw_Load(string path);
         [DllImport("__Internal")] static extern int Rtmw_Submit(IntPtr nativeSession);
         [DllImport("__Internal")] static extern int Rtmw_GetLatest(float[] outPoints, double[] times);
+        [DllImport("__Internal")] static extern void Rtmw_SetComputeUnits(int mode);
+        [DllImport("__Internal")] static extern int Rtmw_GetPlanText(byte[] buf, int cap);
 #endif
 
         ARSession _session;
         ARCameraManager _camera;
         bool _loaded;
-        readonly double[] _times = new double[5];
+        readonly double[] _times = new double[11];
         string _status = "준비 중…";
         int _frames, _noSub, _lastSubmit = 999;   // 진단: 카메라 화면 수, 세션 없음, 마지막 Submit 반환값
+
+        // #31 속도 실험 ①: 계산 장치 (위쪽 버튼으로 바꿈). 원인 찾으면 정한 설정만 남기고 지운다.
+        static readonly string[] UnitNames = { "전부(.all)", "ANE+CPU", "GPU+CPU", "CPU만" };
+        const int WarmUp = 10;                 // 바꾼 뒤 처음 결과 10개는 빼고 잰다 (불러온 직후는 느림)
+        int _unitsMode = 1, _statN, _statSkip;   // 기본 1 = ANE+CPU (Swift RtmwState.units와 같게)
+        double _statSum, _statMin = double.MaxValue;
+
+        void SetUnits(int mode)
+        {
+            _unitsMode = mode;
+            ResetStats();
+#if UNITY_IOS && !UNITY_EDITOR
+            Rtmw_SetComputeUnits(mode);
+#endif
+        }
+
+        readonly byte[] _planBuf = new byte[2048];
+        string _planText = "";
+
+        void ResetStats() { _statN = 0; _statSkip = WarmUp; _statSum = 0; _statMin = double.MaxValue; }
+
+        void AddStat(double inferMs)
+        {
+            if (_times[5] == -2 || (int)_times[6] != _unitsMode) return;   // 아직 불러오는 중
+            if (_statSkip > 0) { _statSkip--; return; }
+            _statN++; _statSum += inferMs; if (inferMs < _statMin) _statMin = inferMs;
+        }
 
         // 처리 fps 계산 (1초마다)
         int _resultsThisSecond;
         float _secondStart;
         float _fps;
+        double _latSum, _latAvg; int _latN;   // 지연(찍음 → 결과) 1초 평균
 
         void Start()
         {
             _session = FindAnyObjectByType<ARSession>();
             _camera = FindAnyObjectByType<ARCameraManager>();
+            if (GetComponent<PoseOverlay>() == null) gameObject.AddComponent<PoseOverlay>();   // 4단계: 점·뼈대·전신 표시
 #if UNITY_IOS && !UNITY_EDITOR
             string path = Path.Combine(Application.streamingAssetsPath, "Models", modelName);
             double ms = Rtmw_Load(path);
             _loaded = ms >= 0;
+            ResetStats();
             _status = _loaded ? $"Core ML 모델 불러옴 · {ms:F0}ms · 카메라 기다리는 중" : $"모델 불러오기 실패: {path}";
             if (_loaded && _camera != null) _camera.frameReceived += OnFrame;
 #else
@@ -85,12 +117,17 @@ namespace Touching.Phone.Pose
                 _resultsThisSecond += Mathf.Max(1, seq - Seq);
                 Seq = seq;
                 Timestamp = _times[0];
+                AddStat(_times[2]);
+                int n = Rtmw_GetPlanText(_planBuf, _planBuf.Length);
+                _planText = n > 0 ? System.Text.Encoding.UTF8.GetString(_planBuf, 0, n) : "";
+                _latSum += _times[7]; _latN++;
             }
 #endif
             if (Time.unscaledTime - _secondStart >= 1f)
             {
                 _fps = _resultsThisSecond / (Time.unscaledTime - _secondStart);
                 _resultsThisSecond = 0;
+                _latAvg = _latN > 0 ? _latSum / _latN : 0; _latSum = 0; _latN = 0;
                 _secondStart = Time.unscaledTime;
             }
             if (Seq > 0) _status = MakeStatus();
@@ -105,7 +142,13 @@ namespace Touching.Phone.Pose
             for (int i = 0; i < Joints; i++) best = Mathf.Max(best, Points[i * 3 + 2]);
             for (int i = 0; i < 17; i++) bodyAvg += Points[i * 3 + 2];
             bodyAvg /= 17;
-            return $"처리 {_fps:F0}fps · Submit {_lastSubmit} · 버린 화면 {_times[4]:F0}\n" +
+            string unit = _times[5] == -2 ? "불러오는 중…" :
+                _statN == 0 ? $"재는 중 (불러옴 {_times[5]:F0}ms)" :
+                $"모델 평균 {_statSum / _statN:F1}ms · 최소 {_statMin:F1}ms · {_statN}개";
+            return $"[① {UnitNames[_unitsMode]}] {unit}\n" +
+                   $"지연(찍음 → 결과) {_times[7]:F0}ms · 1초 평균 {_latAvg:F0}ms\n" +
+                   (_times[8] >= 0 ? $"연산 계획  ANE {_times[8]:F0} · GPU {_times[9]:F0} · CPU {_times[10]:F0}\n" : "") +
+                   $"처리 {_fps:F0}fps · Submit {_lastSubmit} · 버린 화면 {_times[4]:F0}\n" +
                    $"돌리기·줄이기 {_times[1]:F1}ms · 모델 {_times[2]:F1}ms · 답 읽기 {_times[3]:F1}ms\n" +
                    $"신뢰도  코 {nose:F2} · 몸 평균 {bodyAvg:F2} · 최고 {best:F2}\n" +
                    $"코 위치 ({Points[0]:F0}, {Points[1]:F0}) / 1440×1920";
@@ -113,9 +156,23 @@ namespace Touching.Phone.Pose
 
         void OnGUI()
         {
+            if (_loaded)
+            {
+                var btn = new GUIStyle(GUI.skin.button) { fontSize = 40 };
+                int next = (_unitsMode + 1) % UnitNames.Length;
+                if (GUI.Button(new Rect(30, 120, Screen.width - 60, 140),
+                        $"계산 장치: {UnitNames[_unitsMode]}  → 누르면 {UnitNames[next]}", btn))
+                    SetUnits(next);
+            }
             var style = new GUIStyle(GUI.skin.label) { fontSize = 36 };
             style.normal.textColor = Color.yellow;
-            GUI.Label(new Rect(30, Screen.height - 330, Screen.width - 60, 300), _status, style);
+            GUI.Label(new Rect(30, Screen.height - 380, Screen.width - 60, 350), _status, style);
+            if (_planText.Length > 0)   // #31 ANE 실험: ANE 밖으로 간 연산 (화면 가운데)
+            {
+                var ps = new GUIStyle(GUI.skin.box) { fontSize = 34, alignment = TextAnchor.UpperLeft, wordWrap = true };
+                ps.normal.textColor = Color.white;
+                GUI.Box(new Rect(30, Screen.height * 0.45f, Screen.width - 60, Screen.height * 0.3f), "ANE 밖 연산:\n" + _planText, ps);
+            }
         }
     }
 }

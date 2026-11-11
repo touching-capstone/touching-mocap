@@ -14,11 +14,17 @@ import Foundation
 import CoreML
 import ARKit
 import CoreImage
+import QuartzCore
 
 private let kJoints = 133
 
 final class RtmwState {
     static var model: MLModel?
+    static var modelPath = ""                 // 계산 장치를 바꿀 때 다시 불러오려고 기억
+    // 기본: ANE+CPU (#31 측정: ANE용으로 고친 모델에서 평균 9.7ms·60fps, GPU+CPU 13.6ms, .all은 장치를 오가며 느림)
+    static var units: MLComputeUnits = {
+        if #available(iOS 16.0, *) { return .cpuAndNeuralEngine } else { return .all }
+    }()
     static var inW = 288, inH = 384           // 모델 입력 (가로, 세로) — 불러올 때 모델에서 읽음
     static let queue = DispatchQueue(label: "touching.rtmw", qos: .userInteractive)
     static let ciContext = CIContext(options: [.cacheIntermediates: false])
@@ -34,6 +40,11 @@ final class RtmwState {
     static var prepMs: Double = 0             // ②③ 돌리기·줄이기
     static var inferMs: Double = 0            // ④⑤ 모델
     static var decodeMs: Double = 0           // ⑥ 답 읽기
+    static var reloadMs: Double = 0          // 계산 장치 바꿔 다시 불러온 ms (-2 불러오는 중, -1 실패)
+    static var unitsMode: Int32 = 1           // 지금 계산 장치 (Rtmw_SetComputeUnits의 mode)
+    static var planAne: Double = -1, planGpu: Double = -1, planCpu: Double = -1   // 연산 수 (-1 아직)
+    static var planText = ""                  // ANE 밖으로 간 연산 목록 (화면 표시용)
+    static var latencyMs: Double = 0         // 지연: 카메라가 찍은 순간 → 결과가 나온 순간
     static var srcW: Int32 = 0, srcH: Int32 = 0   // 원래 카메라 화면 (가로 기준)
 }
 
@@ -41,8 +52,9 @@ final class RtmwState {
 @_cdecl("Rtmw_Load")
 public func Rtmw_Load(_ pathPtr: UnsafePointer<CChar>) -> Double {
     let path = String(cString: pathPtr)
+    RtmwState.modelPath = path
     let config = MLModelConfiguration()
-    config.computeUnits = .all   // Neural Engine 우선, 안 되는 연산만 GPU·CPU (Xcode 측정과 같은 설정)
+    config.computeUnits = RtmwState.units   // 기본 ANE+CPU (위 units 참고)
 
     let t0 = CFAbsoluteTimeGetCurrent()
     do {
@@ -57,10 +69,31 @@ public func Rtmw_Load(_ pathPtr: UnsafePointer<CChar>) -> Double {
         let outs = model.modelDescription.outputDescriptionsByName.keys.sorted()
         NSLog("[RtmwCoreML] 불러옴 %.0fms · 입력 %@ %dx%d · 출력 %@", ms, ins.description,
               RtmwState.inW, RtmwState.inH, outs.description)
+        logComputePlan(path: path, config: config)
         return ms
     } catch {
         NSLog("[RtmwCoreML] 불러오기 실패: %@ (%@)", path, error.localizedDescription)
         return -1
+    }
+}
+
+/// #31 속도 실험 ①: 계산 장치를 바꿔 모델을 다시 불러온다 (작업 줄에서 → 계산과 겹치지 않음).
+/// mode: 0 전부(.all) · 1 ANE+CPU · 2 GPU+CPU · 3 CPU만. 결과는 Rtmw_GetLatest의 times[5](불러온 ms)·times[6](지금 장치)
+@_cdecl("Rtmw_SetComputeUnits")
+public func Rtmw_SetComputeUnits(_ mode: Int32) {
+    let units: MLComputeUnits
+    switch mode {
+    case 1:
+        if #available(iOS 16.0, *) { units = .cpuAndNeuralEngine } else { units = .all }   // 앱 최소 iOS 15
+    case 2: units = .cpuAndGPU
+    case 3: units = .cpuOnly
+    default: units = .all
+    }
+    RtmwState.queue.async {
+        RtmwState.units = units
+        RtmwState.reloadMs = -2                     // 불러오는 중
+        RtmwState.reloadMs = RtmwState.modelPath.withCString { Rtmw_Load($0) }
+        RtmwState.unitsMode = mode
     }
 }
 
@@ -95,7 +128,7 @@ public func Rtmw_Submit(_ nativeSession: UnsafeRawPointer?) -> Int32 {
 }
 
 /// 가장 최근 결과를 꺼낸다. out은 133×3 float. 반환 = 결과 번호(seq). 아직 없으면 0.
-/// times(5개): 촬영 시각(초), 돌리기·줄이기 ms, 모델 ms, 답 읽기 ms, 버린 화면 수
+/// times(11개): 촬영 시각(초), 돌리기·줄이기 ms, 모델 ms, 답 읽기 ms, 버린 화면 수, 다시 불러온 ms, 지금 계산 장치, 지연 ms(찍음 → 결과), 연산 수(ANE, GPU, CPU · 계획)
 @_cdecl("Rtmw_GetLatest")
 public func Rtmw_GetLatest(_ out: UnsafeMutablePointer<Float>, _ times: UnsafeMutablePointer<Double>) -> Int32 {
     RtmwState.lock.lock(); defer { RtmwState.lock.unlock() }
@@ -105,7 +138,86 @@ public func Rtmw_GetLatest(_ out: UnsafeMutablePointer<Float>, _ times: UnsafeMu
     times[2] = RtmwState.inferMs
     times[3] = RtmwState.decodeMs
     times[4] = Double(RtmwState.dropped)
+    times[5] = RtmwState.reloadMs
+    times[6] = Double(RtmwState.unitsMode)
+    times[7] = RtmwState.latencyMs
+    times[8] = RtmwState.planAne
+    times[9] = RtmwState.planGpu
+    times[10] = RtmwState.planCpu
     return RtmwState.seq
+}
+
+/// ANE 밖으로 간 연산 목록을 UTF-8로 buf에 넣는다. 반환 = 바이트 수
+@_cdecl("Rtmw_GetPlanText")
+public func Rtmw_GetPlanText(_ buf: UnsafeMutablePointer<UInt8>, _ cap: Int32) -> Int32 {
+    RtmwState.lock.lock(); defer { RtmwState.lock.unlock() }
+    let bytes = Array(RtmwState.planText.utf8.prefix(Int(cap)))
+    bytes.withUnsafeBufferPointer { buf.update(from: $0.baseAddress!, count: bytes.count) }
+    return Int32(bytes.count)
+}
+
+// MARK: - #31 ANE 실험: 연산마다 어느 장치에서 돌 계획인지 (iOS 17.4+)
+
+/// 지금 설정(computeUnits)으로 연산마다 ANE/GPU/CPU 중 어디서 돌지 Xcode 로그에 출력한다.
+/// ANE에서 빠지는 연산(이름별 개수, 계산량 비율)을 보고 변환 스크립트에서 고친다.
+private func logComputePlan(path: String, config: MLModelConfiguration) {
+    RtmwState.planAne = -1; RtmwState.planGpu = -1; RtmwState.planCpu = -1
+    RtmwState.lock.lock(); RtmwState.planText = ""; RtmwState.lock.unlock()
+    guard #available(iOS 17.4, *) else { NSLog("[ComputePlan] iOS 17.4 이상 필요"); return }
+    let url = URL(fileURLWithPath: path)
+    Task.detached {
+        do {
+            let plan = try await MLComputePlan.load(contentsOf: url, configuration: config)
+            guard case let .program(program) = plan.modelStructure,
+                  let main = program.functions["main"] else {
+                NSLog("[ComputePlan] mlprogram 구조가 아님"); return
+            }
+            var count = ["ANE": 0, "GPU": 0, "CPU": 0, "?": 0]
+            var cost = ["ANE": 0.0, "GPU": 0.0, "CPU": 0.0, "?": 0.0]
+            var offAne: [String: Int] = [:]          // ANE가 아닌 곳으로 간 연산: "장치 이름" → 개수
+            var offAneSupported: [String: String] = [:]   // 그 연산이 ANE도 지원은 하는지
+
+            func name(_ d: MLComputeDevice) -> String {
+                switch d {
+                case .neuralEngine: return "ANE"
+                case .gpu: return "GPU"
+                case .cpu: return "CPU"
+                @unknown default: return "?"
+                }
+            }
+            func walk(_ block: MLModelStructure.Program.Block) {
+                for op in block.operations {
+                    for b in op.blocks { walk(b) }
+                    guard let usage = plan.deviceUsage(for: op) else { continue }   // const 등은 장치 없음
+                    let dev = name(usage.preferred)
+                    count[dev, default: 0] += 1
+                    cost[dev, default: 0] += plan.estimatedCost(of: op)?.weight ?? 0
+                    if dev != "ANE" {
+                        let key = "\(dev) \(op.operatorName)"
+                        offAne[key, default: 0] += 1
+                        offAneSupported[key] = usage.supported.contains { name($0) == "ANE" } ? "ANE 지원함" : "ANE 지원 안 함"
+                    }
+                }
+            }
+            walk(main.block)
+
+            RtmwState.planAne = Double(count["ANE"]!)
+            RtmwState.planGpu = Double(count["GPU"]!)
+            RtmwState.planCpu = Double(count["CPU"]!)
+            let total = count.values.reduce(0, +)
+            NSLog("[ComputePlan] 설정 %d · 연산 %d개 · ANE %d · GPU %d · CPU %d · 계산량 비율 ANE %.1f%% GPU %.1f%% CPU %.1f%%",
+                  config.computeUnits.rawValue, total, count["ANE"]!, count["GPU"]!, count["CPU"]!,
+                  cost["ANE"]! * 100, cost["GPU"]! * 100, cost["CPU"]! * 100)
+            var text = ""
+            for (k, n) in offAne.sorted(by: { $0.value > $1.value }) {
+                NSLog("[ComputePlan]   ANE 밖: %@ ×%d (%@)", k, n, offAneSupported[k] ?? "")
+                text += "\(k) ×\(n) (\(offAneSupported[k] ?? ""))\n"
+            }
+            RtmwState.lock.withLock { RtmwState.planText = text }
+        } catch {
+            NSLog("[ComputePlan] 실패: %@", error.localizedDescription)
+        }
+    }
 }
 
 // MARK: - 뒤쪽 작업 줄에서 하는 일
@@ -150,6 +262,7 @@ private func run(model: MLModel, pixels: CVPixelBuffer, timestamp: Double) {
         pts[j * 3 + 2] = min(xs.val[j], ys.val[j])
     }
     let t3 = CFAbsoluteTimeGetCurrent()
+    let latency = (CACurrentMediaTime() - timestamp) * 1000   // ARFrame.timestamp와 같은 시계(기기 켠 뒤 시간)
 
     RtmwState.lock.lock()
     RtmwState.points = pts
@@ -157,6 +270,7 @@ private func run(model: MLModel, pixels: CVPixelBuffer, timestamp: Double) {
     RtmwState.prepMs = (t1 - t0) * 1000
     RtmwState.inferMs = (t2 - t1) * 1000
     RtmwState.decodeMs = (t3 - t2) * 1000
+    RtmwState.latencyMs = latency
     RtmwState.srcW = Int32(srcW); RtmwState.srcH = Int32(srcH)
     RtmwState.seq &+= 1
     RtmwState.lock.unlock()
