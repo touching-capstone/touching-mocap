@@ -77,6 +77,7 @@ namespace Touching.Phone.Pose
             _session = FindAnyObjectByType<ARSession>();
             _camera = FindAnyObjectByType<ARCameraManager>();
             if (GetComponent<PoseOverlay>() == null) gameObject.AddComponent<PoseOverlay>();   // 4단계: 점·뼈대·전신 표시
+            if (GetComponent<Net.PoseSender>() == null) gameObject.AddComponent<Net.PoseSender>();   // #32: 노트북으로 전송
 #if UNITY_IOS && !UNITY_EDITOR
             string path = Path.Combine(Application.streamingAssetsPath, "Models", modelName);
             double ms = Rtmw_Load(path);
