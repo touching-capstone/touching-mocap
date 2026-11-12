@@ -17,7 +17,10 @@
 ## 지금 있는 코드
 - `Retarget/BodycheckRetargeter.cs` — 17관절 → Unity Humanoid (몸통 기저 회전 + 팔다리 swing, 접지). 손목·발은 아직 회전 없음 (0007 1단계에서 추가)
 - `Retarget/MocapJoints.cs` — 133점 → 17관절 (손·발 점은 0007에서 추가), 머리 튐 제거(HeadReach 0.45m), 뼈 최대 길이 검사, 못 잡은 관절은 부모 기준 직전 벡터 유지. 양 귀가 잠깐(6프레임 이하) 빠지면 직전 목 방향 유지, 오래 빠지면 한쪽 귀·코 대체 계산 + 학습한 차이 보정 (#28)
-- `Sources/MocapStream*.cs` — mocap.py 웹소켓 수신 (개발용 입력). 폰 UDP 수신이 여기 추가될 자리
+- `Sources/MocapStream*.cs` — mocap.py 웹소켓 수신 (개발용 입력)
+- `Sources/PhoneReceiver.cs` — 폰 UDP 수신 (9870, 결정 0004, #32). 순수 C#. Ping에 받은 스레드에서 바로 Pong, Frame2D는 카메라별 최근 1개만 남김(`TryTake`), 카메라별 fps·빠짐·시계 오차·지연(`GetStatus`). 노트북 시계는 `LaptopClock.Now`(Stopwatch) 하나만 쓴다. 카메라 번호는 0~7을 받고 폰 앱은 1~3을 쓴다
+- `Sources/PhoneReceiverView.cs` — 위 수신기를 켜고 상태를 화면에 보여 주는 컴포넌트. 폰 없이 시험: `python3 tools/fake_phone.py --cams 1,2,3`
+- 아직 없음: 50ms 프레임 묶기(3대 프레임을 같은 시각으로 맞추기) — W3 삼각측량 앞에 붙인다
 
 ## 기준 답 (golden test)
 - 보정·삼각측량을 옮길 때 기준 답은 팀원 Python 프로토타입(mocap.py: 가중 DLT, One Euro)
