@@ -33,4 +33,4 @@
 | 0005 | [폰 RTMW 실행 방식: Sentis (GPUCompute) + RTMW-m](0005-phone-inference-sentis.md) | 확정 |
 | 0006 | [폰 카메라 프레임 기준: 센서 원래 방향 이미지 + Stopwatch 시계](0006-phone-camera-frame-basis.md) | 확정 |
 | 0007 | [손·발을 버리지 않는다: 손가락 펴기·굽히기 필수, 마디까지 목표](0007-hands-fingers.md) | 확정 (기준값은 W3 측정 후) |
-| 0009 | [폰 영상을 내 노트북으로 보내 입장 전 미리보기와 영상통화에 쓴다](0009-phone-video-preview-call.md) | 시험 중 (#102 측정 후 확정) |
+| 0009 | [정면 폰을 웹캠 대신 쓰고, 입장 전에는 폰 3대 영상을 미리 본다](0009-phone-video-preview-call.md) | 시험 중 (#102 측정 후 확정) |
