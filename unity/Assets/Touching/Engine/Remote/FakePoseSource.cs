@@ -4,6 +4,11 @@
 // - dropRate:  패킷을 잃어버리는 비율 (손실 허용 전송 흉내)
 // - lateRate:  예전 패킷이 늦게 도착하는 비율 → RemoteAvatar가 버려야 정상 (droppedLate 증가)
 // - heldRate:  관절 하나를 "못 잡음"으로 표시하는 비율 → 빨갛게 보여야 정상
+//
+// LiveKit으로 실제로 보내 보려면 (#33): OnPacket에 연결하면 프레임마다 222바이트를 받는다.
+//   source.OnPacket += (data, length) => room.LocalParticipant.PublishData(...);
+// OnPacket은 잃어버림·늦게 도착 흉내를 거치지 않은 깨끗한 패킷이다 (진짜 네트워크가 그 일을 하므로).
+// target은 비워 둬도 된다 (그러면 화면에 그리지 않고 OnPacket만 낸다).
 // 좌표 규칙은 Joints17과 같다: 미터, y 위, 오른손 좌표계, 사람은 카메라(+z 쪽)를 바라본다.
 using Touching.Core;
 using UnityEngine;
@@ -12,6 +17,7 @@ namespace Touching.Remote
 {
     public class FakePoseSource : MonoBehaviour
     {
+        [Tooltip("같은 컴퓨터에서 바로 움직일 캐릭터. 비워 두면 OnPacket만 낸다")]
         public RemoteAvatar target;
         [Range(10, 60)] public int fps = 30;
         [Tooltip("몸 전체가 도는 속도 (도/초). 0이면 정면 고정")]
@@ -23,6 +29,12 @@ namespace Touching.Remote
         [Header("상태 (보기용)")]
         [SerializeField] int sent;
 
+        /// <summary>
+        /// 프레임마다 만든 PoseCodec 패킷 (data, length = 222). 잃어버림·늦게 도착 흉내 전의 깨끗한 패킷이다.
+        /// data는 매번 같은 배열을 다시 쓴다 → 이 호출 안에서 바로 보내거나 복사한다 (나중에 쓰려고 들고 있지 않는다).
+        /// </summary>
+        public event System.Action<byte[], int> OnPacket;
+
         readonly PoseFrame frame = new PoseFrame();
         readonly byte[] buf = new byte[PoseCodec.Size];
         readonly byte[] oldBuf = new byte[PoseCodec.Size];
@@ -32,7 +44,6 @@ namespace Touching.Remote
 
         void Update()
         {
-            if (target == null) return;
             acc += Time.deltaTime;
             float step = 1f / fps;
             if (acc < step) return;
@@ -46,6 +57,11 @@ namespace Touching.Remote
             if (Random.value < heldRate) frame.SetHeld(Random.Range(5, Joints17.Count), true);
 
             PoseCodec.Encode(frame, buf);
+            var handler = OnPacket;
+            if (handler != null) handler(buf, buf.Length);
+            if (target == null) { sent++; return; }
+
+            // 아래는 같은 컴퓨터의 캐릭터에 넣을 때만: 네트워크처럼 가끔 잃어버리고 늦게 도착하게 한다
             if (hasOld && Random.value < lateRate) target.TryPush(oldBuf, oldBuf.Length);   // 늦게 온 옛 패킷
             System.Array.Copy(buf, oldBuf, buf.Length);
             hasOld = true;
