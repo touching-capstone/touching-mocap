@@ -27,8 +27,6 @@ namespace Touching.App.Dev
         LiveKitConnectionTest _test;
         bool _busy;
         string _message = "";
-        Texture2D _bg;
-        GUIStyle _panel;
 
         void Awake() => _test = GetComponent<LiveKitConnectionTest>();
 
@@ -73,18 +71,9 @@ namespace Touching.App.Dev
         {
             if (_test == null || _test.IsInRoom) return;
 
-            if (_panel == null)
-            {
-                _bg = new Texture2D(1, 1);
-                _bg.SetPixel(0, 0, new Color(0f, 0f, 0f, 0.65f));
-                _bg.Apply();
-                _panel = new GUIStyle { padding = new RectOffset(12, 12, 10, 10) };
-                _panel.normal.background = _bg;
-            }
-
             const float w = 420, h = 240;
             GUILayout.BeginArea(new Rect(Screen.width - w - 10, Screen.height - h - 10, w, h));
-            GUILayout.BeginVertical(_panel);
+            GUILayout.BeginVertical(DevGui.Panel);
             GUILayout.Label("<b>앱 서버에서 토큰 받기 (#34)</b>", new GUIStyle(GUI.skin.label) { richText = true });
             GUILayout.Label("앱 서버 주소");
             appServerUrl = GUILayout.TextField(appServerUrl);
@@ -100,11 +89,6 @@ namespace Touching.App.Dev
             if (_message.Length > 0) GUILayout.Label(_message);
             GUILayout.EndVertical();
             GUILayout.EndArea();
-        }
-
-        void OnDestroy()
-        {
-            if (_bg != null) Destroy(_bg);
         }
     }
 }

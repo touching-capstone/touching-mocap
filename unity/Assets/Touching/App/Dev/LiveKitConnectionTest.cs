@@ -296,6 +296,7 @@ namespace Touching.App.Dev
             GUI.skin.textField.fontSize = 13;
 
             GUILayout.BeginArea(new Rect(10, 10, 460, Screen.height - 20));
+            GUILayout.BeginVertical(DevGui.Panel);   // 글씨 뒤 반투명 판 (글씨 양에 맞춰 늘어남)
             GUILayout.Label("<b>LiveKit 연결 테스트 (#29)</b>", new GUIStyle(GUI.skin.label) { richText = true, fontSize = 16 });
             GUILayout.Label($"상태: {_status}");
 
@@ -322,20 +323,21 @@ namespace Touching.App.Dev
             GUILayout.Space(8);
             GUILayout.Label("기록");
             foreach (var line in _log) GUILayout.Label(line);
+            GUILayout.EndVertical();
             GUILayout.EndArea();
 
             // 오른쪽: 내 웹캠(작게) + 상대 영상
             float x = 490, y = 10, w = 320, h = 240;
             if (_webCam != null && _webCam.isPlaying)
             {
-                GUI.Label(new Rect(x, y, w, 20), "나");
+                DevGui.Label(new Vector2(x, y - 2), "나");
                 GUI.DrawTexture(new Rect(x, y + 20, w * 0.5f, h * 0.5f), _webCam, ScaleMode.ScaleToFit);
                 y += h * 0.5f + 30;
             }
             foreach (var kv in _remoteTextures)
             {
                 if (kv.Value == null) continue;
-                GUI.Label(new Rect(x, y, w, 20), _remoteVideoOwner.TryGetValue(kv.Key, out var who) ? who : "상대");
+                DevGui.Label(new Vector2(x, y - 2), _remoteVideoOwner.TryGetValue(kv.Key, out var who) ? who : "상대");
                 GUI.DrawTexture(new Rect(x, y + 20, w, h), kv.Value, ScaleMode.ScaleToFit);
                 y += h + 30;
             }
