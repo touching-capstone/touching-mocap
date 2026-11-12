@@ -14,6 +14,8 @@ using System.Collections.Generic;
 using System.Text;
 using LiveKit;
 using LiveKit.Proto;
+using Touching.Core;
+using Touching.Remote;
 using UnityEngine;
 using RoomOptions = LiveKit.RoomOptions;
 
@@ -32,6 +34,15 @@ namespace Touching.App.Dev
         [SerializeField] int cameraWidth = 640;
         [SerializeField] int cameraHeight = 480;
         [SerializeField] int cameraFps = 30;
+
+        [Header("관절 (#33)")]
+        [Tooltip("내 자세를 보여 주는 캐릭터. 이 캐릭터가 지금 하는 자세를 상대에게 보낸다 (지금은 FakePoseSource가 움직임, W4에 엔진 출력으로 바뀜)")]
+        [SerializeField] RemoteAvatar myAvatar;
+        [Tooltip("상대가 보낸 관절로 움직이는 캐릭터")]
+        [SerializeField] RemoteAvatar peerAvatar;
+        [SerializeField] bool sendPose = true;
+
+        const string PoseTopic = "pose";
 
         Room _room;
         bool _connected; // _room 은 연결 시도 중에도 null 이 아니다. 연결이 끝나야 LocalParticipant 를 쓸 수 있다.
@@ -52,6 +63,14 @@ namespace Touching.App.Dev
         readonly Dictionary<string, string> _remoteVideoOwner = new();
         readonly Dictionary<string, AudioStream> _remoteAudio = new();
         readonly Dictionary<string, GameObject> _remoteAudioObjects = new();
+
+        // 관절 보내기 · 받기 (매 프레임 할당하지 않도록 버퍼를 재사용)
+        readonly PoseFrame _sendFrame = new PoseFrame();
+        readonly byte[] _poseBuf = new byte[PoseCodec.Size];
+        ushort _poseSeq;
+        int _lastSrcSeq = -1;
+        int _poseSent, _poseRecv, _poseBad;
+        bool _lost; // 서버와 끊김 → 보내지 않는다 ("나가기" 버튼은 남겨 둔다)
 
         void Awake()
         {
@@ -82,7 +101,7 @@ namespace Touching.App.Dev
             _room.TrackSubscribed += OnTrackSubscribed;
             _room.TrackUnsubscribed += OnTrackUnsubscribed;
             _room.DataReceived += OnDataReceived;
-            _room.Disconnected += _ => { _status = "연결 끊김"; Log("서버와 연결이 끊겼습니다"); };
+            _room.Disconnected += _ => { _lost = true; _status = "연결 끊김"; Log("서버와 연결이 끊겼습니다"); };
 
             var connect = _room.Connect(serverUrl.Trim(), token.Trim(), new RoomOptions());
             yield return connect;
@@ -248,8 +267,34 @@ namespace Touching.App.Dev
             Log($"보냄: {msg}");
         }
 
+        // 내 캐릭터에 새 자세가 적용되면(LateUpdate = 모든 Update 뒤) 그 자세를 PoseCodec 222바이트로 보낸다.
+        // 새 자세가 없으면 보내지 않는다 → 보내는 속도 = 자세가 만들어지는 속도 (지금 30fps).
+        void LateUpdate()
+        {
+            if (!_connected || !sendPose || myAvatar == null) return;
+            var cur = myAvatar.Current;
+            if (_lost || myAvatar.Received == 0 || cur.Seq == _lastSrcSeq) return;
+            if (cur.Xyz[1] == 0f) return;              // 아직 첫 자세가 적용되기 전 (골반 높이 0 = 빈 자세)
+            _lastSrcSeq = cur.Seq;
+
+            _sendFrame.CopyFrom(cur);
+            _sendFrame.Seq = _poseSeq++;               // 받는 쪽은 이 번호로 늦게 온 프레임을 버린다
+            _sendFrame.Time = Time.realtimeSinceStartupAsDouble;
+            PoseCodec.Encode(_sendFrame, _poseBuf);
+            // reliable: false = 손실 허용. 잃어버린 프레임은 다시 보내지 않는다 (docs/decisions/0002)
+            _room.LocalParticipant.PublishData(_poseBuf, reliable: false, topic: PoseTopic);
+            _poseSent++;
+        }
+
         void OnDataReceived(byte[] data, Participant participant, DataPacketKind kind, string topic)
         {
+            if (topic == PoseTopic)
+            {
+                // 초당 30번 오므로 기록에 남기지 않고 숫자만 센다
+                if (peerAvatar != null && peerAvatar.TryPush(data, data.Length)) _poseRecv++;
+                else _poseBad++;
+                return;
+            }
             var who = participant != null ? participant.Identity : "?";
             Log($"받음 ({who}, {data.Length}바이트): {Encoding.UTF8.GetString(data)}");
         }
@@ -276,6 +321,9 @@ namespace Touching.App.Dev
             _room?.Disconnect();
             _room = null;
             _connected = false;
+            _lost = false;
+            _lastSrcSeq = -1;
+            _poseSent = _poseRecv = _poseBad = 0;
         }
 
         void OnDestroy() => CleanUp();
@@ -297,7 +345,7 @@ namespace Touching.App.Dev
 
             GUILayout.BeginArea(new Rect(10, 10, 460, Screen.height - 20));
             GUILayout.BeginVertical(DevGui.Panel);   // 글씨 뒤 반투명 판 (글씨 양에 맞춰 늘어남)
-            GUILayout.Label("<b>LiveKit 연결 테스트 (#29)</b>", new GUIStyle(GUI.skin.label) { richText = true, fontSize = 16 });
+            GUILayout.Label("<b>LiveKit 연결 테스트 (#29 · #33)</b>", new GUIStyle(GUI.skin.label) { richText = true, fontSize = 16 });
             GUILayout.Label($"상태: {_status}");
 
             if (_room == null)
@@ -318,6 +366,10 @@ namespace Touching.App.Dev
                 if (GUILayout.Button("데이터 보내기", GUILayout.Height(32))) SendTestData();
                 if (GUILayout.Button("나가기", GUILayout.Height(32))) Disconnect();
                 GUILayout.EndHorizontal();
+                sendPose = GUILayout.Toggle(sendPose, " 내 관절 보내기");
+                GUILayout.Label($"관절: 보냄 {_poseSent} · 받음 {_poseRecv} · 못 읽음 {_poseBad}");
+                if (peerAvatar != null)
+                    GUILayout.Label($"상대 캐릭터: {(peerAvatar.IsConnected ? "움직이는 중" : "관절이 안 옴")}");
             }
 
             GUILayout.Space(8);
