@@ -112,7 +112,7 @@ namespace Touching.Sources
             GUI.Label(new Rect(box.x + 10, box.y + 6, size.x, size.y), detail, style);
         }
 
-        /// <summary>이 컴퓨터의 와이파이·유선 주소 (폰 앱에 입력할 값). 공유기 주소(192.168. / 10. / 172.)를 앞에 둔다</summary>
+        /// <summary>이 컴퓨터의 와이파이·유선 주소 (폰 앱에 입력할 값). 와이파이 주소를 앞에, VPN 주소(100.x)는 뒤에 둔다</summary>
         static string LocalAddresses()
         {
             var b = new StringBuilder();
@@ -128,7 +128,7 @@ namespace Touching.Sources
                         if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
                         string a = ua.Address.ToString();
                         if (a.StartsWith("127.") || a.StartsWith("169.254.")) continue;
-                        var to = a.StartsWith("192.168.") || a.StartsWith("10.") || a.StartsWith("172.") ? b : other;
+                        var to = a.StartsWith("100.") ? other : b;   // 100.x는 VPN(Tailscale 등) 주소라 폰이 못 쓴다 → 뒤로
                         if (to.Length > 0) to.Append(", ");
                         to.Append(a);
                     }
