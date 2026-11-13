@@ -1,7 +1,11 @@
 {
     "name": "Touching.App.Editor",
     "rootNamespace": "Touching.App.Editor",
-    "references": [],
+    "references": [
+        "Touching.App",
+        "Touching.Engine",
+        "Touching.Core"
+    ],
     "includePlatforms": [
         "Editor"
     ],
