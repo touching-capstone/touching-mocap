@@ -64,7 +64,7 @@ namespace Touching.Phone.Pose
                     missing += (missing.Length > 0 ? ", " : "") + FullBodyNames[k];
 
             bool full = missing.Length == 0;
-            var rect = new Rect(30, 280, Screen.width - 60, 110);
+            var rect = HudLayout.Banner;
             GUI.color = full ? new Color(0f, 0.6f, 0.2f, 0.85f) : new Color(0.75f, 0.1f, 0.1f, 0.85f);
             GUI.DrawTexture(rect, Texture2D.whiteTexture);
             GUI.color = Color.white;
