@@ -2,7 +2,7 @@
 
 - 날짜: 2026-11-06
 - 역할: A
-- 상태: 확정 (W2 #31에서 카메라 포함 fps로 재확인)
+- 상태: 확정 (W2 #31에서 카메라 포함 fps로 재확인) · **아이폰 부분은 [0008](0008-phone-inference-coreml.md)로 바뀜** (Core ML + RTMW-l 384×288). 안드로이드·에디터는 그대로
 
 ## 무엇을 정했나
 - 폰에서 RTMW는 **Unity Sentis**(`com.unity.ai.inference` 2.2.1), 백엔드 **GPUCompute**로 실행한다.
