@@ -205,8 +205,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 405057268}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 1, z: -10}
+  m_LocalRotation: {x: 0.043619387, y: 0, z: 0, w: 0.99904823}
+  m_LocalPosition: {x: 0, y: 1.2, z: -5}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -383,6 +383,57 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 50, y: -30, z: 0}
+--- !u!1 &1084763062
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1084763064}
+  - component: {fileID: 1084763063}
+  m_Layer: 0
+  m_Name: "FakePoseSource (\uB0B4 \uAC00\uC9DC \uC790\uC138)"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1084763063
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1084763062}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 827e89f4b03e049b1acbd74224fab3ca, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Touching.Engine::Touching.Remote.FakePoseSource
+  target: {fileID: 1822902313}
+  fps: 30
+  turnSpeed: 20
+  dropRate: 0
+  lateRate: 0
+  heldRate: 0
+  sent: 0
+--- !u!4 &1084763064
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1084763062}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1239633733
 GameObject:
   m_ObjectHideFlags: 0
@@ -420,6 +471,9 @@ MonoBehaviour:
   cameraWidth: 640
   cameraHeight: 480
   cameraFps: 30
+  myAvatar: {fileID: 1822902313}
+  peerAvatar: {fileID: 1800128857}
+  sendPose: 1
 --- !u!4 &1239633735
 Transform:
   m_ObjectHideFlags: 0
@@ -435,6 +489,142 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &1800128856
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 2351381578851190560, guid: 0bcbf040e36224789af73d94653ddbae, type: 3}
+      propertyPath: m_Name
+      value: "\uC0C1\uB300 \uCE90\uB9AD\uD130 (\uBC1B\uC74C)"
+      objectReference: {fileID: 0}
+    - target: {fileID: 4280912193362557419, guid: 0bcbf040e36224789af73d94653ddbae, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 1.2
+      objectReference: {fileID: 0}
+    - target: {fileID: 4280912193362557419, guid: 0bcbf040e36224789af73d94653ddbae, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4280912193362557419, guid: 0bcbf040e36224789af73d94653ddbae, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4280912193362557419, guid: 0bcbf040e36224789af73d94653ddbae, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4280912193362557419, guid: 0bcbf040e36224789af73d94653ddbae, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4280912193362557419, guid: 0bcbf040e36224789af73d94653ddbae, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4280912193362557419, guid: 0bcbf040e36224789af73d94653ddbae, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4280912193362557419, guid: 0bcbf040e36224789af73d94653ddbae, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4280912193362557419, guid: 0bcbf040e36224789af73d94653ddbae, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4280912193362557419, guid: 0bcbf040e36224789af73d94653ddbae, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 0bcbf040e36224789af73d94653ddbae, type: 3}
+--- !u!114 &1800128857 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 5099451936508313851, guid: 0bcbf040e36224789af73d94653ddbae, type: 3}
+  m_PrefabInstance: {fileID: 1800128856}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: da754a431a17242b49901d9dff3d52bb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Touching.Engine::Touching.Remote.RemoteAvatar
+--- !u!1001 &1822902312
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 2351381578851190560, guid: 0bcbf040e36224789af73d94653ddbae, type: 3}
+      propertyPath: m_Name
+      value: "\uB0B4 \uCE90\uB9AD\uD130 (\uBCF4\uB0C4)"
+      objectReference: {fileID: 0}
+    - target: {fileID: 4280912193362557419, guid: 0bcbf040e36224789af73d94653ddbae, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -1.2
+      objectReference: {fileID: 0}
+    - target: {fileID: 4280912193362557419, guid: 0bcbf040e36224789af73d94653ddbae, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4280912193362557419, guid: 0bcbf040e36224789af73d94653ddbae, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4280912193362557419, guid: 0bcbf040e36224789af73d94653ddbae, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4280912193362557419, guid: 0bcbf040e36224789af73d94653ddbae, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4280912193362557419, guid: 0bcbf040e36224789af73d94653ddbae, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4280912193362557419, guid: 0bcbf040e36224789af73d94653ddbae, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4280912193362557419, guid: 0bcbf040e36224789af73d94653ddbae, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4280912193362557419, guid: 0bcbf040e36224789af73d94653ddbae, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4280912193362557419, guid: 0bcbf040e36224789af73d94653ddbae, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 0bcbf040e36224789af73d94653ddbae, type: 3}
+--- !u!114 &1822902313 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 5099451936508313851, guid: 0bcbf040e36224789af73d94653ddbae, type: 3}
+  m_PrefabInstance: {fileID: 1822902312}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: da754a431a17242b49901d9dff3d52bb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Touching.Engine::Touching.Remote.RemoteAvatar
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -442,3 +632,6 @@ SceneRoots:
   - {fileID: 405057271}
   - {fileID: 1030793663}
   - {fileID: 1239633735}
+  - {fileID: 1822902312}
+  - {fileID: 1800128856}
+  - {fileID: 1084763064}

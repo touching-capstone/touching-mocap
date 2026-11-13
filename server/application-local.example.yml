@@ -1,0 +1,7 @@
+# 이 파일을 복사해서 application-local.yml 로 이름을 바꾸고 진짜 값을 넣는다 (application-local.yml 은 git 제외).
+# 로컬 개발 서버(livekit-server --dev)만 쓸 때는 필요 없다 — 기본값이 devkey / secret.
+livekit:
+  api-key: 여기에_LiveKit_API_키
+  api-secret: 여기에_LiveKit_API_시크릿
+  # 앱에게 알려 줄 LiveKit 주소 (LiveKit Cloud 를 쓰면 wss://<프로젝트>.livekit.cloud)
+  public-url: ws://127.0.0.1:7880

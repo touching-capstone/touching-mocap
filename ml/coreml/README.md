@@ -43,3 +43,54 @@ cp -R rtmw-l-384x288-img.mlmodelc ../../../unity/Assets/StreamingAssets/Models/
 |---|---|
 | `ane_patch_rtmw.py` | ONNX를 Neural Engine이 전부 계산할 수 있게 고침 (MaxPool 9·13 → 5×5 이어 붙이기, 큰 7×7 Conv → 입력 256채널씩 나눠 더하기) |
 | `convert_rtmw_image.py` | ONNX → Core ML. 입력을 사진(RGB 0~255)으로 받고 색 맞추기를 모델 앞에 붙임 |
+
+## 단독 속도 측정용 스크립트 (결정 0008 첫 측정, 11/9)
+앱에는 쓰지 않는다. 모델만 따로 변환해서 Xcode에서 속도를 잴 때 쓴다 (숫자 입력 모델, 색 맞추기 없음). 앱에 넣는 모델은 위 "순서"대로 만든다.
+
+| 파일 | 하는 일 |
+|---|---|
+| `convert_rtmw.py` | ONNX → Core ML (숫자 입력) + 무작위 입력으로 원본과 비교 |
+| `check_rtmw_coreml.py` | 사람 사진으로 원본과 관절 위치 차이(px) 확인 |
+
+### 준비 (Mac, 한 번만)
+```bash
+python3 -m venv .venv
+.venv/bin/pip install "torch==2.7.0" "torchvision==0.22.0" onnx onnx2torch coremltools onnxruntime numpy pillow
+```
+- torch는 **2.7.0**으로 고정: coremltools 9.0이 검증한 마지막 버전 (최신 torch는 경고가 나고 오류 위험)
+
+### 원본 모델 받기 (MMPose 공식 ONNX, Apache-2.0)
+| 모델 | 주소 |
+|---|---|
+| RTMW-l 384×288 (아이폰 기본) | https://download.openmmlab.com/mmpose/v1/projects/rtmw/onnx_sdk/rtmw-dw-x-l_simcc-cocktail14_270e-384x288_20231122.zip |
+| RTMW-l 256×192 | https://download.openmmlab.com/mmpose/v1/projects/rtmw/onnx_sdk/rtmw-dw-x-l_simcc-cocktail14_270e-256x192_20231122.zip |
+| RTMW-m 256×192 (안드로이드·에디터 Sentis) | `unity/Assets/StreamingAssets/Models/README.md` |
+
+zip 안의 `end2end.onnx`가 모델이다.
+
+### 변환
+```bash
+.venv/bin/python convert_rtmw.py <end2end.onnx> rtmw-l-384x288.mlpackage 384 288
+```
+- 숫자 두 개 = 입력 세로·가로. 생략하면 256 192
+- 끝에 무작위 입력으로 원본과 비교한 결과가 나온다 (무작위라 "관절 위치 같은 비율"이 낮게 나올 수 있음 → 아래 사진 확인이 진짜)
+- onnx2torch 버그 우회가 들어 있다: `Clip`의 끝 빈 입력('')을 지운다 (뜻은 같음)
+
+### 변환이 맞는지 확인 (사람 사진)
+```bash
+.venv/bin/python check_rtmw_coreml.py <end2end.onnx> rtmw-l-384x288.mlpackage <전신 사진> 384 288
+```
+- 원본 신뢰도 0.3 넘는 관절의 위치 차이(px). 1px 안쪽이면 정상
+- 사진은 `data/`처럼 git 밖에 둔다
+
+### 아이폰 속도 재기 (코드 없이)
+1. 아이폰 연결 (케이블 또는 같은 Wi-Fi, 잠금 해제)
+2. `.mlpackage`를 Xcode로 열기 → **Performance** 탭 → **+** → 기기, Compute Units **All** → Run Test
+3. **Prediction (Median)** ms와 Compute Unit Mapping(Neural Engine 칸 비율)을 기록 → 0008 표에 추가
+
+### 기록 (2026-11-09, iPhone 17 Pro, iOS 27.0.1)
+| 모델 | 입력 | Prediction | Neural Engine |
+|---|---|---|---|
+| RTMW-m | 256×192 | 4.01ms | 290/292 |
+| RTMW-l | 256×192 | 7.29ms | 329/333 |
+| RTMW-l | 384×288 | 8.42ms | 327/333 |
