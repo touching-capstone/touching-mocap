@@ -20,6 +20,7 @@
 - `Sources/MocapStream*.cs` — mocap.py 웹소켓 수신 (개발용 입력)
 - `Sources/PhoneReceiver.cs` — 폰 UDP 수신 (9870, 결정 0004, #32). 순수 C#. Ping에 받은 스레드에서 바로 Pong, Frame2D는 카메라별 최근 1개만 남김(`TryTake`), 카메라별 fps·빠짐·시계 오차·지연(`GetStatus`). 노트북 시계는 `LaptopClock.Now`(Stopwatch) 하나만 쓴다. 카메라 번호는 0~7을 받고 폰 앱은 1~3을 쓴다
 - `Sources/PhoneReceiverView.cs` — 위 수신기를 켜고 상태를 화면에 보여 주는 컴포넌트. 폰 없이 시험: `python3 tools/fake_phone.py --cams 1,2,3`
+- `Showcase/StickFigure.cs` · `Showcase/ShowcasePlayer.cs` — 인터뷰용 비교 영상(#128): Humanoid 캐릭터 여러 개에 같은 춤을 넣고, 막대 인형은 뼈 위치를 읽어 그물 하나로 그린다. 영상은 메뉴 `Touching > 인터뷰 영상`(`Editor/ShowcaseBuilder.cs`)으로 뽑는다. 캐릭터·춤 파일은 라이선스 때문에 `Assets/_Local/Showcase/`(git 제외)에 각자 넣는다. 우리 리타게터(`BodycheckRetargeter`)를 거치지 않는 시연용이다
 - 아직 없음: 50ms 프레임 묶기(3대 프레임을 같은 시각으로 맞추기) — W3 삼각측량 앞에 붙인다
 - `Remote/RemoteAvatar.cs` + `Remote/RemoteAvatar.prefab` — **상대 캐릭터 (C에게 넘김, #66)**. `avatar.TryPush(bytes, length)`(PoseCodec 222바이트 그대로) 또는 `avatar.Push(PoseFrame)`. 늦게 온 프레임은 Seq로 버리고, 화면 프레임마다 최신 1개만 적용, 다른 스레드에서 불러도 됨. 1초 안 오면 `IsConnected = false`. `character`(Humanoid + `BodycheckRetargeter`)가 없으면 막대 인형
 - `Remote/FakePoseSource.cs` — 가짜 상대 (PoseCodec 바이트로 보냄, 잃어버림·늦게 도착·못 잡은 관절 섞기). `Sandbox_B`에서 시험. `OnPacket(data, length)`로 깨끗한 222바이트를 밖으로 꺼낼 수 있고(LiveKit 송신 시험용), `target` 없이도 돈다
