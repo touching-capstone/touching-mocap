@@ -15,6 +15,9 @@ namespace Touching.EditorTools
         const string PhoneScene = SceneDir + "/Phone.unity";       // 주인: A
         const string DesktopScene = SceneDir + "/Desktop.unity";   // 주인: C
         static readonly string[] Sandboxes = { "Sandbox_A", "Sandbox_B", "Sandbox_C" };
+        // 통로 확인용 시험 빌드 (#125): LiveKit 연결 화면(Sandbox_C) + 폰 수신 상태를 한 화면에
+        const string PathCheckScene = SceneDir + "/Sandbox_C.unity";
+        static readonly string[] PathCheckDefines = { "TOUCHING_PATHCHECK" };   // Engine/Sources/PhoneReceiverPathCheck.cs를 켠다
 
         // ───────────────────────── 처음 설정 ─────────────────────────
 
@@ -95,7 +98,14 @@ namespace Touching.EditorTools
         [MenuItem("Touching/빌드/노트북 앱 - Windows", priority = 81)]
         static void BuildDesktopWin() => Build(DesktopScene, BuildTarget.StandaloneWindows64, BuildTargetGroup.Standalone, "Builds/Windows/WEIV.exe");
 
-        static void Build(string scene, BuildTarget target, BuildTargetGroup group, string output)
+        // 주간 빌드가 아니다. 시연 PC에서 방화벽·네트워크 통로만 볼 때 쓴다 (결과: Builds/PathCheck-*)
+        [MenuItem("Touching/빌드/시험용 (통로 확인) - Windows", priority = 100)]
+        static void BuildPathCheckWin() => Build(PathCheckScene, BuildTarget.StandaloneWindows64, BuildTargetGroup.Standalone, "Builds/PathCheck-Windows/WEIV-PathCheck.exe", PathCheckDefines);
+
+        [MenuItem("Touching/빌드/시험용 (통로 확인) - Mac", priority = 101)]
+        static void BuildPathCheckMac() => Build(PathCheckScene, BuildTarget.StandaloneOSX, BuildTargetGroup.Standalone, "Builds/PathCheck-Mac/WEIV-PathCheck.app", PathCheckDefines);
+
+        static void Build(string scene, BuildTarget target, BuildTargetGroup group, string output, string[] extraDefines = null)
         {
             if (!File.Exists(scene)) { Debug.LogError($"[Touching] {scene} 없음 → Touching > 처음 설정을 먼저 실행"); return; }
             if (!BuildPipeline.IsBuildTargetSupported(group, target))
@@ -112,12 +122,13 @@ namespace Touching.EditorTools
                 targetGroup = group,
                 locationPathName = output,
                 options = BuildOptions.None,
+                extraScriptingDefines = extraDefines,
             });
             var s = report.summary;
             if (s.result == BuildResult.Succeeded)
             {
                 Debug.Log($"[Touching] 빌드 성공: {output} ({s.totalSize / (1024 * 1024)}MB, {s.totalTime.TotalSeconds:F0}초)");
-                EditorUtility.RevealInFinder(output);
+                if (!Application.isBatchMode) EditorUtility.RevealInFinder(output);
             }
             else
             {
