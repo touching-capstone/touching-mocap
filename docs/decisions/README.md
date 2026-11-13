@@ -30,7 +30,8 @@
 | 0002 | [상대에게는 영상이 아니라 17관절을 LiveKit 데이터로](0002-livekit-pose-packet.md) | 확정 |
 | 0003 | [LiveKit Unity SDK v2.1.1 고정 + 개발은 로컬 LiveKit 서버](0003-livekit-sdk-version-local-server.md) | 확정 |
 | 0004 | [폰 → 노트북 2D 전송: 709바이트 UDP + 시계 맞추기](0004-frame2d-udp.md) | 확정 |
-| 0005 | [폰 RTMW 실행 방식: Sentis (GPUCompute) + RTMW-m](0005-phone-inference-sentis.md) | 확정 |
+| 0005 | [폰 RTMW 실행 방식: Sentis (GPUCompute) + RTMW-m](0005-phone-inference-sentis.md) | 확정 (아이폰은 0008로) |
 | 0006 | [폰 카메라 프레임 기준: 센서 원래 방향 이미지 + Stopwatch 시계](0006-phone-camera-frame-basis.md) | 확정 |
 | 0007 | [손·발을 버리지 않는다: 손가락 펴기·굽히기 필수, 마디까지 목표](0007-hands-fingers.md) | 확정 (기준값은 W3 측정 후) |
+| 0008 | [아이폰 RTMW는 Core ML(Neural Engine) + RTMW-l 384×288, 그 외는 Sentis](0008-phone-inference-coreml.md) | 제안 (B 확인) |
 | 0009 | [정면 폰을 웹캠 대신 쓰고, 입장 전에는 폰 3대 영상을 미리 본다](0009-phone-video-preview-call.md) | 시험 중 (#102 측정 후 확정) |

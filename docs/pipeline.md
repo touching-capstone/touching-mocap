@@ -38,7 +38,7 @@
 ## 단계별 기술 선택과 이유
 | 단계 | 기술 | 선택 이유 |
 |---|---|---|
-| 2D 추출 | RTMW (MMPose, 실행은 rtmlib 또는 ONNX/LiteRT) | 손가락 포함 133관절, 폰에서도 실시간, 학습 가능, Apache-2.0 |
+| 2D 추출 | RTMW (MMPose). 실행: 아이폰 **Core ML(Neural Engine) + RTMW-l 384×288**, 안드로이드·에디터 **Unity Sentis + RTMW-m** (결정 0005·0008) | 손가락 포함 133관절, 폰에서도 실시간, 학습 가능, Apache-2.0. 아이폰 Neural Engine에서 모델만 8.4ms (60fps 도전) |
 | 시간 동기화 | 서버 시계 동기화(NTP 방식) + 보간 | 하드웨어 동기화 장비 없이 ms 수준 정렬 |
 | 3D 복원 (캡1) | RapidPoseTriangulation (검토) | 학습 없이 프레임당 약 0.1ms, 전신 관절 지원 |
 | 정답 다듬기 (오프라인) | Pose2Sim, (선택) Sapiens | 학습용 정답 품질 향상. 실시간 아님 |
