@@ -29,7 +29,7 @@ namespace Touching.EditorTools
 
             // 2) 앱 정보 (번들 ID는 팀에서 정하면 바꿔도 됨 — 바꾸면 PR로 공유)
             PlayerSettings.companyName = "Touching";
-            PlayerSettings.productName = "Touching";
+            PlayerSettings.productName = "WEIV";   // 앱(서비스) 이름. 팀 이름 Touching은 companyName·메뉴·번들 ID에 그대로 둔다 (#108)
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.iOS, "com.touching.app");
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.touching.app");
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, "com.touching.app");
@@ -87,13 +87,13 @@ namespace Touching.EditorTools
         static void BuildPhoneIOS() => Build(PhoneScene, BuildTarget.iOS, BuildTargetGroup.iOS, "Builds/iOS");
 
         [MenuItem("Touching/빌드/폰 앱 - Android (.apk)", priority = 61)]
-        static void BuildPhoneAndroid() => Build(PhoneScene, BuildTarget.Android, BuildTargetGroup.Android, "Builds/Android/Touching.apk");
+        static void BuildPhoneAndroid() => Build(PhoneScene, BuildTarget.Android, BuildTargetGroup.Android, "Builds/Android/WEIV.apk");
 
         [MenuItem("Touching/빌드/노트북 앱 - Mac", priority = 80)]
-        static void BuildDesktopMac() => Build(DesktopScene, BuildTarget.StandaloneOSX, BuildTargetGroup.Standalone, "Builds/Mac/Touching.app");
+        static void BuildDesktopMac() => Build(DesktopScene, BuildTarget.StandaloneOSX, BuildTargetGroup.Standalone, "Builds/Mac/WEIV.app");
 
         [MenuItem("Touching/빌드/노트북 앱 - Windows", priority = 81)]
-        static void BuildDesktopWin() => Build(DesktopScene, BuildTarget.StandaloneWindows64, BuildTargetGroup.Standalone, "Builds/Windows/Touching.exe");
+        static void BuildDesktopWin() => Build(DesktopScene, BuildTarget.StandaloneWindows64, BuildTargetGroup.Standalone, "Builds/Windows/WEIV.exe");
 
         static void Build(string scene, BuildTarget target, BuildTargetGroup group, string output)
         {
