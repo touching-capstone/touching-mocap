@@ -8,11 +8,11 @@
 - RTMW 모델 파일 받는 법: `unity/Assets/StreamingAssets/Models/README.md` (파일은 git 제외)
 
 ## 현재 결정 (바뀌면 docs/decisions에 기록하고 여기 갱신)
-- 모델: RTMW-m (133점)
-- 실행 방식: **Sentis GPUCompute** (`com.unity.ai.inference` 2.2.1) — 아이폰 18,1에서 모델만 19.8ms(약 51fps). 근거·예비 순서: `docs/decisions/0005-phone-inference-sentis.md`
+- 모델: 아이폰 **RTMW-l 384×288**, 안드로이드·에디터 **RTMW-m 256×192** (둘 다 133점)
+- 실행 방식: 아이폰 **Core ML(Neural Engine)**, Swift 플러그인으로 붙임 (모델만 8.42ms, 결정 0008 · 변환은 `ml/coreml/`) · 안드로이드·에디터 **Sentis GPUCompute** (`com.unity.ai.inference` 2.2.1, 모델만 19.8ms, 결정 0005). 기기별 실행은 `IPoseRunner` 하나로 감싼다
 - 모델 파일 위치: `Phone/Models/rtmw-m-256x192.onnx` (git 제외, Sentis는 Assets/ 안의 onnx만 불러옴)
 - 카메라: AR Foundation (ARKit/ARCore) — 렌즈 정보(intrinsics)와 촬영 시각을 같이 얻기 위해
-- 폰 → 노트북 전송 형식: **미정** — B와 정해서 `shared/schema/README.md` Frame2D에 기록 (W2 #32)
+- 폰 → 노트북 전송 형식: **Frame2D 709바이트 UDP + 시계 맞추기** (결정 0004, `Core/Capture`, `shared/schema/README.md`)
 
 ## 주의
 - 아이폰 빌드·실행은 Mac + Xcode. 빌드 폴더는 저장소 밖(`~/Builds/`)에 둔다. Xcode 오류(Sandbox mkdir deny, VerifyModule)는 `Phone/Editor/IosBuildFix.cs`가 자동으로 막는다. 무료 Apple 계정은 기기 3대·7일 제한
