@@ -35,3 +35,4 @@
 | 0007 | [손·발을 버리지 않는다: 손가락 펴기·굽히기 필수, 마디까지 목표](0007-hands-fingers.md) | 확정 (기준값은 W3 측정 후) |
 | 0008 | [아이폰 RTMW는 Core ML(Neural Engine) + RTMW-l 384×288, 그 외는 Sentis](0008-phone-inference-coreml.md) | 제안 (B 확인) |
 | 0009 | [정면 폰을 웹캠 대신 쓰고, 입장 전에는 폰 3대 영상을 미리 본다](0009-phone-video-preview-call.md) | 시험 중 (#102 측정 후 확정) |
+| 0010 | [앱 서버: Spring Boot 4 + LiveKit Java SDK 토큰 발급, Unity는 HttpClient](0010-app-server-token-api.md) | 확정 |
