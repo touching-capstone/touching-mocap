@@ -70,8 +70,6 @@ namespace Touching.App.Dev
         ushort _poseSeq;
         int _lastSrcSeq = -1;
         int _poseSent, _poseRecv, _poseBad;
-        Texture2D _panelBg;
-        GUIStyle _panelStyle;
         bool _lost; // 서버와 끊김 → 보내지 않는다 ("나가기" 버튼은 남겨 둔다)
 
         void Awake()
@@ -79,6 +77,9 @@ namespace Touching.App.Dev
             // 창이 포커스를 잃어도 멈추지 않게 (기본값은 멈춤 → 상대 영상이 클릭할 때만 갱신됨).
             // 팀 공용 PlayerSettings 대신 여기서만 켠다. 실제 앱(Desktop)은 W3에 팀과 정해 PlayerSettings 로.
             Application.runInBackground = true;
+
+            // 앱 서버에서 토큰 받기 패널 (#34). 씬을 고치지 않고 자동으로 붙인다
+            if (GetComponent<AppServerTokenPanel>() == null) gameObject.AddComponent<AppServerTokenPanel>();
         }
 
         void Start()
@@ -139,6 +140,17 @@ namespace Touching.App.Dev
             CleanUp();
             _status = "연결 전";
             Log("나가기");
+        }
+
+        /// <summary>방에 들어갔거나 들어가는 중인가</summary>
+        public bool IsInRoom => _room != null;
+
+        /// <summary>앱 서버가 준 LiveKit 주소와 토큰을 입력 칸에 채운다 (#34)</summary>
+        public void SetConnection(string url, string newToken)
+        {
+            serverUrl = url;
+            token = newToken;
+            Log($"앱 서버에서 토큰 받음 → {url}");
         }
 
         // ── 내 웹캠 · 마이크 올리기 ──────────────────────────
@@ -314,11 +326,7 @@ namespace Touching.App.Dev
             _poseSent = _poseRecv = _poseBad = 0;
         }
 
-        void OnDestroy()
-        {
-            CleanUp();
-            if (_panelBg != null) Destroy(_panelBg);
-        }
+        void OnDestroy() => CleanUp();
 
         void Log(string msg)
         {
@@ -335,18 +343,8 @@ namespace Touching.App.Dev
             GUI.skin.button.fontSize = 14;
             GUI.skin.textField.fontSize = 13;
 
-            // 글씨 뒤 반투명 어두운 판: 배경(밝은 하늘 · 어두운 바닥)이 무엇이든 흰 글씨가 보이게
-            if (_panelStyle == null)
-            {
-                _panelBg = new Texture2D(1, 1);
-                _panelBg.SetPixel(0, 0, new Color(0f, 0f, 0f, 0.65f));
-                _panelBg.Apply();
-                _panelStyle = new GUIStyle { padding = new RectOffset(12, 12, 10, 10) };
-                _panelStyle.normal.background = _panelBg;
-            }
-
             GUILayout.BeginArea(new Rect(10, 10, 460, Screen.height - 20));
-            GUILayout.BeginVertical(_panelStyle);   // 판 크기는 안의 글씨 양에 맞춰 늘어난다
+            GUILayout.BeginVertical(DevGui.Panel);   // 글씨 뒤 반투명 판 (글씨 양에 맞춰 늘어남)
             GUILayout.Label("<b>LiveKit 연결 테스트 (#29 · #33)</b>", new GUIStyle(GUI.skin.label) { richText = true, fontSize = 16 });
             GUILayout.Label($"상태: {_status}");
 
@@ -384,14 +382,14 @@ namespace Touching.App.Dev
             float x = 490, y = 10, w = 320, h = 240;
             if (_webCam != null && _webCam.isPlaying)
             {
-                GUI.Label(new Rect(x, y, w, 20), "나");
+                DevGui.Label(new Vector2(x, y - 2), "나");
                 GUI.DrawTexture(new Rect(x, y + 20, w * 0.5f, h * 0.5f), _webCam, ScaleMode.ScaleToFit);
                 y += h * 0.5f + 30;
             }
             foreach (var kv in _remoteTextures)
             {
                 if (kv.Value == null) continue;
-                GUI.Label(new Rect(x, y, w, 20), _remoteVideoOwner.TryGetValue(kv.Key, out var who) ? who : "상대");
+                DevGui.Label(new Vector2(x, y - 2), _remoteVideoOwner.TryGetValue(kv.Key, out var who) ? who : "상대");
                 GUI.DrawTexture(new Rect(x, y + 20, w, h), kv.Value, ScaleMode.ScaleToFit);
                 y += h + 30;
             }
