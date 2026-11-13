@@ -77,6 +77,7 @@ namespace Touching.Phone.Pose
             _session = FindAnyObjectByType<ARSession>();
             _camera = FindAnyObjectByType<ARCameraManager>();
             if (GetComponent<PoseOverlay>() == null) gameObject.AddComponent<PoseOverlay>();   // 4단계: 점·뼈대·전신 표시
+            if (GetComponent<Net.PoseSender>() == null) gameObject.AddComponent<Net.PoseSender>();   // #32: 노트북으로 전송
 #if UNITY_IOS && !UNITY_EDITOR
             string path = Path.Combine(Application.streamingAssetsPath, "Models", modelName);
             double ms = Rtmw_Load(path);
@@ -160,18 +161,18 @@ namespace Touching.Phone.Pose
             {
                 var btn = new GUIStyle(GUI.skin.button) { fontSize = 40 };
                 int next = (_unitsMode + 1) % UnitNames.Length;
-                if (GUI.Button(new Rect(30, 120, Screen.width - 60, 140),
+                if (GUI.Button(HudLayout.UnitsButton,
                         $"계산 장치: {UnitNames[_unitsMode]}  → 누르면 {UnitNames[next]}", btn))
                     SetUnits(next);
             }
             var style = new GUIStyle(GUI.skin.label) { fontSize = 36 };
             style.normal.textColor = Color.yellow;
-            GUI.Label(new Rect(30, Screen.height - 380, Screen.width - 60, 350), _status, style);
+            GUI.Label(HudLayout.Status, _status, style);
             if (_planText.Length > 0)   // #31 ANE 실험: ANE 밖으로 간 연산 (화면 가운데)
             {
                 var ps = new GUIStyle(GUI.skin.box) { fontSize = 34, alignment = TextAnchor.UpperLeft, wordWrap = true };
                 ps.normal.textColor = Color.white;
-                GUI.Box(new Rect(30, Screen.height * 0.45f, Screen.width - 60, Screen.height * 0.3f), "ANE 밖 연산:\n" + _planText, ps);
+                GUI.Box(HudLayout.Middle, "ANE 밖 연산:\n" + _planText, ps);
             }
         }
     }
