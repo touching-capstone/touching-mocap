@@ -23,7 +23,13 @@
 - `Sources/PhoneRecording.cs` — 녹화 파일 `.tmr` 쓰기·읽기 (#117, 순수 C#). 받은 패킷을 그대로 + 받은 시각. 형식은 `shared/schema/README.md` 1-3. 저장 위치는 `data/recordings/`(git 제외). `PhoneReceiver.StartRecording` / `StopRecording` / `StartReplay`
 - **시계 주의**: Frame2D.Time과 비교할 때는 `LaptopClock.Now`가 아니라 **`receiver.Now`** 를 쓴다. 다시 틀 때는 녹화 때의 시계로 흐른다 (그래야 지연·시간 묶기가 녹화 때와 똑같이 나온다)
 - `Sources/PhoneReceiverPathCheck.cs` — 통로 확인 빌드(메뉴 `Touching > 빌드 > 시험용 (통로 확인)`, #125)에서만 수신기 화면을 자동으로 켠다. 주간 빌드·에디터에는 영향 없음
-- 아직 없음: 50ms 프레임 묶기(3대 프레임을 같은 시각으로 맞추기) — W3 삼각측량 앞에 붙인다
+- `Triangulate/` — **폰 3대 2D → 실시간 3D (#39)**. 순수 C# 3개 + 컴포넌트 1개
+  - `FrameBundler.cs` — 같은 순간으로 묶기. 묶을 시각 = 가장 늦은 카메라의 최신 프레임 시각, 다른 카메라는 앞뒤 두 프레임에서 2D를 보간 (예전 계획의 "50ms 묶음"을 대신한다 — 기다리지 않아서 지연이 없다)
+  - `Triangulator.cs` — 카메라들이 본 방향(빛)이 가장 가깝게 만나는 점 (신뢰도 가중, 3×3 한 번). 다시 비춘 오차가 `maxErrorPx`를 넘으면 한 대씩 빼 보고, 2대뿐이면 버림
+  - `CameraRig.cs` — 카메라 위치·방향. 값은 `tools/calibrate.py`가 보정용 녹화로 만든 `.cameras.json` (형식: `shared/schema/README.md` 2번)
+  - `PhoneMocap.cs` — 수신 → 묶기 → 삼각측량(133점) → `MocapJoints.To17` → One Euro → `PoseFrame` → `RemoteAvatar.Push`. 보정 파일을 안 정하면 `data/` 아래 가장 최근 것, 캐릭터를 안 정하면 `FakePoseSource`가 움직이던 것을 물려받고 그 가짜 동작은 끈다
+  - 시험: `python3 tools/fake_phone.py --cams 1,2,3 --scene` (정답을 아는 가짜 장면, `tools/fake_scene.py`). 가짜 장면에서 정답 카메라로 3D 오차 평균 0.6cm, 직접 보정한 카메라로 4cm (11/15)
+  - 아직 없음: 손·발·손가락(0007), 뼈 길이 고정, mocap.py와 비교(#38). 카메라 위치 계산은 Unity 안이 아니라 파이썬 도구로 한다
 - `Remote/RemoteAvatar.cs` + `Remote/RemoteAvatar.prefab` — **상대 캐릭터 (C에게 넘김, #66)**. `avatar.TryPush(bytes, length)`(PoseCodec 222바이트 그대로) 또는 `avatar.Push(PoseFrame)`. 늦게 온 프레임은 Seq로 버리고, 화면 프레임마다 최신 1개만 적용, 다른 스레드에서 불러도 됨. 1초 안 오면 `IsConnected = false`. `character`(Humanoid + `BodycheckRetargeter`)가 없으면 막대 인형
 - `Remote/FakePoseSource.cs` — 가짜 상대 (PoseCodec 바이트로 보냄, 잃어버림·늦게 도착·못 잡은 관절 섞기). `Sandbox_B`에서 시험. `OnPacket(data, length)`로 깨끗한 222바이트를 밖으로 꺼낼 수 있고(LiveKit 송신 시험용), `target` 없이도 돈다
 - `TestAssets/Test_Ybot.fbx` — **시험용 캐릭터** (Mixamo, 비공개 저장소 안에서만). D 캐릭터(11/20)가 오면 바꾸고, 전시 빌드 전에 빠져 있어야 한다
