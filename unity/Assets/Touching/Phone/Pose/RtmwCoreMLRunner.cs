@@ -155,6 +155,21 @@ namespace Touching.Phone.Pose
                    $"코 위치 ({Points[0]:F0}, {Points[1]:F0}) / 1440×1920";
         }
 
+        /// <summary>
+        /// #87 자동 초점 켬/끔 비교용 (스튜디오 11/16). 켜져 있으면 초점이 움직일 때 fx가 바뀐다 (결정 0006: 10초에 약 12%).
+        /// 버튼에 지금 fx를 같이 보여 줘서 폰 화면만 보고 흔들림을 비교한다. 결정이 나면 정한 쪽만 남긴다.
+        /// </summary>
+        void DrawFocusButton()
+        {
+            if (_camera == null) return;
+            string fx = _camera.TryGetIntrinsics(out var k) ? $"fx {k.focalLength.x:F0}" : "fx --";
+            bool on = _camera.autoFocusEnabled;
+            var btn = new GUIStyle(GUI.skin.button) { fontSize = 36 };
+            btn.normal.textColor = on ? Color.white : Color.cyan;
+            if (GUI.Button(HudLayout.FocusButton, $"초점 {(on ? "자동" : "고정")}\n{fx}", btn))
+                _camera.autoFocusRequested = !on;
+        }
+
         void OnGUI()
         {
             if (_loaded)
@@ -162,9 +177,10 @@ namespace Touching.Phone.Pose
                 var btn = new GUIStyle(GUI.skin.button) { fontSize = 40 };
                 int next = (_unitsMode + 1) % UnitNames.Length;
                 if (GUI.Button(HudLayout.UnitsButton,
-                        $"계산 장치: {UnitNames[_unitsMode]}  → 누르면 {UnitNames[next]}", btn))
+                        $"계산 장치: {UnitNames[_unitsMode]}\n→ 누르면 {UnitNames[next]}", btn))
                     SetUnits(next);
             }
+            DrawFocusButton();
             var style = new GUIStyle(GUI.skin.label) { fontSize = 36 };
             style.normal.textColor = Color.yellow;
             GUI.Label(HudLayout.Status, _status, style);

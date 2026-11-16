@@ -18,7 +18,9 @@ namespace Touching.Phone.Pose
         static float Top => Screen.height - Screen.safeArea.yMax + 10;
         public static float Width => Screen.width - Margin * 2;
 
-        public static Rect UnitsButton => new Rect(Margin, Top, Width, UnitsButtonH);
+        public static Rect UnitsButton => new Rect(Margin, Top, Width * 0.6f - Gap * 0.5f, UnitsButtonH);
+        /// <summary>계산 장치 버튼 오른쪽: 자동 초점 켬/끔 (#87)</summary>
+        public static Rect FocusButton => new Rect(Margin + Width * 0.6f + Gap * 0.5f, Top, Width * 0.4f - Gap * 0.5f, UnitsButtonH);
         public static Rect Banner => new Rect(Margin, UnitsButton.yMax + Gap, Width, BannerH);
         public static Rect Sender => new Rect(Margin, Banner.yMax + Gap, Width, SenderH);
         // safeArea.y = 아래쪽 안전 여백 (홈 막대). GUI 좌표는 위가 0이라 화면 높이에서 뺀다
