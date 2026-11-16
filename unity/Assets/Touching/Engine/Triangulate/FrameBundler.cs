@@ -3,7 +3,9 @@
 // 폰들은 서로 다른 순간에 찍는다 (30fps면 최대 33ms 어긋남 → 빠른 팔은 그 사이 10cm 넘게 움직인다).
 // 방법: 묶을 시각 T = "가장 늦게 도착한 카메라의 최신 프레임 시각". 다른 카메라는 T를 사이에 둔 앞뒤 두 프레임에서
 //       2D를 시간 비율로 섞는다(보간). 모든 시각은 Frame2D.Time(노트북 시계로 맞춘 찍은 시각)이다.
-// 밀린 것은 쌓지 않는다: 카메라마다 최근 2개만 들고 있고, 오래된(MaxStale) 카메라는 그 순간에서 뺀다.
+// 카메라마다 최근 History장을 들고 있다: 폰마다 지연이 달라서(와이파이·기종), 빠른 폰은 T보다 몇 장 앞서 있다.
+//   (최근 2장만 들고 있으면 빠른 폰의 두 장이 모두 T보다 새것이라 섞을 수 없고, 그 순간 3D가 끊긴다 — 11/16 스튜디오에서 겪음)
+// 오래된(MaxStale) 카메라는 그 순간에서 뺀다. 쌓아 두고 처리하지는 않는다: 항상 가장 최근 T 하나만 만든다.
 using Touching.Core;
 
 namespace Touching.Triangulate
@@ -11,6 +13,8 @@ namespace Touching.Triangulate
     public sealed class FrameBundler
     {
         public const int MaxCams = CameraRig.MaxCams;
+        /// <summary>카메라마다 들고 있는 최근 프레임 수 (60fps에서 약 0.27초)</summary>
+        public const int History = 16;
         /// <summary>보간할 앞뒤 프레임의 최대 간격 (초). 이보다 벌어졌으면(프레임이 여러 장 빠짐) 그 카메라는 뺀다</summary>
         public double MaxGap = 0.12;
         /// <summary>최신 프레임이 이보다 오래됐으면 그 카메라는 멈춘 것으로 본다 (초)</summary>
@@ -28,8 +32,12 @@ namespace Touching.Triangulate
 
         sealed class Slot
         {
-            public Frame2D A = new Frame2D(), B = new Frame2D();   // A = 앞, B = 최신
-            public bool HasA, HasB;
+            public readonly Frame2D[] Ring = new Frame2D[History];
+            public int Head = -1, Count;                       // Head = 최신 프레임의 자리
+            public Slot() { for (int i = 0; i < History; i++) Ring[i] = new Frame2D(); }
+            public Frame2D Newest => Ring[Head];
+            /// <summary>최신에서 k번째 앞 프레임 (k = 0이 최신)</summary>
+            public Frame2D Back(int k) => Ring[((Head - k) % History + History) % History];
         }
 
         readonly Slot[] slots = new Slot[MaxCams];
@@ -43,7 +51,7 @@ namespace Touching.Triangulate
 
         public void Reset()
         {
-            for (int i = 0; i < MaxCams; i++) { slots[i].HasA = slots[i].HasB = false; Views[i].Valid = false; }
+            for (int i = 0; i < MaxCams; i++) { slots[i].Head = -1; slots[i].Count = 0; Views[i].Valid = false; }
             lastT = double.NegativeInfinity;
         }
 
@@ -52,22 +60,15 @@ namespace Touching.Triangulate
         {
             if (f.Cam >= MaxCams || !f.ClockSynced) return;
             var s = slots[f.Cam];
-            if (s.HasB)
+            if (s.Count > 0 && f.Time <= s.Newest.Time)
             {
-                if (f.Time <= s.B.Time)
-                {
-                    if (s.B.Time - f.Time < 1.0) return;        // 늦게 온 옛 프레임
-                    s.HasA = s.HasB = false;                     // 시각이 크게 뒤로 감 = 다시 틀기가 처음으로 돌아감 → 새로 시작
-                    lastT = double.NegativeInfinity;
-                }
-                else
-                {
-                    var t = s.A; s.A = s.B; s.B = t;
-                    s.HasA = true;
-                }
+                if (s.Newest.Time - f.Time < 1.0) return;       // 늦게 온 옛 프레임
+                s.Head = -1; s.Count = 0;                        // 시각이 크게 뒤로 감 = 다시 틀기가 처음으로 돌아감 → 새로 시작
+                lastT = double.NegativeInfinity;
             }
-            s.B.CopyFrom(f);
-            s.HasB = true;
+            s.Head = (s.Head + 1) % History;
+            s.Ring[s.Head].CopyFrom(f);
+            if (s.Count < History) s.Count++;
         }
 
         /// <summary>
@@ -80,7 +81,7 @@ namespace Touching.Triangulate
             for (int i = 0; i < MaxCams; i++)
             {
                 var s = slots[i];
-                if (s.HasB && now - s.B.Time <= MaxStale && s.B.Time < time) time = s.B.Time;
+                if (s.Count > 0 && now - s.Newest.Time <= MaxStale && s.Newest.Time < time) time = s.Newest.Time;
             }
             if (double.IsPositiveInfinity(time) || time <= lastT + 1e-6) return false;
             lastT = time;
@@ -90,14 +91,27 @@ namespace Touching.Triangulate
                 var s = slots[i];
                 var v = Views[i];
                 v.Valid = false;
-                if (!s.HasB || now - s.B.Time > MaxStale) continue;
-                var b = s.B;
-                if (b.Time - time <= Snap) System.Array.Copy(b.Kp, v.Kp, v.Kp.Length);
-                else if (s.HasA && s.A.Time <= time + Snap && b.Time - s.A.Time <= MaxGap)
+                if (s.Count == 0 || now - s.Newest.Time > MaxStale) continue;
+
+                // T 바로 뒤(b)와 바로 앞(a) 프레임을 찾는다. 최신에서 뒤로 가며 T 이하인 첫 프레임이 a
+                Frame2D a = null, b = null;
+                for (int k = 0; k < s.Count; k++)
                 {
-                    float k = (float)((time - s.A.Time) / (b.Time - s.A.Time));
-                    if (k < 0f) k = 0f;
-                    float[] pa = s.A.Kp, pb = b.Kp, o = v.Kp;
+                    var f = s.Back(k);
+                    if (f.Time <= time + Snap) { a = f; break; }
+                    b = f;
+                }
+                Frame2D src;
+                if (a != null && (b == null || time - a.Time <= Snap))
+                {
+                    if (time - a.Time > Snap) continue;          // 이 카메라의 최신이 T보다 오래됨 (있을 수 없지만 안전하게)
+                    System.Array.Copy(a.Kp, v.Kp, v.Kp.Length);
+                    src = a;
+                }
+                else if (a != null && b.Time - a.Time <= MaxGap)
+                {
+                    float k = (float)((time - a.Time) / (b.Time - a.Time));
+                    float[] pa = a.Kp, pb = b.Kp, o = v.Kp;
                     for (int p = 0; p < Frame2D.Keypoints; p++)
                     {
                         int q = p * 3;
@@ -105,9 +119,15 @@ namespace Touching.Triangulate
                         o[q + 1] = pa[q + 1] + (pb[q + 1] - pa[q + 1]) * k;
                         o[q + 2] = pa[q + 2] < pb[q + 2] ? pa[q + 2] : pb[q + 2];   // 신뢰도는 둘 중 낮은 쪽
                     }
+                    src = b;
+                }
+                else if (a == null && b != null && b.Time - time <= Snap * 3)
+                {
+                    System.Array.Copy(b.Kp, v.Kp, v.Kp.Length);  // 기록이 T까지 닿지 않지만 거의 같은 순간
+                    src = b;
                 }
                 else continue;
-                v.Fx = b.Fx; v.Fy = b.Fy; v.Cx = b.Cx; v.Cy = b.Cy;
+                v.Fx = src.Fx; v.Fy = src.Fy; v.Cx = src.Cx; v.Cy = src.Cy;
                 v.Valid = true;
                 cams++;
             }
