@@ -33,6 +33,11 @@ final class RtmwState {
     // 결과 (뒤쪽 작업 줄이 쓰고 Unity가 읽음 → lock)
     static let lock = NSLock()
     static var busy = false
+    static var lastSubmittedTs: Double = 0    // 같은 카메라 화면을 두 번 넣지 않게 (촬영 시각으로 구분)
+    // #36 자동 넣기: Unity 화면 프레임과 상관없이 새 카메라 화면을 직접 확인해서 넣는다
+    static let autoQueue = DispatchQueue(label: "touching.rtmw.auto", qos: .userInteractive)
+    static var autoTimer: DispatchSourceTimer?
+    static weak var autoSession: ARSession?
     static var seq: Int32 = 0                 // 결과 번호 (새 결과마다 +1)
     static var dropped: Int32 = 0             // 계산 중이라 버린 화면 수
     static var points = [Float](repeating: 0, count: kJoints * 3)   // x, y, 신뢰도 (x,y는 세로 1440×1920 기준 px)
@@ -99,27 +104,68 @@ public func Rtmw_SetComputeUnits(_ mode: Int32) {
 
 /// AR Foundation이 주는 세션 주소(XRSessionSubsystem.nativePtr)를 받아 지금 화면을 계산에 넣는다.
 /// 반환: 1 = 넣음, 0 = 계산 중이라 버림, -1 모델 없음, -2 세션 주소 없음, -3 세션 못 찾음, -4 화면 없음
+/// AR Foundation(ARKit)의 nativePtr = { int version; void* ARSession } 구조 → ARSession
+private func sessionFrom(_ nativeSession: UnsafeRawPointer?) -> ARSession? {
+    guard let ns = nativeSession,
+          let sessionPtr = ns.load(fromByteOffset: 8, as: UnsafeRawPointer?.self) else { return nil }
+    return Unmanaged<ARSession>.fromOpaque(sessionPtr).takeUnretainedValue()
+}
+
 @_cdecl("Rtmw_Submit")
 public func Rtmw_Submit(_ nativeSession: UnsafeRawPointer?) -> Int32 {
-    guard let model = RtmwState.model else { return -1 }
-    guard let ns = nativeSession else { return -2 }
+    guard RtmwState.model != nil else { return -1 }
+    guard nativeSession != nil else { return -2 }
+    guard let session = sessionFrom(nativeSession) else { return -3 }
+    return submit(session)
+}
 
-    // AR Foundation(ARKit)의 nativePtr = { int version; void* ARSession } 구조
-    guard let sessionPtr = ns.load(fromByteOffset: 8, as: UnsafeRawPointer?.self) else { return -3 }
-    let session = Unmanaged<ARSession>.fromOpaque(sessionPtr).takeUnretainedValue()
+/// #36 카메라 새 화면을 Swift가 직접 확인해서 넣기 시작 (약 4ms마다). Unity 화면이 열 관리로 30fps로 떨어져도
+/// RTMW는 카메라 속도(60fps)대로 돈다. 반환: 1 시작함(또는 이미 도는 중), -1 모델 없음, -3 세션 못 찾음
+@_cdecl("Rtmw_StartAuto")
+public func Rtmw_StartAuto(_ nativeSession: UnsafeRawPointer?) -> Int32 {
+    guard RtmwState.model != nil else { return -1 }
+    guard let session = sessionFrom(nativeSession) else { return -3 }
+    RtmwState.autoSession = session
+    if RtmwState.autoTimer != nil { return 1 }
+    let t = DispatchSource.makeTimerSource(queue: RtmwState.autoQueue)
+    t.schedule(deadline: .now(), repeating: .milliseconds(4), leeway: .milliseconds(1))
+    t.setEventHandler {
+        guard let s = RtmwState.autoSession else { Rtmw_StopAuto(); return }
+        _ = submit(s)
+    }
+    RtmwState.autoTimer = t
+    t.resume()
+    NSLog("[RtmwCoreML] 자동 넣기 시작 (4ms마다 새 카메라 화면 확인)")
+    return 1
+}
+
+@_cdecl("Rtmw_StopAuto")
+public func Rtmw_StopAuto() {
+    RtmwState.autoTimer?.cancel()
+    RtmwState.autoTimer = nil
+}
+
+/// 지금 카메라 화면을 계산에 넣는다. 반환: 1 넣음, 0 계산 중이라 버림, 2 이미 넣은 화면, -1 모델 없음, -4 화면 없음
+private func submit(_ session: ARSession) -> Int32 {
+    guard let model = RtmwState.model else { return -1 }
     guard let frame = session.currentFrame else { return -4 }
+    let ts = frame.timestamp
 
     RtmwState.lock.lock()
+    if ts <= RtmwState.lastSubmittedTs {      // 같은 화면 (자동 넣기가 카메라보다 자주 확인하므로 흔함)
+        RtmwState.lock.unlock()
+        return 2
+    }
     if RtmwState.busy {                       // 밀리면 버린다
         RtmwState.dropped += 1
         RtmwState.lock.unlock()
         return 0
     }
     RtmwState.busy = true
+    RtmwState.lastSubmittedTs = ts
     RtmwState.lock.unlock()
 
     let pixels = frame.capturedImage          // 1920×1440 YCbCr (가로) — 복사 아님, 참조만
-    let ts = frame.timestamp
     RtmwState.queue.async {
         run(model: model, pixels: pixels, timestamp: ts)
         RtmwState.lock.lock(); RtmwState.busy = false; RtmwState.lock.unlock()

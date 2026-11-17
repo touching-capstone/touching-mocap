@@ -27,7 +27,26 @@ namespace Touching.Phone.Pose
 #if UNITY_IOS && !UNITY_EDITOR
         [DllImport("__Internal")] static extern double Rtmw_Load(string path);
         [DllImport("__Internal")] static extern int Rtmw_Submit(IntPtr nativeSession);
+        [DllImport("__Internal")] static extern int Rtmw_StartAuto(IntPtr nativeSession);
+        [DllImport("__Internal")] static extern void Rtmw_StopAuto();
         [DllImport("__Internal")] static extern int Rtmw_GetLatest(float[] outPoints, double[] times);
+#endif
+
+        /// <summary>
+        /// 가장 최근 결과를 바로 읽는다 (#36). <b>다른 스레드에서 불러도 된다</b> (Swift 쪽이 lock으로 보호).
+        /// 화면 프레임(Update)을 기다리지 않으므로, 화면이 30fps로 떨어져도 전송은 결과가 나오는 대로 할 수 있다.
+        /// points = 133×3 (세로 1440×1920 기준 x, y, 점수), times = 11개 (times[0] = 촬영 시각, 초). 반환 = 결과 번호, 없으면 0
+        /// </summary>
+        public static int ReadLatest(float[] points, double[] times)
+        {
+#if UNITY_IOS && !UNITY_EDITOR
+            return Rtmw_GetLatest(points, times);
+#else
+            return 0;
+#endif
+        }
+
+#if UNITY_IOS && !UNITY_EDITOR
         [DllImport("__Internal")] static extern void Rtmw_SetComputeUnits(int mode);
         [DllImport("__Internal")] static extern int Rtmw_GetPlanText(byte[] buf, int cap);
 #endif
@@ -35,6 +54,7 @@ namespace Touching.Phone.Pose
         ARSession _session;
         ARCameraManager _camera;
         bool _loaded;
+        bool _auto;                              // #36 Swift 자동 넣기가 켜졌는가 (Submit 3 = 자동)
         readonly double[] _times = new double[11];
         string _status = "준비 중…";
         int _frames, _noSub, _lastSubmit = 999;   // 진단: 카메라 화면 수, 세션 없음, 마지막 Submit 반환값
@@ -94,6 +114,9 @@ namespace Touching.Phone.Pose
 
         void OnDestroy()
         {
+#if UNITY_IOS && !UNITY_EDITOR
+            Rtmw_StopAuto();
+#endif
             if (_camera != null) _camera.frameReceived -= OnFrame;
         }
 
@@ -104,7 +127,10 @@ namespace Touching.Phone.Pose
             _frames++;
             var sub = _session != null ? _session.subsystem : null;
             if (sub == null || sub.nativePtr == IntPtr.Zero) { _noSub++; return; }
-            _lastSubmit = Rtmw_Submit(sub.nativePtr);
+            // #36: 처음 한 번 Swift 자동 넣기를 켠다 → 그 뒤로는 화면 프레임과 상관없이 카메라 속도대로 돈다.
+            // 자동 넣기가 안 켜지면 예전처럼 화면 프레임마다 넣는다
+            if (!_auto) { _auto = Rtmw_StartAuto(sub.nativePtr) > 0; if (_auto) { _lastSubmit = 3; return; } }
+            if (!_auto) _lastSubmit = Rtmw_Submit(sub.nativePtr);
 #endif
         }
 
@@ -134,7 +160,7 @@ namespace Touching.Phone.Pose
             if (Seq > 0) _status = MakeStatus();
             else if (_frames > 0)
                 _status = $"결과 없음 · 카메라 화면 {_frames} · 세션 없음 {_noSub} · Submit {_lastSubmit}\n" +
-                          "(1 넣음, 0 버림, -2 세션 주소 없음, -3 세션 못 찾음, -4 화면 없음)";
+                          "(1 넣음, 0 버림, 3 자동, -2 세션 주소 없음, -3 세션 못 찾음, -4 화면 없음)";
         }
 
         string MakeStatus()
