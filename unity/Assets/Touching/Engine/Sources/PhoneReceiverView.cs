@@ -22,6 +22,10 @@ namespace Touching.Sources
         public int session;
         [Tooltip("화면에 상태 글씨를 그린다")]
         public bool showOnScreen = true;
+        [Tooltip("켜면 화면 왼쪽 아래에 그린다 (다른 시험 화면과 같이 띄울 때)")]
+        public bool anchorBottom;
+        [Tooltip("상태 글씨 크기")]
+        public int fontSize = 16;
 
         [Header("상태 (보기용)")]
         public string status = "대기";
@@ -101,11 +105,11 @@ namespace Touching.Sources
             if (!showOnScreen || detail.Length == 0) return;
             if (style == null)
             {
-                style = new GUIStyle(GUI.skin.label) { fontSize = 16, richText = false, wordWrap = false };
+                style = new GUIStyle(GUI.skin.label) { fontSize = fontSize, richText = false, wordWrap = false };
                 style.normal.textColor = Color.white;
             }
             var size = style.CalcSize(new GUIContent(detail));
-            var box = new Rect(10, 10, size.x + 20, size.y + 12);
+            var box = new Rect(10, anchorBottom ? Screen.height - size.y - 22 : 10, size.x + 20, size.y + 12);
             GUI.color = new Color(0, 0, 0, 0.6f);
             GUI.DrawTexture(box, Texture2D.whiteTexture);
             GUI.color = Color.white;
