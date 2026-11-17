@@ -14,15 +14,22 @@ namespace Touching.Triangulate
         const int Max = CameraRig.MaxCams;
         readonly double[] c = new double[Max * 3], d = new double[Max * 3], w = new double[Max], f = new double[Max];
         readonly bool[] use = new bool[Max];
+        readonly int[] tag = new int[Max];
         int n;
 
         /// <summary>점 하나를 시작한다</summary>
-        public void Begin() { n = 0; }
+        public void Begin() { n = 0; AvailMask = 0; UsedMask = 0; }
 
-        /// <summary>이 카메라가 본 2D를 더한다. weight = 신뢰도</summary>
-        public void Add(CameraPose cam, double u, double v, double fx, double fy, double cx, double cy, double weight)
+        /// <summary>더한 카메라들 (비트 = Add에 넣은 camIndex)</summary>
+        public int AvailMask { get; private set; }
+        /// <summary>마지막 Solve가 실제로 쓴 카메라들 (비트 = camIndex). 실패하면 0</summary>
+        public int UsedMask { get; private set; }
+
+        /// <summary>이 카메라가 본 2D를 더한다. weight = 신뢰도, camIndex = 카메라 번호(0~7, 어떤 카메라로 풀었는지 알려 줄 때 쓴다)</summary>
+        public void Add(CameraPose cam, double u, double v, double fx, double fy, double cx, double cy, double weight, int camIndex = 0)
         {
             if (n >= Max || cam == null) return;
+            tag[n] = camIndex & 7; AvailMask |= 1 << tag[n];
             cam.Ray(u, v, fx, fy, cx, cy, out d[n * 3], out d[n * 3 + 1], out d[n * 3 + 2]);
             c[n * 3] = cam.Center[0]; c[n * 3 + 1] = cam.Center[1]; c[n * 3 + 2] = cam.Center[2];
             w[n] = weight; f[n] = fx;
@@ -36,22 +43,36 @@ namespace Touching.Triangulate
         /// </summary>
         public bool Solve(double maxErrorPx, out double x, out double y, out double z, out double errorPx, out int used)
         {
-            x = y = z = 0; errorPx = 0; used = 0;
+            x = y = z = 0; errorPx = 0; used = 0; UsedMask = 0;
             if (n < 2) return false;
             for (int i = 0; i < n; i++) use[i] = true;
-            if (SolveSubset(out x, out y, out z, out errorPx) && errorPx <= maxErrorPx) { used = n; return true; }
+            if (SolveSubset(out x, out y, out z, out errorPx) && errorPx <= maxErrorPx) { used = n; UsedMask = AvailMask; return true; }
             if (n < 3) return false;
 
             // 한 대씩 빼 보기
             double bx = 0, by = 0, bz = 0, best = double.MaxValue;
+            int bestSkip = -1;
             for (int skip = 0; skip < n; skip++)
             {
                 for (int i = 0; i < n; i++) use[i] = i != skip;
-                if (SolveSubset(out double tx, out double ty, out double tz, out double e) && e < best) { best = e; bx = tx; by = ty; bz = tz; }
+                if (SolveSubset(out double tx, out double ty, out double tz, out double e) && e < best) { best = e; bx = tx; by = ty; bz = tz; bestSkip = skip; }
             }
             if (best > maxErrorPx) return false;
             x = bx; y = by; z = bz; errorPx = best; used = n - 1;
+            UsedMask = AvailMask & ~(1 << tag[bestSkip]);
             return true;
+        }
+
+        /// <summary>
+        /// 정한 카메라들(mask의 비트 = camIndex)만으로 다시 푼다. 오차 기준은 보지 않는다.
+        /// "다른 조합으로 풀었다면 어디였나"를 알아볼 때 쓴다 (ViewSwitchBlend). 2대 미만이면 false
+        /// </summary>
+        public bool SolveWith(int mask, out double x, out double y, out double z, out double errorPx)
+        {
+            int count = 0;
+            for (int i = 0; i < n; i++) { use[i] = (mask >> tag[i] & 1) != 0; if (use[i]) count++; }
+            if (count < 2) { x = y = z = 0; errorPx = double.MaxValue; return false; }
+            return SolveSubset(out x, out y, out z, out errorPx);
         }
 
         bool SolveSubset(out double x, out double y, out double z, out double errPx)
