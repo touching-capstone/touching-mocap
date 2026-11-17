@@ -7,6 +7,11 @@
 // 메인 스레드는 TryTake로 새 프레임을, GetStatus로 상태를 가져간다. 둘 다 메모리를 새로 잡지 않는다.
 //
 // 노트북 시계 = LaptopClock.Now (단조 시계, 초). Frame2D.Time과 비교하는 모든 곳이 이 시계를 쓴다.
+//
+// 녹화·다시 틀기 (#117)
+//   StartRecording(경로): 받은 패킷을 그대로 파일(.tmr)에 적는다 (PhoneRecording.cs). 받기는 그대로 계속된다
+//   StartReplay(경로):    소켓 대신 녹화 파일을 녹화 때와 같은 간격으로 읽어 같은 길(OnPing·OnFrame)로 넣는다
+//   다시 틀 때는 시계도 녹화 때의 시계로 흐른다 → Frame2D.Time과 비교할 때는 LaptopClock.Now 대신 receiver.Now를 쓴다
 using System;
 using System.Diagnostics;
 using System.Net;
@@ -73,6 +78,25 @@ namespace Touching.Sources
         public bool Running => running;
         public int Port { get; private set; }
 
+        /// <summary>
+        /// Frame2D.Time과 같은 시계의 "지금" (초). 실시간이면 LaptopClock.Now, 다시 틀 때는 녹화 때의 시계.
+        /// 프레임을 시간으로 묶거나 지연을 잴 때 이 값을 쓴다
+        /// </summary>
+        public double Now => replaying ? replayT0 + (LaptopClock.Now - replayR0) * replaySpeed : LaptopClock.Now;
+
+        public bool Recording { get { var w = writer; return w != null && w.IsOpen; } }
+        public string RecordingPath { get { var w = writer; return w != null ? w.Summary.Path : ""; } }
+        public double RecordingSeconds { get { var w = writer; return w != null ? w.Seconds : 0; } }
+        public long RecordedPackets { get { var w = writer; return w != null ? w.Packets : 0; } }
+        public int RecordedFrames(int cam) { var w = writer; return w != null ? w.Frames(cam) : 0; }
+
+        public bool Replaying => replaying;
+        public string ReplayPath { get; private set; } = "";
+        /// <summary>다시 틀기에서 지금 위치 (초, 녹화 시작부터)</summary>
+        public double ReplaySeconds => replaying ? Math.Max(0, Now - replayT0) : 0;
+        /// <summary>다시 틀기를 처음부터 다시 시작한 횟수</summary>
+        public int ReplayLoops => replayLoops;
+
         /// <summary>형식이 다른 패킷 수 (버전이 다른 폰 앱 등)</summary>
         public int Unknown => unknown;
         public int WrongSession => wrongSession;
@@ -100,6 +124,11 @@ namespace Touching.Sources
         volatile bool running;
         int unknown, wrongSession, errors;
         double winStart;
+        volatile PhoneRecordingWriter writer;
+        volatile bool replaying;
+        double replayT0, replayR0, replaySpeed = 1.0;
+        bool replayLoop;
+        int replayLoops;
 
         public PhoneReceiver()
         {
@@ -142,13 +171,130 @@ namespace Touching.Sources
 
         public void Dispose()
         {
-            if (!running && sock == null) return;
+            StopRecording();
+            if (!running && sock == null && thread == null) return;
             running = false;
             if (sock != null) sock.Close();
             sock = null;
             if (thread != null && thread != Thread.CurrentThread) thread.Join(500);
             thread = null;
+            replaying = false;
             Status = "정지";
+        }
+
+        // ---- 녹화 ----
+
+        /// <summary>
+        /// 지금부터 받는 패킷을 path(.tmr)에 적는다. 같은 이름의 파일이 있으면 덮어쓰지 않고 false.
+        /// 받기는 그대로 계속된다. 디스크 쓰기는 받는 스레드에서 Pong을 보낸 뒤에 한다 (시계 맞추기에 영향 없음)
+        /// </summary>
+        public bool StartRecording(string path, string label = "", string note = "")
+        {
+            if (Recording) return false;
+            if (replaying) { Status = "다시 트는 중에는 녹화하지 않음"; return false; }
+            try
+            {
+                writer = new PhoneRecordingWriter(path, LaptopClock.Now, label, note);
+                return true;
+            }
+            catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException || e is ArgumentException)
+            {
+                Status = "녹화 파일을 만들지 못함: " + e.Message;
+                writer = null;
+                return false;
+            }
+        }
+
+        /// <summary>녹화를 끝내고 요약을 돌려준다 (옆에 .json도 쓴다). 녹화 중이 아니면 null</summary>
+        public PhoneRecordingSummary StopRecording()
+        {
+            var w = writer;
+            if (w == null) return null;
+            writer = null;
+            return w.Close();
+        }
+
+        // ---- 다시 틀기 ----
+
+        /// <summary>
+        /// 포트를 여는 대신 녹화 파일을 튼다. 녹화 때와 같은 간격(× speed)으로 패킷을 넣는다.
+        /// 파일이 없거나 형식이 다르면 false (Status에 이유)
+        /// </summary>
+        public bool StartReplay(string path, bool loop = true, double speed = 1.0)
+        {
+            Dispose();
+            PhoneRecordingReader reader;
+            try { reader = new PhoneRecordingReader(path); }
+            catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException || e is ArgumentException)
+            {
+                Status = "녹화 파일을 열지 못함: " + e.Message;
+                return false;
+            }
+            ReplayPath = path;
+            replayLoop = loop;
+            replaySpeed = speed > 0.01 ? speed : 1.0;
+            replayLoops = 0;
+            replayT0 = reader.StartClock;
+            replayR0 = LaptopClock.Now;
+            Port = 0;
+            lock (gate)
+            {
+                for (int i = 0; i < MaxCams; i++) Clear(cams[i]);
+                unknown = wrongSession = errors = 0;
+                winStart = replayT0;
+            }
+            replaying = true;
+            running = true;
+            thread = new Thread(() => ReplayLoop(reader)) { IsBackground = true, Name = "PhoneReceiver(replay)" };
+            thread.Start();
+            Status = "다시 트는 중";
+            return true;
+        }
+
+        void ReplayLoop(PhoneRecordingReader reader)
+        {
+            var buf = new byte[PhoneRecordingFormat.MaxPacket];
+            var from = new IPEndPoint(IPAddress.Any, 0);
+            try
+            {
+                while (running)
+                {
+                    if (!reader.Next(out double t, out uint ip, out int port, buf, out int n))
+                    {
+                        if (!replayLoop) { Status = "다시 틀기 끝"; break; }
+                        // 처음으로: 프레임 번호가 다시 작아지므로 "늦은 프레임"으로 버리지 않게 번호 기억을 지운다
+                        string path = reader.Path;
+                        reader.Dispose();
+                        reader = new PhoneRecordingReader(path);
+                        lock (gate)
+                        {
+                            for (int i = 0; i < MaxCams; i++) { cams[i].HasSeq = false; cams[i].OldInARow = 0; }
+                            winStart = reader.StartClock;
+                        }
+                        replayT0 = reader.StartClock;
+                        replayR0 = LaptopClock.Now;
+                        replayLoops++;
+                        continue;
+                    }
+                    // 녹화 때 받은 시각이 될 때까지 기다린다
+                    while (running)
+                    {
+                        double wait = (t - replayT0) / replaySpeed - (LaptopClock.Now - replayR0);
+                        if (wait <= 0) break;
+                        Thread.Sleep(wait > 0.02 ? 10 : 1);
+                    }
+                    if (!running) break;
+                    from.Address = new IPAddress(ip);
+                    from.Port = port;
+                    Handle(buf, n, t, from, null, null);
+                    Tick(t);
+                }
+            }
+            catch (Exception e) when (e is System.IO.IOException || e is System.IO.InvalidDataException)
+            {
+                Status = "녹화 파일을 읽다가 멈춤: " + e.Message;
+            }
+            finally { reader.Dispose(); }
         }
 
         /// <summary>이 카메라의 새 프레임이 있으면 into에 복사한다 (가장 최근 것 하나, 밀린 것은 이미 버려짐)</summary>
@@ -169,11 +315,12 @@ namespace Touching.Sources
         {
             if ((uint)cam >= MaxCams) { s = default(PhoneCamStatus); return; }
             var c = cams[cam];
+            double now = Now;
             lock (gate)
             {
                 s = c.S;
                 s.Address = c.AddrText;
-                s.SilentSec = c.S.Seen ? (float)(LaptopClock.Now - c.LastRecv) : 0f;
+                s.SilentSec = c.S.Seen ? (float)Math.Max(0, now - c.LastRecv) : 0f;
             }
         }
 
@@ -181,9 +328,8 @@ namespace Touching.Sources
 
         void Loop()
         {
-            var buf = new byte[2048];
+            var buf = new byte[PhoneRecordingFormat.MaxPacket];
             var pong = new byte[ClockSync.PongSize];
-            var frame = new Frame2D();
             EndPoint from = new IPEndPoint(IPAddress.Any, 0);
             var s = sock;
             while (running)
@@ -193,14 +339,7 @@ namespace Touching.Sources
                     if (!s.Poll(100000, SelectMode.SelectRead)) { Tick(LaptopClock.Now); continue; }
                     int n = s.ReceiveFrom(buf, 0, buf.Length, SocketFlags.None, ref from);
                     double t1 = LaptopClock.Now;
-                    if (ClockSync.IsPing(buf, n))
-                    {
-                        ClockSync.WritePong(buf, pong, t1, LaptopClock.Now);
-                        s.SendTo(pong, 0, ClockSync.PongSize, SocketFlags.None, from);
-                        OnPing(buf, t1, from);
-                    }
-                    else if (Frame2DCodec.TryDecode(buf, n, frame)) OnFrame(frame, t1, from);
-                    else Interlocked.Increment(ref unknown);
+                    Handle(buf, n, t1, (IPEndPoint)from, s, pong);
                     Tick(t1);
                 }
                 catch (ObjectDisposedException) { break; }
@@ -211,6 +350,29 @@ namespace Touching.Sources
                     Status = "소켓 오류: " + e.SocketErrorCode;
                 }
             }
+        }
+
+        readonly Frame2D decoded = new Frame2D();   // 받는 스레드(실시간 또는 다시 틀기) 하나만 쓴다
+
+        /// <summary>패킷 하나를 처리한다. 실시간이면 reply로 Pong을 돌려주고, 다시 틀 때는 reply가 null</summary>
+        void Handle(byte[] buf, int n, double t1, IPEndPoint from, Socket reply, byte[] pong)
+        {
+            bool known = true;
+            if (ClockSync.IsPing(buf, n))
+            {
+                if (reply != null)
+                {
+                    ClockSync.WritePong(buf, pong, t1, LaptopClock.Now);
+                    reply.SendTo(pong, 0, ClockSync.PongSize, SocketFlags.None, from);
+                }
+                OnPing(buf, t1, from);
+            }
+            else if (Frame2DCodec.TryDecode(buf, n, decoded)) OnFrame(decoded, t1, from);
+            else { Interlocked.Increment(ref unknown); known = false; }
+
+            // 녹화: 아는 패킷만, 받은 그대로 (세션이 달라 버린 것·늦게 온 것도 적는다 — 나중에 분석할 수 있게)
+            var w = writer;
+            if (known && w != null) w.Write(t1, from, buf, n);
         }
 
         void OnPing(byte[] ping, double t1, EndPoint from)
