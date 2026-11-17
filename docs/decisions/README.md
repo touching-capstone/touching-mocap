@@ -36,3 +36,4 @@
 | 0008 | [아이폰 RTMW는 Core ML(Neural Engine) + RTMW-l 384×288, 그 외는 Sentis](0008-phone-inference-coreml.md) | 제안 (B 확인) |
 | 0009 | [정면 폰을 웹캠 대신 쓰고, 입장 전에는 폰 3대 영상을 미리 본다](0009-phone-video-preview-call.md) | 시험 중 (#102 측정 후 확정) |
 | 0010 | [앱 서버: Spring Boot 4 + LiveKit Java SDK 토큰 발급, Unity는 HttpClient](0010-app-server-token-api.md) | 확정 |
+| 0011 | [폰 3대 → 실시간 3D: 보간으로 묶고, 빛이 만나는 점으로 삼각측량, 카메라 위치는 파이썬 도구](0011-realtime-3d-triangulation.md) | 시험 중 (11/16 진짜 데이터 후 확정) |

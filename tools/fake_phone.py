@@ -8,6 +8,7 @@
   python3 tools/fake_phone.py --cams 1,2,3         # 폰 3대
   python3 tools/fake_phone.py --drop 0.1           # 10%를 일부러 안 보냄 (빠짐 표시 확인)
   python3 tools/fake_phone.py --host 192.168.0.12  # 다른 컴퓨터의 수신기로
+  python3 tools/fake_phone.py --cams 1,2,3 --scene # 정답을 아는 3D 사람을 카메라 3대에서 본 2D로 보냄 (삼각측량 시험, fake_scene.py)
 
 수신기에 이렇게 보이면 정상: fps ≈ --fps, 시계 ±1ms 안쪽, 지연 ≈ --process(폰 처리 시간)보다 조금 큼.
 """
@@ -31,7 +32,7 @@ WINDOW = 16                                 # ClockSync.Window
 now = time.perf_counter
 
 
-def phone(cam, host, fps, offset, drop, process_ms, session, seconds, score):
+def phone(cam, host, fps, offset, drop, process_ms, session, seconds, score, scene=None, noise=0.0):
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setblocking(False)
     dst = (host, PORT)
@@ -70,14 +71,25 @@ def phone(cam, host, fps, offset, drop, process_ms, session, seconds, score):
                                    shot + off if synced else shot,
                                    min(65535, round(rtt * 500 * 10)), min(65535, round(process_ms * 10)),
                                    W, H, 1450.0, 1450.0, W / 2, H / 2, KP)
-                # 133점: 가운데에서 원을 그리며 움직이는 점들 (0번 = 코)
-                cx = W / 2 + 300 * math.sin(t * 1.5)
                 body = bytearray()
-                for i in range(KP):
-                    a = i * 2 * math.pi / KP
-                    x = min(W, max(0, cx + 200 * math.cos(a)))
-                    y = min(H, max(0, H / 2 + 400 * math.sin(a)))
-                    body += struct.pack("<HHB", round(x / W * 65535), round(y / H * 65535), round(score * 255))
+                if scene is not None:
+                    # 정답 3D를 이 카메라에서 본 2D로. 찍은 시각은 진짜 시각(노트북 시계) → 카메라 3대가 같은 동작을 본다
+                    pts = scene["pose"](t - process_ms / 1000)
+                    for X in pts:
+                        u, v, seen = scene["project"](scene["cam"], X)
+                        if seen:
+                            u += random.gauss(0, noise)
+                            v += random.gauss(0, noise)
+                        x, y = min(W, max(0, u)), min(H, max(0, v))
+                        body += struct.pack("<HHB", round(x / W * 65535), round(y / H * 65535), round(score * 255) if seen else 0)
+                else:
+                    # 133점: 가운데에서 원을 그리며 움직이는 점들 (0번 = 코)
+                    cx = W / 2 + 300 * math.sin(t * 1.5)
+                    for i in range(KP):
+                        a = i * 2 * math.pi / KP
+                        x = min(W, max(0, cx + 200 * math.cos(a)))
+                        y = min(H, max(0, H / 2 + 400 * math.sin(a)))
+                        body += struct.pack("<HHB", round(x / W * 65535), round(y / H * 65535), round(score * 255))
                 sock.sendto(head + bytes(body), dst)
                 sent += 1
         if t >= next_print:
@@ -98,11 +110,22 @@ def main():
     p.add_argument("--session", type=int, default=0)
     p.add_argument("--score", type=float, default=0.6, help="관절 신뢰도 0~1")
     p.add_argument("--seconds", type=float, default=0, help="이 시간 뒤에 끝냄 (0 = 계속)")
+    p.add_argument("--scene", action="store_true", help="정답을 아는 3D 사람을 각 카메라에서 본 2D로 보낸다 (fake_scene.py, 카메라 1~3)")
+    p.add_argument("--noise", type=float, default=2.0, help="--scene: 2D에 섞는 잡음 (px)")
     a = p.parse_args()
     cams = [int(c) for c in a.cams.split(",")]
+    scenes = {}
+    if a.scene:
+        import fake_scene
+        truth = {c["cam"]: c for c in fake_scene.cameras()}
+        missing = [c for c in cams if c not in truth]
+        if missing:
+            raise SystemExit(f"--scene은 카메라 {sorted(truth)}만 됩니다 (없는 번호: {missing})")
+        scenes = {c: {"pose": fake_scene.pose, "project": fake_scene.project, "cam": truth[c]} for c in cams}
     print(f"[가짜 폰] {a.host}:{PORT} 로 카메라 {cams} · {a.fps:.0f}fps · 시계 {a.offset}초 틀림 · 빠짐 {a.drop:.0%}  (끝내기: Ctrl+C)")
     threads = [threading.Thread(target=phone, daemon=True,
-                                args=(c, a.host, a.fps, a.offset * c, a.drop, a.process, a.session, a.seconds, a.score))
+                                args=(c, a.host, a.fps, a.offset * c, a.drop, a.process, a.session, a.seconds, a.score,
+                                      scenes.get(c), a.noise))
                for c in cams]
     for t in threads:
         t.start()

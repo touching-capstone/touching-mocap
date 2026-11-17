@@ -1,0 +1,292 @@
+// 폰 3대의 2D → 실시간 3D → 17관절 → 캐릭터 (#39)
+//
+// 흐름: PhoneReceiver(폰 UDP 또는 녹화 다시 틀기) → FrameBundler(같은 순간으로 묶기) → Triangulator(133점 3D)
+//       → MocapJoints(133 → 17관절, 빈 관절 유지·길이 검사) → 떨림 줄이기 → PoseFrame → RemoteAvatar
+// RemoteAvatar는 상대에게 보낼 "내 캐릭터"와 같은 것이라, 여기에 넣으면 LiveKit 전송(App)까지 그대로 이어진다.
+//
+// 사용법
+//   1) 빈 오브젝트에 이 컴포넌트 추가 (PhoneReceiverView가 같이 붙는다)
+//   2) Cameras File에 보정 결과(.cameras.json)를 넣는다. 비우면 data/ 아래에서 가장 최근 것을 쓴다
+//      만드는 법: 보정용 녹화 → .venv/bin/python tools/calibrate.py <녹화.tmr> --height <키>
+//   3) Target에 움직일 RemoteAvatar를 넣는다. 비우면 장면에서 찾는다
+// 폰 없이 시험: PhoneReceiverView의 Replay File에 녹화(.tmr)를 넣거나, python3 tools/fake_phone.py --cams 1,2,3 --scene
+using System.IO;
+using Touching.Core;
+using Touching.Remote;
+using Touching.Retarget;
+using Touching.Sources;
+using UnityEngine;
+
+namespace Touching.Triangulate
+{
+    [RequireComponent(typeof(PhoneReceiverView))]
+    public class PhoneMocap : MonoBehaviour
+    {
+        [Tooltip("보정 결과 파일(.cameras.json). 저장소 맨 위 기준 경로도 된다. 비우면 data/ 아래에서 가장 최근 것")]
+        public string camerasFile = "";
+        [Tooltip("움직일 캐릭터(RemoteAvatar). 비우면 장면에서 찾는다")]
+        public RemoteAvatar target;
+
+        [Header("삼각측량")]
+        [Tooltip("이 신뢰도보다 낮은 2D 점은 쓰지 않는다 (패킷 값 0~1. 11/12 회의 시작값 0.4, 녹화를 보고 정한다)")]
+        [Range(0f, 1f)] public float minScore = 0.3f;
+        [Tooltip("구한 3D를 카메라에 다시 비췄을 때 이보다 어긋나면 그 카메라를 빼거나 점을 버린다 (px)")]
+        public float maxErrorPx = 40f;
+
+        [Header("떨림 줄이기 (One Euro)")]
+        public bool smooth = true;
+        [Tooltip("낮을수록 가만히 있을 때 덜 떨리지만 느리게 따라온다 (Hz)")]
+        public float minCutoff = 2.0f;
+        [Tooltip("높을수록 빠른 동작을 덜 늦게 따라온다")]
+        public float beta = 1.5f;
+
+        [Header("상태 (보기용)")]
+        public string status = "대기";
+        [Tooltip("이번에 쓴 카메라 수")]
+        public int cameras;
+        [Tooltip("3D로 만든 몸 관절 수 (COCO 17점 중)")]
+        public int bodyPoints;
+        [Tooltip("다시 비춘 오차 평균 (px)")]
+        public float errorPx;
+        [Tooltip("못 잡아 이전 값을 유지 중인 관절 수 (17개 중)")]
+        public int heldJoints;
+        [Tooltip("1초에 만든 3D 자세 수")]
+        public float fps;
+
+        /// <summary>새 자세가 나올 때마다 (같은 객체를 다시 쓴다 → 들고 있지 말고 바로 쓰거나 복사)</summary>
+        public event System.Action<PoseFrame> OnPose;
+        public PoseFrame Latest => frame;
+        public CameraRig Rig => rig;
+
+        static readonly string[] CocoBody =
+        {
+            "nose", "left_eye", "right_eye", "left_ear", "right_ear", "left_shoulder", "right_shoulder", "left_elbow", "right_elbow",
+            "left_wrist", "right_wrist", "left_hip", "right_hip", "left_knee", "right_knee", "left_ankle", "right_ankle",
+        };
+
+        [System.Serializable] class CameraEntry { public int cam; public double[] R; public double[] t; }
+        [System.Serializable] class CameraFile { public string format; public CameraEntry[] cameras; }
+
+        const int K = Frame2D.Keypoints, N = MocapJoints.Out;
+        readonly CameraRig rig = new CameraRig();
+        readonly FrameBundler bundler = new FrameBundler();
+        readonly Triangulator tri = new Triangulator();
+        readonly Frame2D take = new Frame2D();
+        readonly float[] xyz = new float[K * 3];
+        readonly bool[] held = new bool[N];
+        readonly PoseFrame frame = new PoseFrame();
+        readonly OneEuro[] filters = new OneEuro[N * 3];
+        float[] cur = new float[N * 3], prev = new float[N * 3];
+        bool hasPrev;
+        MocapJoints.Layout layout;
+        PhoneReceiverView view;
+        ushort seq;
+        double lastTime;
+        int made;
+        float fpsWindow;
+        string loadedFile = "";
+
+        void OnEnable()
+        {
+            view = GetComponent<PhoneReceiverView>();
+            var names = new string[K];
+            for (int i = 0; i < K; i++) names[i] = i < CocoBody.Length ? CocoBody[i] : "kp" + i;
+            layout = MocapJoints.Layout.FromNames(names);
+            for (int i = 0; i < filters.Length; i++) filters[i] = new OneEuro();
+            bundler.Reset();
+            hasPrev = false;
+            LoadCameras();
+            // 캐릭터를 안 정했으면: 가짜 동작(FakePoseSource)이 움직이던 캐릭터 = "내 캐릭터"를 물려받는다. 없으면 장면에서 찾는다
+            if (target == null)
+                foreach (var fake in FindObjectsByType<FakePoseSource>(FindObjectsSortMode.None))
+                    if (fake.target != null) { target = fake.target; break; }
+            if (target == null) target = FindFirstObjectByType<RemoteAvatar>();
+            // 같은 캐릭터에 가짜 동작이 같이 들어가면 서로 싸운다 → 가짜 쪽을 끈다
+            foreach (var fake in FindObjectsByType<FakePoseSource>(FindObjectsSortMode.None))
+                if (fake.enabled && fake.target == target && target != null)
+                {
+                    fake.enabled = false;
+                    Debug.Log("[폰 3D] 같은 캐릭터를 움직이던 FakePoseSource를 껐습니다: " + fake.name);
+                }
+        }
+
+        /// <summary>보정 파일을 (다시) 읽는다</summary>
+        [ContextMenu("보정 파일 다시 읽기")]
+        public bool LoadCameras()
+        {
+            rig.Clear();
+            string path = string.IsNullOrWhiteSpace(camerasFile) ? NewestCamerasFile() : Resolve(camerasFile.Trim());
+            loadedFile = "";
+            if (string.IsNullOrEmpty(path) || !File.Exists(path))
+            {
+                status = "보정 파일 없음 → tools/calibrate.py로 만들기 (" + (string.IsNullOrEmpty(path) ? "data/ 아래에 .cameras.json이 없음" : path) + ")";
+                return false;
+            }
+            try
+            {
+                var file = JsonUtility.FromJson<CameraFile>(File.ReadAllText(path));
+                if (file == null || file.cameras == null) throw new System.FormatException("cameras 목록이 없음");
+                foreach (var c in file.cameras)
+                    if (!rig.Set(c.cam, c.R, c.t)) throw new System.FormatException("카메라 " + c.cam + "의 값이 이상함");
+            }
+            catch (System.Exception e) when (e is IOException || e is System.FormatException || e is System.ArgumentException)
+            {
+                rig.Clear();
+                status = "보정 파일을 못 읽음: " + e.Message;
+                return false;
+            }
+            loadedFile = Path.GetFileName(path);
+            status = "보정 파일 " + loadedFile + " (카메라 " + rig.Count + "대)";
+            Debug.Log("[폰 3D] " + status + "\n" + path);
+            return rig.Count >= 2;
+        }
+
+        static string Root()
+        {
+#if UNITY_EDITOR
+            return Path.GetFullPath(Path.Combine(Application.dataPath, "../.."));   // 저장소 맨 위
+#else
+            return Application.persistentDataPath;
+#endif
+        }
+
+        static string Resolve(string p) => Path.IsPathRooted(p) ? p : Path.GetFullPath(Path.Combine(Root(), p));
+
+        static string NewestCamerasFile()
+        {
+            string dir = Path.Combine(Root(), "data");
+            if (!Directory.Exists(dir)) return "";
+            string best = "";
+            System.DateTime bestTime = System.DateTime.MinValue;
+            foreach (var f in Directory.GetFiles(dir, "*.cameras.json", SearchOption.AllDirectories))
+            {
+                var t = File.GetLastWriteTimeUtc(f);
+                if (t > bestTime) { bestTime = t; best = f; }
+            }
+            return best;
+        }
+
+        void Update()
+        {
+            var rx = view != null ? view.Receiver : null;
+            if (rx == null || rig.Count < 2) return;
+
+            for (int cam = 0; cam < PhoneReceiver.MaxCams; cam++)
+                if (rx.TryTake(cam, take)) bundler.Push(take);
+
+            int guard = 0;
+            while (guard++ < 4 && bundler.Next(rx.Now, out double time, out int cams))
+            {
+                cameras = cams;
+                if (cams < 2) { status = "카메라가 1대뿐이라 3D를 못 만듦 (2대 이상 필요)"; continue; }
+                Solve(time);
+            }
+
+            fpsWindow += Time.unscaledDeltaTime;
+            if (fpsWindow >= 1f)
+            {
+                fps = made / fpsWindow;
+                made = 0; fpsWindow = 0f;
+                if (fps > 0f) status = "3D 만드는 중 · " + loadedFile;
+            }
+        }
+
+        void Solve(double time)
+        {
+            int body = 0, solved = 0;
+            double errSum = 0;
+            for (int k = 0; k < K; k++)
+            {
+                tri.Begin();
+                for (int cam = 0; cam < FrameBundler.MaxCams; cam++)
+                {
+                    var v = bundler.Views[cam];
+                    var pose = rig.Get(cam);
+                    if (!v.Valid || pose == null) continue;
+                    float s = v.Kp[k * 3 + 2];
+                    if (s < minScore) continue;
+                    tri.Add(pose, v.Kp[k * 3], v.Kp[k * 3 + 1], v.Fx, v.Fy, v.Cx, v.Cy, s);
+                }
+                if (tri.Solve(maxErrorPx, out double x, out double y, out double z, out double e, out int used))
+                {
+                    xyz[k * 3] = (float)x; xyz[k * 3 + 1] = (float)y; xyz[k * 3 + 2] = (float)z;
+                    solved++; errSum += e;
+                    if (k < CocoBody.Length) body++;
+                }
+                else xyz[k * 3] = xyz[k * 3 + 1] = xyz[k * 3 + 2] = float.NaN;
+            }
+            bodyPoints = body;
+            errorPx = solved > 0 ? (float)(errSum / solved) : 0f;
+
+            if (!MocapJoints.To17(layout, xyz, hasPrev ? prev : null, cur, held)) return;   // 아직 어깨·골반이 안 잡힘
+            // 다음 프레임의 "직전 값"은 떨림을 줄이기 전 값으로 둔다 (빈 관절 유지 계산이 흔들리지 않게)
+            var t = prev; prev = cur; cur = t;
+            hasPrev = true;
+
+            float dt = lastTime > 0 ? (float)(time - lastTime) : 1f / 30f;
+            if (dt <= 0f || dt > 0.5f) { dt = 1f / 30f; for (int i = 0; i < filters.Length; i++) filters[i].Reset(); }
+            lastTime = time;
+
+            heldJoints = 0;
+            frame.HeldMask = 0;
+            for (int j = 0; j < N; j++)
+            {
+                if (held[j]) { heldJoints++; frame.SetHeld(j, true); }
+                for (int ax = 0; ax < 3; ax++)
+                {
+                    int i = j * 3 + ax;
+                    frame.Xyz[i] = smooth ? filters[i].Filter(prev[i], dt, minCutoff, beta) : prev[i];
+                }
+            }
+            frame.Seq = seq++;
+            frame.Time = time;
+            made++;
+            if (target != null) target.Push(frame);
+            var handler = OnPose;
+            if (handler != null) handler(frame);
+        }
+
+        /// <summary>One Euro 필터: 느리게 움직일 때는 많이, 빠르게 움직일 때는 조금만 부드럽게 한다 (Casiez 2012)</summary>
+        sealed class OneEuro
+        {
+            bool has;
+            float x, dx;
+
+            public void Reset() { has = false; }
+
+            public float Filter(float value, float dt, float minCutoff, float beta)
+            {
+                if (float.IsNaN(value)) return has ? x : value;
+                if (!has) { has = true; x = value; dx = 0f; return value; }
+                float rawDx = (value - x) / dt;
+                dx += Alpha(1f, dt) * (rawDx - dx);                       // 속도는 1Hz로 부드럽게
+                float cutoff = minCutoff + beta * Mathf.Abs(dx);
+                x += Alpha(cutoff, dt) * (value - x);
+                return x;
+            }
+
+            static float Alpha(float cutoff, float dt)
+            {
+                float tau = 1f / (2f * Mathf.PI * cutoff);
+                return 1f / (1f + tau / dt);
+            }
+        }
+
+        void OnGUI()
+        {
+            if (view == null || !view.showOnScreen) return;
+            string text = "폰 3D · " + status + "\n카메라 " + cameras + "대 · 몸 " + bodyPoints + "/17점 · 오차 " + errorPx.ToString("F1")
+                          + "px · 유지 " + heldJoints + " · " + fps.ToString("F0") + "fps";
+            var style = GUI.skin.label;
+            int old = style.fontSize; var oldAlign = style.alignment;
+            style.fontSize = 15; style.alignment = TextAnchor.UpperRight;
+            var size = style.CalcSize(new GUIContent(text));
+            var box = new Rect(Screen.width - size.x - 30, 10, size.x + 20, size.y + 12);
+            GUI.color = new Color(0, 0, 0, 0.6f);
+            GUI.DrawTexture(box, Texture2D.whiteTexture);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(box.x + 10, box.y + 6, size.x, size.y), text, style);
+            style.fontSize = old; style.alignment = oldAlign;
+        }
+    }
+}

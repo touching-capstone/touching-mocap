@@ -50,13 +50,16 @@
 - 쓰기·읽기: `Engine/Sources/PhoneRecording.cs` · 파이썬: `tools/recording.py` (`info` / `csv` / `npz` / `send`)
 - 패킷 형식(1번)이 바뀌어도 이 파일 형식은 그대로다. 대신 예전 녹화는 예전 판의 코드로 읽어야 한다 → Frame2D 판을 올릴 때 녹화 변환 방법을 같이 적는다
 
-### 2. CameraInfo — 캘리브레이션 결과
-| 필드 | 설명 |
-|---|---|
-| `cam` | 카메라 id |
-| `K` | 내부 파라미터 3×3 (렌즈 화각·중심) |
-| `dist` | 왜곡 계수 |
-| `R`, `T` | 공통 좌표계 기준 회전·이동 |
+### 2. 카메라 위치 파일 `.cameras.json` — 보정 결과 (#37, #39) — **v1**
+`tools/calibrate.py`가 보정용 녹화(1-3)로 만들고, Unity의 `Engine/Triangulate/PhoneMocap`이 읽는다. `data/`(git 제외)에 둔다.
+```
+{ "format": "touching-cameras-1", "source": "<녹화 파일>", "created": "...", "scale_from": "키 1.75m", "reproj_rms_px": 1.6,
+  "cameras": [ { "cam": 1, "R": [9개, 행 우선], "t": [3개], "position": [3개], "fx":…, "fy":…, "cx":…, "cy":…, "width":…, "height":… }, … ] }
+```
+- **세계 좌표**: 미터, +Y 위, +Z = 1번(정면) 카메라 쪽, 오른손 좌표계 (Joints17과 같음). 원점 = 사람이 움직인 곳의 가운데 바닥
+- **카메라 좌표**: x 오른쪽, y 아래, z 앞 (OpenCV와 같음). `x_cam = R · X_world + t`, `position = −Rᵀ t`
+- 그림 좌표는 Frame2D와 같다(센서 원래 방향, 결정 0006). 폰을 세로로 세워서 그림이 90° 돌아 있어도 R에 들어 있다
+- 엔진은 `cam`, `R`, `t`만 쓴다. 렌즈 값(fx 등)은 프레임마다 Frame2D에 실려 오는 값을 쓰고, 파일의 값은 보정 때의 참고용이다. 렌즈 왜곡은 쓰지 않는다
 
 ### 3. Pose3D — 엔진 내부 (133점)
 | 필드 | 설명 |
