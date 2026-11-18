@@ -34,7 +34,7 @@ namespace Touching.Phone.Net
         /// 임시값: 점수/10. 엔진 쪽 기준과 B와 정해야 함 (STATUS A "신뢰도가 0~1이 아님").
         /// </summary>
         public float scoreScale = 10f;
-        /// <summary>몸 17점 평균 점수가 이 값 이상이면 "사람 찾음" (PoseOverlay.visibleConf와 같은 기준)</summary>
+        /// <summary>몸 17점 평균 점수가 이 값 이상이면 "사람 찾음" 표시(Flags)만 켠다. 신뢰도 값은 지우지 않는다 (#139)</summary>
         public float personConf = 4f;
 
         ARCameraManager _camera;
@@ -194,8 +194,10 @@ namespace Touching.Phone.Net
                 float px = p[i * 3], py = p[i * 3 + 1];
                 _frame.Kp[i * 3] = py;             // 세로 → 가로: x_가로 = y_세로
                 _frame.Kp[i * 3 + 1] = H - px;     //               y_가로 = 1440 − x_세로
+                // #139: "사람 없음"이어도 점마다 신뢰도는 그대로 보낸다. 몸 평균이 기준(4) 근처를 오르내려
+                // 잘 보이는 순간에도 카메라가 통째로 빠지고 3D가 튀었다. 관절별 거르기는 노트북이 한다(기준 0.3)
                 float sc = p[i * 3 + 2] / scoreScale;
-                _frame.Kp[i * 3 + 2] = found ? (sc < 0f ? 0f : sc > 1f ? 1f : sc) : 0f;   // Mathf 대신 (스레드에서 안전하게)
+                _frame.Kp[i * 3 + 2] = sc < 0f ? 0f : sc > 1f ? 1f : sc;   // Mathf 대신 (스레드에서 안전하게)
             }
 
             _frame.Cam = (byte)_cam;
