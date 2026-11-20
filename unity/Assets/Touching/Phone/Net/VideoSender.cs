@@ -98,7 +98,7 @@ namespace Touching.Phone.Net
                         n = Rtmw_VideoGetLatest(_jpeg, _jpeg.Length, _info);
 #endif
                         int seq = (int)_info[1];
-                        if (n <= 0 || seq == lastSeq) { Thread.Sleep(2); continue; }
+                        if (n <= 0 || seq == lastSeq || PoseSender.Paused) { Thread.Sleep(2); continue; }   // 06 카메라 Off면 영상도 안 보냄
                         lastSeq = seq;
                         double t = _pose != null ? _pose.ToLaptopTime(_info[0]) : _info[0];
                         WriteHeader(n, t, cam);

@@ -1,0 +1,15 @@
+/* 06 Camera·Mic prep (Figma 세로 29:15 · 가로 500:46668). 내용은 CameraPrepScreen.cs가 코드로 쌓고, 여기는 틀·그림만 */
+
+/* 세로 배경: 빛 번짐 4개 + 점 (06 Background FX 값으로 그린 그림). 가로는 공통 bg_landscape */
+.portrait .prep .bg { background-image: url("../../Images/bg_prep_portrait.png"); }
+
+/* 위쪽 상태 표시줄 자리 (54, 반투명 검정) */
+.prep__status { position: absolute; left: 0; top: 0; right: 0; height: 54px; background-color: rgba(5, 5, 5, 0.72); }
+/* 아래 버튼 줄 (393×79, 세로는 화면 아래에 붙고 가로는 오른쪽 칸 아래로 옮김) */
+.prep__footer { position: absolute; left: 0; bottom: 0; width: 393px; height: 79px; }
+
+/* 그림 (.glass · .hot · .img는 Theme.uss) */
+.i-card-aurora { background-image: url("../../Images/card_aurora.png"); }
+.i-prep-knob { background-image: url("../../Images/prep_knob.png"); }
+.i-prep-fade { background-image: url("../../Images/prep_fade.png"); }
+.i-icon-back { background-image: url("../../Images/icon_back.png"); }

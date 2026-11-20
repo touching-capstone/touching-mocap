@@ -17,13 +17,7 @@
 .home__col--left { left: 20px; }
 .home__col--right { left: 436px; }
 
-/* 유리 상자 (Figma: 흰색 7.5%→3.5% + 테두리 12%) */
-.glass { background-color: rgba(255, 255, 255, 0.055); border-width: 1px; border-color: rgba(255, 255, 255, 0.12); }
-.hot { background-color: rgba(0, 0, 0, 0); }
-.hot:active { background-color: rgba(255, 255, 255, 0.06); }
-
-/* 그림 */
-.img { -unity-background-scale-mode: stretch-to-fill; }
+/* 그림 (.glass · .hot · .img는 Theme.uss) */
 .i-arc-dark { background-image: url("../../Images/arc_dark.png"); }
 .i-arc-white { background-image: url("../../Images/arc_white.png"); }
 .i-avatar-green { background-image: url("../../Images/avatar_green.png"); }

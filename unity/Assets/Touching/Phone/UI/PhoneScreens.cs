@@ -225,6 +225,13 @@ namespace Touching.Phone.UI
                     _onLayout = home.Arrange;
                     break;
                 }
+                case "CameraPrep":
+                {
+                    // 전신 인식 %·뼈대는 이 오브젝트의 RTMW 결과로, 카메라 Off는 관절 전송을 멈춤 (PoseSender.Paused)
+                    var prep = new CameraPrepScreen(tree, GetComponent<Touching.Phone.Pose.RtmwCoreMLRunner>(), () => Show(4), () => Show(6));
+                    _onLayout = prep.Arrange;
+                    break;
+                }
             }
         }
 

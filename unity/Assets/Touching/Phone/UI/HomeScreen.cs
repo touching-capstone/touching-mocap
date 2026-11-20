@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.UIElements;
+using static Touching.Phone.UI.UiKit;
 
 namespace Touching.Phone.UI
 {
@@ -480,126 +481,7 @@ namespace Touching.Phone.UI
             return name.Substring(0, 1).ToUpperInvariant();
         }
 
-        static bool HasHangul(string s)
-        {
-            foreach (char c in s) if (c >= 0xAC00 && c <= 0xD7A3 || c >= 0x3131 && c <= 0x318E) return true;
-            return false;
-        }
-
-        // ───────────── 그리기 도우미 ─────────────
-
-        static readonly Color Ink = C(0x0A0A0A), Ink2 = C(0xF4F4F1), Green = C(0xBCD77A), Pink = C(0xF46AAC), Bg = C(0x050505);
-        static readonly Color Dim = Ink2Alpha(0.55f);
-        static readonly Color Leaf = C(0x0B1200);                // 초록 카드 위 진한 글자
-        static Color LeafA(float a) => C(0x0B1200, a);
-        static Color Ink2Alpha(float a) => C(0xF4F4F1, a);
-        static Color White(float a) => new Color(1, 1, 1, a);
-        static Color Black(float a) => new Color(0.04f, 0.04f, 0.04f, a);
-        static Color C(uint rgb, float a = 1f) => new Color(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f, a);
-
-        static void Pos(VisualElement e, float x, float y, float w = -1, float h = -1)
-        {
-            e.style.position = Position.Absolute;
-            e.style.left = x; e.style.top = y;
-            if (w >= 0) e.style.width = w;
-            if (h >= 0) e.style.height = h;
-        }
-
-        static VisualElement Box(VisualElement p, float x, float y, float w, float h, string cls = null)
-        {
-            var e = new VisualElement { pickingMode = PickingMode.Ignore };
-            Pos(e, x, y, w, h);
-            if (cls != null) e.AddToClassList(cls);
-            p.Add(e);
-            return e;
-        }
-
-        static VisualElement Img(VisualElement p, float x, float y, float w, float h, string image)
-        {
-            var e = Box(p, x, y, w, h, "img");
-            e.AddToClassList("i-" + image.Replace('_', '-'));
-            return e;
-        }
-
-        static VisualElement Circle(VisualElement p, float x, float y, float d, Color fill)
-        {
-            var e = Box(p, x, y, d, d);
-            Radius(e, d / 2);
-            e.style.backgroundColor = fill;
-            return e;
-        }
-
-        static void Radius(VisualElement e, float r)
-        {
-            e.style.borderTopLeftRadius = r; e.style.borderTopRightRadius = r;
-            e.style.borderBottomLeftRadius = r; e.style.borderBottomRightRadius = r;
-        }
-
-        static void Border(VisualElement e, float w, Color c)
-        {
-            e.style.borderTopWidth = w; e.style.borderBottomWidth = w; e.style.borderLeftWidth = w; e.style.borderRightWidth = w;
-            e.style.borderTopColor = c; e.style.borderBottomColor = c; e.style.borderLeftColor = c; e.style.borderRightColor = c;
-        }
-
-        static VisualElement Row(VisualElement p, float x, float y, float gap)
-        {
-            var r = Box(p, x, y, -1, -1);
-            r.style.flexDirection = FlexDirection.Row;
-            if (gap > 0) r.userData = gap;
-            return r;
-        }
-
-        /// <summary>둥근 칩 (글자 양옆 12, 칩 사이 6)</summary>
-        static void Chip(VisualElement row, string text, string weight, float size, Color fg, Color bg, Color? border, float h)
-        {
-            var c = new VisualElement { pickingMode = PickingMode.Ignore };
-            c.style.height = h;
-            c.style.paddingLeft = 12; c.style.paddingRight = 12;
-            c.style.justifyContent = Justify.Center;
-            if (row.childCount > 0 && row.userData is float gap) c.style.marginLeft = gap;
-            Radius(c, h / 2);
-            c.style.backgroundColor = bg;
-            if (border.HasValue) Border(c, 1, border.Value);
-            c.Add(Lbl(text, weight, size, fg, -size / 100f));
-            row.Add(c);
-        }
-
-        /// <summary>글자. Figma가 한글에 Outfit을 써도 Outfit에는 한글이 없어 Noto로 (SemiBold → Bold)</summary>
-        static Label Lbl(string text, string weight, float size, Color color, float ls, bool outfit = false)
-        {
-            var l = new Label(text) { pickingMode = PickingMode.Ignore };
-            bool useOutfit = outfit && !HasHangul(text);
-            l.AddToClassList(useOutfit ? "f-outfit-" + weight : "f-noto-" + (weight == "sb" ? "b" : weight));
-            l.style.fontSize = size;
-            l.style.color = color;
-            if (ls != 0) l.style.letterSpacing = ls;
-            return l;
-        }
-
-        static Label T(VisualElement p, float x, float y, string text, string weight, float size, Color color, float ls = 0, bool outfit = false)
-        {
-            var l = Lbl(text, weight, size, color, ls, outfit);
-            Pos(l, x, y);
-            p.Add(l);
-            return l;
-        }
-
-        /// <summary>상자 가운데 글자</summary>
-        static Label CT(VisualElement p, float x, float y, float w, float h, string text, string weight, float size, Color color, float ls = 0, bool outfit = false)
-        {
-            var l = T(p, x, y, text, weight, size, color, ls, outfit);
-            l.style.width = w; l.style.height = h;
-            l.style.unityTextAlign = TextAnchor.MiddleCenter;
-            return l;
-        }
-
-        static DotMatrix Dots(VisualElement p, float x, float y, float h, string text, Color on, float dim)
-        {
-            var d = new DotMatrix(text, on, dim);
-            Pos(d, x, y, DotMatrix.WidthFor(text, h), h);
-            p.Add(d);
-            return d;
-        }
+        // ───────────── 이 화면만 쓰는 도우미 (나머지는 UiKit) ─────────────
 
         void Hot(VisualElement p, float x, float y, float w, float h, Go go, string title)
         {
@@ -610,6 +492,5 @@ namespace Touching.Phone.UI
             Click(e, () => _go(go, title));
         }
 
-        static void Click(VisualElement e, Action a) => e.AddManipulator(new Clickable(a));
     }
 }
