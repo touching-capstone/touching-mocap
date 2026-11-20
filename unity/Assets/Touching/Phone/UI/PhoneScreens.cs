@@ -212,6 +212,7 @@ namespace Touching.Phone.UI
             {
                 case "Splash":
                     Click(tree.Q("start"), () => Show(1));
+                    new SplashIntro(tree);   // 로고가 날아와 앉는 등장 움직임
                     break;
                 case "Login":
                     // 지금은 화면만: 어느 로그인이든 → 03 프로필 (Figma 연결 그대로). 실제 로그인은 앱 서버·SDK를 C와 정한 뒤
