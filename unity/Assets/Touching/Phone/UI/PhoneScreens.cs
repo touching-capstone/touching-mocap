@@ -432,7 +432,7 @@ namespace Touching.Phone.UI
                     // 내 카메라 칸에 센터 스테이지 영상을 쓰는 동안만 Swift가 영상을 만든다 (떠날 때 끔)
                     var runner = GetComponent<Touching.Phone.Pose.RtmwCoreMLRunner>();
                     if (runner != null) runner.RequestCenterStageTexture(true);
-                    Touching.Phone.Net.PhoneMic.Use(true);       // 입력 레벨 (결정 0014)
+                    Touching.Phone.Net.PhoneMic.Use(true);       // 입력 레벨 (결정 0015)
                     _onLeave = () => { if (runner != null) runner.RequestCenterStageTexture(false); Touching.Phone.Net.PhoneMic.Use(false); };
                     var check = new DeviceCheckScreen(tree, runner, () => Show(4), () => Show(5), title => ShowPlaceholder(title, 6), ShowMount);
                     _onLayout = check.Arrange;

@@ -87,7 +87,7 @@ namespace Touching.Phone.UI
             Application.targetFrameRate = MountFps;
             _arBg = UnityEngine.Object.FindAnyObjectByType<ARCameraBackground>();
             if (_arBg != null) { _arBgWas = _arBg.enabled; _arBg.enabled = false; }
-            // 결정 0014: 레슨 중 음성은 1번(정면) 폰 마이크만 (보내기는 #150 형식 확정 후)
+            // 결정 0015: 레슨 중 음성은 1번(정면) 폰 마이크만 (보내기는 #150 형식 확정 후)
             _micUsed = _sender != null && _sender.Cam == 1;
             if (_micUsed) PhoneMic.Use(true);
         }

@@ -22,7 +22,7 @@
 - **화면 (#152)**: Figma weiv-app 01~07을 UI Toolkit으로 (`UI/PhoneScreens.cs`가 순서·전환). 01~04는 UXML/USS, 05~07·거치는 코드(`UiKit` 도우미). 버튼은 `UiKit.Tap`(스크롤 끌기와 안 겹치게, 12pt 넘게 움직이면 취소)
 - **카메라는 06·07·거치에서만 켠다** (`RtmwCoreMLRunner.SetCameraNeeded`, 01~05 발열 줄임). 06의 카메라 Off(`SetCameraOn(false)`)는 인식·전송(`PoseSender.Paused`)까지 멈춘다. 센터 스테이지 영상은 Metal이 위아래 뒤집혀 오므로 `scale(1,−1)`. 거울 모드 아님
 - **거치 모드**: 07 "레슨 룸 입장" 뒤. 화면 검게·밝기 2%·Unity 그리기 10fps·AR 배경 끔. 관절 계산·전송은 Swift 쪽이라 60fps 그대로. 두 번 톡하면 07로. 자동 잠금은 앱 전체에서 막음
-- **마이크 (결정 0014)**: `RtmwAudio.swift` AVAudioEngine, 48kHz 모노 16비트 20ms 덩어리, 0.5초 넘게 쌓이면 버림. `PhoneMic.Use`로 필요한 화면 수를 센다(06·07, 거치 중 1번 폰). 노트북 보내기(TCP 9872)는 #150 형식 확정 후
+- **마이크 (결정 0015)**: `RtmwAudio.swift` AVAudioEngine, 48kHz 모노 16비트 20ms 덩어리, 0.5초 넘게 쌓이면 버림. `PhoneMic.Use`로 필요한 화면 수를 센다(06·07, 거치 중 1번 폰). 노트북 보내기(TCP 9872)는 #150 형식 확정 후
 - **라이트·다크**: 아이폰 설정을 따른다 (`RtmwAppearance.swift` → 루트 `.light`/`.dark`, 색은 `UiKit.IsLight` 토큰과 USS `.light` 규칙). 바뀌면 05~07은 다시 그림
 - **가로 화면**: 디자인 852×393을 비율 맞춰 키우고, 다이내믹 아일랜드 쪽(safeArea로 판단) 반대로 비켜 둔다. 남는 칸은 `.weiv-host.landscape` 배경. 거치 모드는 전체 검정
 
