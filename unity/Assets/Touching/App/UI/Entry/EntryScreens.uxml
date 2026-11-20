@@ -1,0 +1,160 @@
+<!-- 입장 준비 화면 2개 (#142). 디자인: Figma "weiv app" Page 4 · 폰 연결·입장 미리보기 (D 민지)
+     ① 휴대폰 카메라 연결 (Desktop / 01 폰 3대 연결 확인)  ② 입장 전 미리보기 (Desktop / 02)
+     글씨·값은 EntryScreens.cs 가 채운다. 이름(name)은 코드에서 찾는 열쇠라 바꾸면 코드도 같이. -->
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements" editor-extension-mode="False">
+    <Style src="project://database/Assets/Touching/App/UI/Theme/WeivTheme.uss" />
+    <ui:VisualElement name="app-root" class="app-root">
+        <ui:VisualElement name="glow-layer" class="glow-layer" picking-mode="Ignore" />
+
+        <!-- ① 휴대폰 카메라 연결 -->
+        <ui:VisualElement name="screen-connect" class="screen">
+            <ui:VisualElement class="topnav">
+                <ui:Button text="홈" class="topnav__item" enabled="false" />
+                <ui:Button text="입장 준비" class="topnav__item topnav__item--selected" />
+                <ui:Button text="레슨 룸" class="topnav__item" enabled="false" />
+                <ui:Button text="설정" class="topnav__item" enabled="false" />
+            </ui:VisualElement>
+            <ui:Label text="휴대폰 카메라 연결" class="screen-title" />
+            <ui:Label text="노트북 주소와 4자리 확인 번호로 정면·왼쪽 뒤·오른쪽 뒤 카메라를 연결하세요." class="screen-desc" />
+
+            <ui:VisualElement class="cards-row">
+                <ui:VisualElement name="cam-1" class="card cam-card">
+                    <ui:VisualElement class="cam-card__head">
+                        <ui:Label text="정면" class="cam-card__name" />
+                        <ui:Label name="status" text="기다리는 중" class="chip chip--waiting" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="viewport" class="viewport cam-card__viewport">
+                        <ui:Label name="hint" text="카메라 영상 미리보기" class="cam-card__hint" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="cam-card__foot">
+                        <ui:Label text="폰 카메라" />
+                        <ui:Label name="info" text="—" class="cam-card__foot-right" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement name="cam-2" class="card cam-card">
+                    <ui:VisualElement class="cam-card__head">
+                        <ui:Label text="왼쪽 뒤" class="cam-card__name" />
+                        <ui:Label name="status" text="기다리는 중" class="chip chip--waiting" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="viewport" class="viewport cam-card__viewport">
+                        <ui:Label name="hint" text="카메라 영상 미리보기" class="cam-card__hint" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="cam-card__foot">
+                        <ui:Label text="폰 카메라" />
+                        <ui:Label name="info" text="—" class="cam-card__foot-right" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement name="cam-3" class="card cam-card">
+                    <ui:VisualElement class="cam-card__head">
+                        <ui:Label text="오른쪽 뒤" class="cam-card__name" />
+                        <ui:Label name="status" text="기다리는 중" class="chip chip--waiting" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="viewport" class="viewport cam-card__viewport">
+                        <ui:Label name="hint" text="카메라 영상 미리보기" class="cam-card__hint" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="cam-card__foot">
+                        <ui:Label text="폰 카메라" />
+                        <ui:Label name="info" text="—" class="cam-card__foot-right" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+
+                <ui:VisualElement class="card connect-card">
+                    <ui:Label text="노트북에서 연결" class="connect-card__title" />
+                    <ui:Label text="노트북 주소" class="label-sm" />
+                    <ui:Label name="laptop-address" text="—" class="connect-card__address" />
+                    <ui:Label text="확인 번호" class="label-sm" />
+                    <ui:VisualElement class="code-row">
+                        <ui:Label name="confirm-code" text="0000" class="connect-card__code" />
+                        <ui:Button name="new-code" text="새 번호" class="ghost-button" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="qr-row">
+                        <ui:Label text="QR" class="qr-box" />
+                        <ui:VisualElement class="qr-note">
+                            <ui:Label text="QR 코드 영역" class="qr-note__title" />
+                            <ui:Label text="QR 연결 기능이 추가될 자리입니다." class="qr-note__desc" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:VisualElement class="status-guide">
+                <ui:Label text="상태 안내" class="status-guide__label" />
+                <ui:Label text="기다리는 중" class="chip chip--lg" />
+                <ui:Label text="연결됨" class="chip chip--lg" />
+                <ui:Label text="사람 안 잡힘" class="chip chip--lg" />
+                <ui:Label text="연결 끊김" class="chip chip--lg" />
+            </ui:VisualElement>
+            <ui:Label text="카메라 세 대의 상태가 모두 ‘연결됨’으로 바뀌면 다음 단계로 이동할 수 있어요." class="hint" />
+
+            <ui:Button name="next" class="primary-action">
+                <ui:Label text="다음" class="primary-action__label" />
+                <ui:Label text="→" class="primary-action__arrow" />
+            </ui:Button>
+        </ui:VisualElement>
+
+        <!-- ② 입장 전 미리보기 -->
+        <ui:VisualElement name="screen-preview" class="screen screen--hidden">
+            <ui:VisualElement class="topnav">
+                <ui:Button text="홈" class="topnav__item" enabled="false" />
+                <ui:Button name="nav-entry" text="입장 준비" class="topnav__item topnav__item--selected" />
+                <ui:Button text="레슨 룸" class="topnav__item" enabled="false" />
+                <ui:Button text="설정" class="topnav__item" enabled="false" />
+            </ui:VisualElement>
+            <ui:Label text="입장 전 미리보기" class="screen-title" />
+            <ui:Label text="세 대의 휴대폰 영상과 내 3D 캐릭터를 확인하고 레슨 룸에 입장하세요." class="screen-desc" />
+
+            <ui:VisualElement class="preview-row">
+                <ui:VisualElement name="pv-1" class="card preview-card">
+                    <ui:VisualElement class="preview-card__head">
+                        <ui:Label text="정면" class="preview-card__name" />
+                        <ui:VisualElement class="live"><ui:VisualElement name="live-dot" class="live__dot" /><ui:Label name="live-text" text="LIVE" class="live__text" /></ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:VisualElement name="viewport" class="viewport preview-card__viewport">
+                        <ui:Label name="hint" text="실시간 영상" class="preview-card__hint" />
+                    </ui:VisualElement>
+                    <ui:Label name="info" text="—" class="preview-card__foot" />
+                </ui:VisualElement>
+                <ui:VisualElement name="pv-2" class="card preview-card">
+                    <ui:VisualElement class="preview-card__head">
+                        <ui:Label text="왼쪽 뒤" class="preview-card__name" />
+                        <ui:VisualElement class="live"><ui:VisualElement name="live-dot" class="live__dot" /><ui:Label name="live-text" text="LIVE" class="live__text" /></ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:VisualElement name="viewport" class="viewport preview-card__viewport">
+                        <ui:Label name="hint" text="실시간 영상" class="preview-card__hint" />
+                    </ui:VisualElement>
+                    <ui:Label name="info" text="—" class="preview-card__foot" />
+                </ui:VisualElement>
+                <ui:VisualElement name="pv-3" class="card preview-card">
+                    <ui:VisualElement class="preview-card__head">
+                        <ui:Label text="오른쪽 뒤" class="preview-card__name" />
+                        <ui:VisualElement class="live"><ui:VisualElement name="live-dot" class="live__dot" /><ui:Label name="live-text" text="LIVE" class="live__text" /></ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:VisualElement name="viewport" class="viewport preview-card__viewport">
+                        <ui:Label name="hint" text="실시간 영상" class="preview-card__hint" />
+                    </ui:VisualElement>
+                    <ui:Label name="info" text="—" class="preview-card__foot" />
+                </ui:VisualElement>
+
+                <ui:VisualElement class="card char-card">
+                    <ui:Label text="MY 3D CHARACTER" class="char-card__eyebrow" />
+                    <ui:VisualElement class="char-card__viewport">
+                        <ui:VisualElement name="char-render" class="char-card__render" />
+                        <ui:Label text="내 3D 캐릭터" class="char-card__title" />
+                        <ui:Label name="char-hint" text="동작 인식 준비 완료" class="char-card__hint" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="char-card__foot">
+                        <ui:Label text="정면 미리보기" />
+                        <ui:Label text="01 / 03" class="char-card__count" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:Label name="preview-status" text="—" class="preview-status" />
+
+            <ui:Button name="enter-lesson" class="primary-action">
+                <ui:Label text="레슨 룸 입장" class="primary-action__label" />
+                <ui:Label text="→" class="primary-action__arrow" />
+            </ui:Button>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

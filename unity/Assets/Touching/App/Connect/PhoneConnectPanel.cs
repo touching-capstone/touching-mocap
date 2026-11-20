@@ -71,14 +71,46 @@ namespace Touching.App.Connect
             CodeChanged?.Invoke(ConfirmCode);
         }
 
+        /// <summary>카메라 상태 (디자인 Page 4 "상태 안내" 4가지 + 관절 없음)</summary>
+        public enum CamState { Waiting, Connected, NoPerson, NoJoints, Lost, ReceiverOff }
+
+        /// <summary>화면에 쓰는 카메라 상태 이름 (디자인 문구 그대로)</summary>
+        public static string Label(CamState s) => s switch
+        {
+            CamState.Connected => "연결됨",
+            CamState.NoPerson => "사람 안 잡힘",
+            CamState.NoJoints => "관절 안 옴",
+            CamState.Lost => "연결 끊김",
+            CamState.ReceiverOff => "수신기 꺼짐",
+            _ => "기다리는 중",
+        };
+
+        /// <summary>카메라 하나의 지금 상태와 fps · 해상도 (다른 화면이 읽는 곳)</summary>
+        public CamState GetCamState(int cam, out float fps, out int width, out int height)
+        {
+            fps = 0; width = 0; height = 0;
+            var r = _view != null ? _view.Receiver : null;
+            if (r == null) return CamState.ReceiverOff;
+            r.GetStatus(cam, ref _s);
+            fps = _s.Fps; width = _s.Width; height = _s.Height;
+            if (!_s.Seen) return CamState.Waiting;
+            if (_s.SilentSec > lostAfterSec) return CamState.Lost;
+            if (_s.Width == 0) return CamState.NoJoints;
+            return _s.PersonFound ? CamState.Connected : CamState.NoPerson;
+        }
+
         /// <summary>카메라 하나가 지금 관절을 보내고 있나 (화면 밖 코드용)</summary>
         public bool IsCameraLive(int cam)
         {
-            var r = _view != null ? _view.Receiver : null;
-            if (r == null) return false;
-            r.GetStatus(cam, ref _s);
-            return _s.Seen && _s.SilentSec <= lostAfterSec && _s.Width > 0;
+            var st = GetCamState(cam, out _, out _, out _);
+            return st == CamState.Connected || st == CamState.NoPerson;
         }
+
+        /// <summary>디자인 IMGUI 대신 다른 화면(UI Toolkit)이 그릴 때 끈다</summary>
+        public bool ShowOnScreen { get => showOnScreen; set => showOnScreen = value; }
+
+        /// <summary>폰 관절을 받는 B 수신기 (화면이 2D 관절을 그릴 때)</summary>
+        public PhoneReceiver Receiver => _view != null ? _view.Receiver : null;
 
         void Update()
         {
