@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Threading;
 using Touching.Core;
 using Touching.Phone.Pose;
 using UnityEngine;
@@ -15,9 +16,14 @@ namespace Touching.Phone.Net
     /// 지금은 노트북 주소를 직접 입력한다 (livemocap 방식). QR(결정 0004)은 다음 단계에서 이 입력을 대신한다.
     ///
     /// 기준 (결정 0006)
-    /// - 좌표·렌즈 정보·해상도 = 센서 원래 방향 CPU 이미지 (아이폰 1920×1440 가로). Runner 결과(세로 1440×1920)를 되돌려 넣는다.
+    /// - 좌표·렌즈 정보·해상도 = 센서 원래 방향 CPU 이미지 (아이폰 1920×1440 가로). Runner 결과가 이미 이 좌표라 그대로 넣는다
+    ///   (폰을 세로·가로 어떻게 들어도 같음. 돌리기·잘라 넣기는 Swift가 하고 되돌려 준다, RtmwFraming.swift)
     /// - 시계 = Stopwatch. ARKit 촬영 시각(초)도 같은 시계라 그대로 ClockSync로 노트북 시각으로 바꾼다.
     /// - 실시간 경로: 새 결과마다 한 번 보내고, 밀린 것은 보내지 않는다 (쌓지 않음).
+    ///
+    /// #36 전송 전용 스레드: 화면 프레임(Update)과 상관없이 약 2ms마다 Swift 결과를 직접 확인해서 바로 보낸다.
+    /// 11/16 스튜디오 녹화에서 폰이 따뜻해지면 화면이 정확히 30fps로 떨어지고(iOS 열 관리), 전송도 따라서 30fps ·
+    /// 시계 오차 8 → 16ms · 지연 60 → 120ms가 됐다. Pong도 받자마자 시각을 찍어 시계 오차가 화면 속도와 무관해진다.
     /// </summary>
     public class PoseSender : MonoBehaviour
     {
@@ -29,10 +35,9 @@ namespace Touching.Phone.Net
         /// 임시값: 점수/10. 엔진 쪽 기준과 B와 정해야 함 (STATUS A "신뢰도가 0~1이 아님").
         /// </summary>
         public float scoreScale = 10f;
-        /// <summary>몸 17점 평균 점수가 이 값 이상이면 "사람 찾음" (PoseOverlay.visibleConf와 같은 기준)</summary>
+        /// <summary>몸 17점 평균 점수가 이 값 이상이면 "사람 찾음" 표시(Flags)만 켠다. 신뢰도 값은 지우지 않는다 (#139)</summary>
         public float personConf = 4f;
 
-        RtmwCoreMLRunner _runner;
         ARCameraManager _camera;
         Socket _sock;
         IPEndPoint _laptop;
@@ -45,19 +50,23 @@ namespace Touching.Phone.Net
 
         string _host;
         int _cam;
-        bool _running;
-        int _lastSeq;
+        volatile bool _running;
+        Thread _thread;
         uint _seq;
-        float _nextPing;
-        int _sent, _pongs, _errors;
-        string _lastError = "";
+        int _sent, _pongs, _errors;             // 전송 스레드가 쓰고 화면이 읽는다 (숫자 표시용이라 lock 없음)
+        volatile string _lastError = "";
 
-        // 1초마다 갱신하는 보낸 fps
-        int _sentThisSecond; float _secondStart, _sendFps;
+        // 렌즈 정보: ARCameraManager는 메인 스레드에서만 읽을 수 있어서 Update에서 읽어 두고 스레드가 쓴다
+        readonly object _lensLock = new object();
+        float _fx, _fy, _cx, _cy;
+
+        // 1초마다 갱신하는 보낸 fps (화면 표시용)
+        int _sentAtSecond; float _secondStart, _sendFps;
+
+        const int PollMicros = 2000;            // 새 결과·Pong을 확인하는 간격 (2ms → 전송이 늦어지는 건 최대 2ms)
 
         void Awake()
         {
-            _runner = GetComponent<RtmwCoreMLRunner>();
             _host = PlayerPrefs.GetString("touching.laptop", "192.168.0.10");
             _cam = PlayerPrefs.GetInt("touching.cam", 1);
         }
@@ -79,8 +88,10 @@ namespace Touching.Phone.Net
                 _sock.Bind(new IPEndPoint(IPAddress.Any, 0));
                 _clock.Reset();
                 _sent = _pongs = _errors = 0; _lastError = "";
-                _lastSeq = _runner != null ? _runner.Seq : 0;
+                _sentAtSecond = 0; _secondStart = Time.unscaledTime;
                 _running = true;
+                _thread = new Thread(SendLoop) { IsBackground = true, Name = "Touching.PoseSender", Priority = System.Threading.ThreadPriority.AboveNormal };
+                _thread.Start();
                 PlayerPrefs.SetString("touching.laptop", _host.Trim());
                 PlayerPrefs.SetInt("touching.cam", _cam);
                 PlayerPrefs.Save();
@@ -92,59 +103,88 @@ namespace Touching.Phone.Net
         void Stop()
         {
             _running = false;
+            if (_thread != null && _thread.IsAlive) _thread.Join(200);
+            _thread = null;
             _sock?.Close();
             _sock = null;
         }
 
+        // 메인 스레드: 렌즈 정보 읽어 두기 + 보낸 fps 계산만 한다. 전송은 SendLoop가 한다
         void Update()
         {
-            if (!_running || _sock == null) return;
-            ReceivePongs();
-
-            if (Time.unscaledTime >= _nextPing)
+            if (!_running) return;
+            const int W = 1920, H = 1440;
+            if (_camera != null && _camera.TryGetIntrinsics(out var k) && k.resolution.x > 0)
             {
-                _nextPing = Time.unscaledTime + PingInterval;
-                ClockSync.WritePing(_ping, (byte)_cam, Now());
-                SendBytes(_ping, ClockSync.PingSize);
-            }
-
-            if (_runner != null && _runner.Seq != _lastSeq && _runner.Seq > 0)
-            {
-                _lastSeq = _runner.Seq;
-                if (Fill()) { Frame2DCodec.Encode(_frame, _out); if (SendBytes(_out, Frame2DCodec.Size)) { _sent++; _sentThisSecond++; } }
-            }
-
-            if (Time.unscaledTime - _secondStart >= 1f)
-            {
-                _sendFps = _sentThisSecond / (Time.unscaledTime - _secondStart);
-                _sentThisSecond = 0; _secondStart = Time.unscaledTime;
-            }
-        }
-
-        void ReceivePongs()
-        {
-            try
-            {
-                while (_sock.Available > 0)
+                float sx = (float)W / k.resolution.x, sy = (float)H / k.resolution.y;
+                lock (_lensLock)
                 {
-                    int n = _sock.ReceiveFrom(_in, ref _from);
-                    if (_clock.OnPong(_in, n, Now())) _pongs++;
+                    _fx = k.focalLength.x * sx; _fy = k.focalLength.y * sy;
+                    _cx = k.principalPoint.x * sx; _cy = k.principalPoint.y * sy;
                 }
             }
-            catch (SocketException e) { _errors++; _lastError = e.SocketErrorCode.ToString(); }
+            if (Time.unscaledTime - _secondStart >= 1f)
+            {
+                int sent = _sent;
+                _sendFps = (sent - _sentAtSecond) / (Time.unscaledTime - _secondStart);
+                _sentAtSecond = sent; _secondStart = Time.unscaledTime;
+            }
         }
 
-        bool SendBytes(byte[] b, int n)
+        // 전송 전용 스레드: 새 결과 즉시 전송 · Ping 1초에 4번 · Pong 받자마자 시각 기록
+        void SendLoop()
         {
-            try { _sock.SendTo(b, n, SocketFlags.None, _laptop); return true; }
-            catch (SocketException e) { _errors++; _lastError = e.SocketErrorCode.ToString(); return false; }
+            var pts = new float[Frame2D.Keypoints * 3];
+            var times = new double[11];
+            int lastSeq = RtmwCoreMLRunner.ReadLatest(pts, times);   // 시작 전 결과는 보내지 않음
+            double nextPing = 0;
+            while (_running)
+            {
+                var sock = _sock;
+                if (sock == null) break;
+                double now = Now();
+                if (now >= nextPing)
+                {
+                    nextPing = now + PingInterval;
+                    ClockSync.WritePing(_ping, (byte)_cam, Now());
+                    SendBytes(sock, _ping, ClockSync.PingSize);
+                }
+
+                int seq = RtmwCoreMLRunner.ReadLatest(pts, times);
+                if (seq > 0 && seq != lastSeq)     // 밀려서 여러 개가 지나갔어도 가장 최근 것 하나만 보낸다
+                {
+                    lastSeq = seq;
+                    Fill(pts, times[0]);
+                    Frame2DCodec.Encode(_frame, _out);
+                    if (SendBytes(sock, _out, Frame2DCodec.Size)) Interlocked.Increment(ref _sent);
+                }
+
+                try
+                {
+                    if (sock.Poll(PollMicros, SelectMode.SelectRead))
+                        while (sock.Available > 0)
+                        {
+                            int n = sock.ReceiveFrom(_in, ref _from);
+                            double t3 = Now();                     // 받자마자 (화면 프레임을 기다리지 않음)
+                            if (_clock.OnPong(_in, n, t3)) Interlocked.Increment(ref _pongs);
+                        }
+                }
+                catch (ObjectDisposedException) { break; }
+                catch (SocketException e) { Interlocked.Increment(ref _errors); _lastError = e.SocketErrorCode.ToString(); Thread.Sleep(5); }
+            }
         }
 
-        /// <summary>Runner 결과(세로 1440×1920) → Frame2D(센서 가로 1920×1440, 결정 0006)</summary>
-        bool Fill()
+        bool SendBytes(Socket sock, byte[] b, int n)
         {
-            var p = _runner.Points;
-            const int W = 1920, H = 1440;      // 센서 원래 방향 (세로 화면 = 센서 이미지를 시계 방향 90° 돌린 것)
+            try { sock.SendTo(b, n, SocketFlags.None, _laptop); return true; }
+            catch (ObjectDisposedException) { return false; }
+            catch (SocketException e) { Interlocked.Increment(ref _errors); _lastError = e.SocketErrorCode.ToString(); return false; }
+        }
+
+        /// <summary>Runner 결과(센서 가로 1920×1440) → Frame2D (결정 0006). 전송 스레드에서 부른다</summary>
+        void Fill(float[] p, double captureTime)
+        {
+            const int W = 1920, H = 1440;      // 센서 원래 방향
 
             float body = 0;
             for (int i = 0; i < 17; i++) body += p[i * 3 + 2];
@@ -152,10 +192,12 @@ namespace Touching.Phone.Net
 
             for (int i = 0; i < Frame2D.Keypoints; i++)
             {
-                float px = p[i * 3], py = p[i * 3 + 1];
-                _frame.Kp[i * 3] = py;             // 세로 → 가로: x_가로 = y_세로
-                _frame.Kp[i * 3 + 1] = H - px;     //               y_가로 = 1440 − x_세로
-                _frame.Kp[i * 3 + 2] = found ? Mathf.Clamp01(p[i * 3 + 2] / scoreScale) : 0f;
+                _frame.Kp[i * 3] = p[i * 3];
+                _frame.Kp[i * 3 + 1] = p[i * 3 + 1];
+                // #139: "사람 없음"이어도 점마다 신뢰도는 그대로 보낸다. 몸 평균이 기준(4) 근처를 오르내려
+                // 잘 보이는 순간에도 카메라가 통째로 빠지고 3D가 튀었다. 관절별 거르기는 노트북이 한다(기준 0.3)
+                float sc = p[i * 3 + 2] / scoreScale;
+                _frame.Kp[i * 3 + 2] = sc < 0f ? 0f : sc > 1f ? 1f : sc;   // Mathf 대신 (스레드에서 안전하게)
             }
 
             _frame.Cam = (byte)_cam;
@@ -163,19 +205,16 @@ namespace Touching.Phone.Net
             _frame.Seq = ++_seq;
             _frame.PersonFound = found;
             _frame.ClockSynced = _clock.Synced;
-            _frame.Time = _clock.Synced ? _clock.ToServer(_runner.Timestamp) : _runner.Timestamp;
+            _frame.Time = _clock.Synced ? _clock.ToServer(captureTime) : captureTime;
             _frame.ClockErrMs = _clock.ErrorMs;
-            _frame.ProcessMs = (float)((Now() - _runner.Timestamp) * 1000.0);
+            _frame.ProcessMs = (float)((Now() - captureTime) * 1000.0);
             _frame.Width = W; _frame.Height = H;
 
-            // 렌즈 정보: 매 프레임 (자동 초점으로 fx가 바뀜, 결정 0006). 기준 해상도가 1920×1440이 아니면 비율로 맞춘다
-            if (_camera != null && _camera.TryGetIntrinsics(out var k) && k.resolution.x > 0)
+            // 렌즈 정보: 매 프레임 (자동 초점으로 fx가 바뀜, 결정 0006). Update가 읽어 둔 값
+            lock (_lensLock)
             {
-                float sx = (float)W / k.resolution.x, sy = (float)H / k.resolution.y;
-                _frame.Fx = k.focalLength.x * sx; _frame.Fy = k.focalLength.y * sy;
-                _frame.Cx = k.principalPoint.x * sx; _frame.Cy = k.principalPoint.y * sy;
+                _frame.Fx = _fx; _frame.Fy = _fy; _frame.Cx = _cx; _frame.Cy = _cy;
             }
-            return true;
         }
 
         void OnGUI()

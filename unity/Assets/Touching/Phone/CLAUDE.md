@@ -13,9 +13,17 @@
 - 모델 파일 위치: `Phone/Models/rtmw-m-256x192.onnx` (git 제외, Sentis는 Assets/ 안의 onnx만 불러옴)
 - 카메라: AR Foundation (ARKit/ARCore) — 렌즈 정보(intrinsics)와 촬영 시각을 같이 얻기 위해
 - 폰 → 노트북 전송 형식: **Frame2D 709바이트 UDP + 시계 맞추기** (결정 0004, `Core/Capture`, `shared/schema/README.md`)
+- 계산 속도: Swift가 4ms마다 새 카메라 화면을 직접 확인해서 넣고(`Rtmw_StartAuto`), 전송은 따로 스레드(`PoseSender.SendLoop`)가 결과 나오는 즉시 보낸다 → Unity 화면이 30fps로 떨어져도 60fps (#36)
+- 신뢰도: "사람 없음"이어도 점마다 점수를 지우지 않는다. `PersonFound` 표시만 끔. 관절별 거르기는 노트북이 한다 (#139)
+- **폰 방향 (#145)**: 세로·가로 4방향 자동. 모델에 넣는 방향은 **ARKit 중력**으로 정함(화면 회전 잠금과 상관없음, 약 0.2초 연속이어야 바꿈). 화면에 그리는 방향은 Unity `Screen.orientation`. 번호는 `RtmwRotate`(0 가로 홈 오른쪽 = 센서 원래 · 1 세로 · 2 가로 반대 · 3 세로 거꾸로)
+- **관절 좌표는 항상 센서 1920×1440 기준**으로 내보낸다 (폰을 어떻게 들어도 같음, 결정 0006). 돌리기·잘라 넣기는 Swift가 하고 되돌려 준다 (`RtmwFraming.swift`). 렌즈 값·삼각측량은 바뀌는 것 없음
+- **자동 프레이밍 (#145)**: 직전 결과로 사람 칸(3:4, 1.25배 여유)을 잘라 288×384에 넣는다. 칸 높이 최소 = 긴 변의 35%, 3번 놓치면 전체 화면. 광학 줌이 아니라 잘라 넣기라 렌즈 값 그대로
+- **센터 스테이지 (#145)**: 영상통화 화면(결정 0009)용 가상 카메라 (`RtmwCenterStage.swift`). 모델용 칸과 따로, 사람이 보기 편하게 천천히 움직임(가운데 영역·스프링·급할 때만 빨리). 세로 3:4 / 가로 16:9, 480p. 지금은 폰 화면에서만 시험(`센터 스테이지 보기`), 노트북으로 보내기는 #102
 
 ## 주의
 - 아이폰 빌드·실행은 Mac + Xcode. 빌드 폴더는 저장소 밖(`~/Builds/`)에 둔다. Xcode 오류(Sandbox mkdir deny, VerifyModule)는 `Phone/Editor/IosBuildFix.cs`가 자동으로 막는다. 무료 Apple 계정은 기기 3대·7일 제한
 - 카메라 권한 문구는 `Touching > 처음 설정`이 넣음 (iOS)
 - 실시간 경로: 프레임을 쌓지 말고 밀리면 버린다. 추론이 끝나기 전 새 프레임이 오면 이전 것을 버린다
 - 측정값(ms, fps, 기기, 방식)은 이슈와 STATUS에 숫자로 남긴다
+- **AR 배경 방향**: AR Foundation(ARKit 6.3.5)은 가로 화면에서도 세로용 배경 행렬을 준다 (11/18 확인: `Screen.orientation` LandscapeLeft인데 행렬 `[0 −1 / −0.34 0]`). 그래서 `PoseOverlay.LateUpdate`가 뼈대와 같은 식으로 `_UnityDisplayTransform`을 매 프레임 덮어쓴다 (아이폰만). AR 패키지를 올리면 이 덮어쓰기가 아직 필요한지 다시 본다
+- 폰 화면 확인은 USB로 연결해 Mac에서 할 수 있다: 화면 `xcrun devicectl device capture screenshot`, Unity 로그 `xcrun devicectl device process launch --console --terminate-existing <bundle id>`
