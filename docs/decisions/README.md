@@ -39,4 +39,4 @@
 | 0011 | [폰 3대 → 실시간 3D: 보간으로 묶고, 빛이 만나는 점으로 삼각측량, 카메라 위치는 파이썬 도구](0011-realtime-3d-triangulation.md) | 시험 중 (11/16 진짜 데이터 후 확정) |
 | 0012 | [폰 연결은 인사(HELLO) 하나로: 확인 번호 → 승인 + 세션 번호](0012-phone-hello.md) | 제안 (A·C 연결 후 확정) |
 | 0013 | [노트북 앱 화면은 UI Toolkit (UXML + USS), 디자인 값은 Figma에서 읽어 그대로](0013-desktop-ui-toolkit.md) | 확정 |
-| 0014 | [영상통화 음성도 정면 폰 마이크로: 폰 → 내 노트북(TCP 9872) → LiveKit](0014-phone-mic-call-audio.md) | 제안 (B·C 확인, 지연·에코 측정 후 확정) |
+| 0015 | [영상통화 음성도 정면 폰 마이크로: 폰 → 내 노트북(TCP 9872) → LiveKit](0015-phone-mic-call-audio.md) | 제안 (B·C 확인, 지연·에코 측정 후 확정) |
