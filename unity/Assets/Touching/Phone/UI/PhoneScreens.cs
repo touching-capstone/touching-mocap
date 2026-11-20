@@ -1,0 +1,247 @@
+using UnityEngine;
+using UnityEngine.UIElements;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
+
+namespace Touching.Phone.UI
+{
+    /// <summary>
+    /// 폰 앱 화면 (Figma weiv-app · Page 1 모바일 세로 / Page 5 모바일 가로, 다크). UI Toolkit.
+    /// 화면 하나 = Resources/WeivUI/{이름}.uxml + .uss. 한 번에 하나만 보여 주고 버튼으로 넘긴다.
+    ///
+    /// - 세로·가로: 화면 루트에 .portrait / .landscape를 붙여 같은 화면을 두 벌 배치로 (폰을 돌리면 스타일만 바뀜)
+    /// - 크기: USS 1px = Figma 1pt. 짧은 변(세로면 너비, 가로면 높이)을 Figma 393에 맞춰 키운다
+    /// - 개발자 화면: 지금까지의 시험용 버튼·숫자(OnGUI)는 지우지 않고 숨긴다. <b>손가락 세 개로 톡</b>(에디터는 F1)하면 바뀐다.
+    ///   관절 계산·전송은 어느 쪽이든 그대로 돈다 (화면만 다름)
+    /// RtmwCoreMLRunner가 같은 오브젝트에 자동으로 붙인다.
+    /// </summary>
+    public class PhoneScreens : MonoBehaviour
+    {
+        /// <summary>true면 시험용 화면(OnGUI)을 보이고 디자인 화면을 숨긴다</summary>
+        public static bool DevHud { get; private set; }
+
+        /// <summary>Figma 01~07 순서. 파일이 아직 없으면 "준비 중" 자리 화면을 보여 준다</summary>
+        static readonly string[] Order = { "Splash", "Login", "Profile", "RoleSelect", "Home", "CameraPrep", "DeviceCheck" };
+        static readonly string[] Titles = { "01 스플래시", "02 로그인", "03 프로필", "04 역할 선택", "05 홈 · 마이페이지", "06 카메라 · 마이크 준비", "07 장비 확인" };
+        const float DesignShortSide = 393f;     // Figma 아이폰 프레임 짧은 변 (pt)
+        const string DevPref = "touching.devhud";
+        /// <summary>03 프로필에서 입력한 이름·나이 (이 폰에만)</summary>
+        public const string NamePref = "weiv.name", AgePref = "weiv.age";
+        /// <summary>04 역할 선택: "student" / "teacher", 초대 코드 (이 폰에만)</summary>
+        public const string RolePref = "weiv.role", InvitePref = "weiv.invite";
+
+        static void Text(VisualElement tree, string name, string text) { if (tree.Q<Label>(name) is Label l) l.text = text; }
+
+        PanelSettings _panel;
+        UIDocument _doc;
+        VisualElement _host;
+        StyleSheet _theme;
+        int _index = -1, _lastW, _lastH;
+        bool _touchHeld;
+
+        void Awake()
+        {
+            DevHud = PlayerPrefs.GetInt(DevPref, 0) == 1;
+            _panel = ScriptableObject.CreateInstance<PanelSettings>();
+            _panel.scaleMode = PanelScaleMode.ConstantPixelSize;
+            _panel.sortingOrder = 10;
+            _panel.clearColor = false;
+            var go = new GameObject("WeivUI");
+            go.SetActive(false);                     // 패널을 넣은 뒤 켜야 화면이 붙는다
+            go.transform.SetParent(transform, false);
+            _doc = go.AddComponent<UIDocument>();
+            _doc.panelSettings = _panel;
+            go.SetActive(true);
+            _theme = Resources.Load<StyleSheet>("WeivUI/Theme");
+        }
+
+        void Start()
+        {
+            _host = _doc.rootVisualElement;
+            _host.style.flexGrow = 1;
+            ApplyLayout();
+            Show(0);
+            ApplyDev();
+        }
+
+        void Update()
+        {
+            if (Screen.width != _lastW || Screen.height != _lastH) ApplyLayout();
+            if (ToggleRequested()) { DevHud = !DevHud; ApplyDev(); }
+        }
+
+        /// <summary>세로·가로 스타일과 크기 맞추기</summary>
+        void ApplyLayout()
+        {
+            _lastW = Screen.width; _lastH = Screen.height;
+            bool portrait = Screen.height >= Screen.width;
+            _panel.scale = Mathf.Min(Screen.width, Screen.height) / DesignShortSide;
+            if (_host == null) return;
+            _host.EnableInClassList("portrait", portrait);
+            _host.EnableInClassList("landscape", !portrait);
+        }
+
+        void ApplyDev()
+        {
+            if (_host != null) _host.style.display = DevHud ? DisplayStyle.None : DisplayStyle.Flex;
+            PlayerPrefs.SetInt(DevPref, DevHud ? 1 : 0);
+            PlayerPrefs.Save();
+        }
+
+        /// <summary>손가락 세 개로 톡 (에디터·키보드는 F1). 세 손가락을 다 뗄 때까지 한 번만</summary>
+        bool ToggleRequested()
+        {
+#if ENABLE_INPUT_SYSTEM
+            if (Keyboard.current != null && Keyboard.current.f1Key.wasPressedThisFrame) return true;
+            var ts = Touchscreen.current;
+            if (ts == null) return false;
+            int n = 0;
+            foreach (var t in ts.touches) if (t.press.isPressed) n++;
+            if (n >= 3 && !_touchHeld) { _touchHeld = true; return true; }
+            if (n == 0) _touchHeld = false;
+#endif
+            return false;
+        }
+
+        /// <summary>i번째 화면으로 (0 = 01 스플래시)</summary>
+        public void Show(int i)
+        {
+            if (_host == null || i < 0 || i >= Order.Length) return;
+            _index = i;
+            _host.Clear();
+            var vta = Resources.Load<VisualTreeAsset>("WeivUI/" + Order[i]);
+            VisualElement tree = vta != null ? vta.Instantiate() : Placeholder(i);
+            tree.style.position = Position.Absolute;
+            tree.StretchToParentSize();
+            _host.Add(tree);
+            Wire(i, tree);
+        }
+
+        /// <summary>화면별 버튼 연결</summary>
+        void Wire(int i, VisualElement tree)
+        {
+            switch (Order[i])
+            {
+                case "Splash":
+                    Click(tree.Q("start"), () => Show(1));
+                    break;
+                case "Login":
+                    // 지금은 화면만: 어느 로그인이든 → 03 프로필 (Figma 연결 그대로). 실제 로그인은 앱 서버·SDK를 C와 정한 뒤
+                    foreach (var n in new[] { "kakao", "google", "apple", "naver", "email" }) Click(tree.Q(n), () => Show(2));
+                    Click(tree.Q("signin"), () => Show(4));   // 이미 계정이 있나요? 로그인 → 05 홈
+                    tree.Q("stage")?.Add(new Stage3DView());   // 3D 무대 (손가락으로 돌려 보기)
+                    break;
+                case "Profile":
+                {
+                    // 이름·나이는 이 폰에만 저장 (서버로 보내지 않음. 로그인 연결 때 C와 다시 정함)
+                    var name = tree.Q<TextField>("name");
+                    var hint = tree.Q("name-hint");
+                    var wheel = new AgeWheel(PlayerPrefs.GetInt(AgePref, 21));
+                    tree.Q("wheel")?.Add(wheel);
+                    if (name != null)
+                    {
+                        name.value = PlayerPrefs.GetString(NamePref, "");
+                        void Hint() { if (hint != null) hint.style.display = string.IsNullOrEmpty(name.value) ? DisplayStyle.Flex : DisplayStyle.None; }
+                        name.RegisterValueChangedCallback(_ => Hint());
+                        Hint();
+                    }
+                    Click(tree.Q("back"), () => Show(1));
+                    Click(tree.Q("next"), () =>
+                    {
+                        if (name != null) PlayerPrefs.SetString(NamePref, name.value.Trim());
+                        PlayerPrefs.SetInt(AgePref, wheel.Value);
+                        PlayerPrefs.Save();
+                        Show(3);
+                    });
+                    break;
+                }
+                case "RoleSelect":
+                {
+                    // 역할: 카드를 누르면 고른 쪽이 밝아지고 아래 설명이 바뀐다 (Figma 변형 182:743 / 182:778). 이 폰에만 저장
+                    var pick = tree.Q("pick");
+                    var invite = tree.Q<TextField>("invite");
+                    var inviteHint = tree.Q("invite-hint");
+                    string role = PlayerPrefs.GetString(RolePref, "student");
+                    void SetRole(string r)
+                    {
+                        role = r;
+                        bool student = r == "student";
+                        pick?.EnableInClassList("student", student);
+                        pick?.EnableInClassList("teacher", !student);
+                        Text(tree, "benefit-title", student ? "수강생으로 시작하면" : "강사로 시작하면");
+                        Text(tree, "benefit-1", student ? "강사 시범과 내 동작을 3D로 겹쳐 비교" : "수강생 동작 중 차이 큰 구간 자동 검토");
+                        Text(tree, "benefit-2", student ? "교정 포인트만 골라 구간 반복 연습" : "포인트 마크와 코멘트로 바로 교정");
+                        Text(tree, "benefit-3", student ? "수업 전 기본 동작 영상 미리 따라하기" : "목표 자세를 원격으로 보내 확인");
+                    }
+                    SetRole(role);
+                    Click(tree.Q("card-student"), () => SetRole("student"));
+                    Click(tree.Q("card-teacher"), () => SetRole("teacher"));
+                    if (invite != null)
+                    {
+                        // 초대 코드는 지금은 적어 두기만 (확인은 서버가 생기면 C와. 그래서 Figma의 "확인됨" 칩은 아직 안 보임)
+                        invite.value = PlayerPrefs.GetString(InvitePref, "");
+                        void Hint() { if (inviteHint != null) inviteHint.style.display = string.IsNullOrEmpty(invite.value) ? DisplayStyle.Flex : DisplayStyle.None; }
+                        invite.RegisterValueChangedCallback(e => { var up = e.newValue.ToUpperInvariant(); if (up != e.newValue) invite.SetValueWithoutNotify(up); Hint(); });
+                        Hint();
+                    }
+                    Click(tree.Q("back"), () => Show(2));
+                    Click(tree.Q("start"), () =>
+                    {
+                        PlayerPrefs.SetString(RolePref, role);
+                        if (invite != null) PlayerPrefs.SetString(InvitePref, invite.value.Trim());
+                        PlayerPrefs.Save();
+                        Show(4);
+                    });
+                    break;
+                }
+            }
+        }
+
+        static void Click(VisualElement e, System.Action a)
+        {
+            if (e != null) e.AddManipulator(new Clickable(a));
+        }
+
+        /// <summary>아직 만들지 않은 화면 자리 (이전·다음으로 흐름만 확인)</summary>
+        VisualElement Placeholder(int i)
+        {
+            var root = new VisualElement();
+            if (_theme != null) root.styleSheets.Add(_theme);
+            var screen = new VisualElement();
+            screen.AddToClassList("screen");
+            screen.AddToClassList("placeholder");
+            var bg = new VisualElement { pickingMode = PickingMode.Ignore };
+            bg.AddToClassList("bg");
+            screen.Add(bg);
+            var title = new Label(Titles[i]);
+            title.AddToClassList("placeholder__title");
+            var desc = new Label("이 화면은 다음 단계에서 만듭니다\n(Figma weiv-app 세로·가로)");
+            desc.AddToClassList("placeholder__desc");
+            screen.Add(title);
+            screen.Add(desc);
+            var row = new VisualElement { style = { flexDirection = FlexDirection.Row } };
+            row.Add(TextButton("← 이전", () => Show(i - 1)));
+            if (i + 1 < Order.Length) row.Add(TextButton("다음 →", () => Show(i + 1)));
+            screen.Add(row);
+            root.Add(screen);
+            return root;
+        }
+
+        static VisualElement TextButton(string text, System.Action a)
+        {
+            var b = new Label(text)
+            {
+                style =
+                {
+                    paddingLeft = 18, paddingRight = 18, paddingTop = 10, paddingBottom = 10,
+                    marginLeft = 6, marginRight = 6,
+                    borderTopLeftRadius = 20, borderTopRightRadius = 20, borderBottomLeftRadius = 20, borderBottomRightRadius = 20,
+                    backgroundColor = new Color(1, 1, 1, 0.08f), fontSize = 14,
+                }
+            };
+            Click(b, a);
+            return b;
+        }
+    }
+}

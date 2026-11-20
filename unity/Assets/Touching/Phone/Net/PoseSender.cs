@@ -246,6 +246,7 @@ namespace Touching.Phone.Net
 
         void OnGUI()
         {
+            if (!Touching.Phone.UI.PhoneScreens.DevHud) return;   // 디자인 화면일 땐 시험용 화면을 숨김 (세 손가락 톡으로 전환)
             var area = HudLayout.Sender;
             float x = area.x, y = area.y, w = area.width;
             var label = new GUIStyle(GUI.skin.label) { fontSize = 34 };

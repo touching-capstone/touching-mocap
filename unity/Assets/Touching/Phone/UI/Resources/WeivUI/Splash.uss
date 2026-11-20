@@ -1,0 +1,46 @@
+/* 01 Splash (Figma 세로 29:2 · 가로 500:809). 위치는 Figma 좌표 그대로 */
+
+/* ── 세로 393×852 ── */
+.portrait .splash .bg { background-image: url("../../Images/bg_splash_portrait.png"); }   /* 스플래시만 배경이 다름 */
+.splash__halo {
+    position: absolute;
+    left: -29px; top: 216px;            /* 후광 305×305 @ (63, 308), 흐림 여유 92 */
+    width: 489px; height: 489px;
+    background-image: url("../../Images/halo_splash.png");
+}
+.splash__symbol {
+    position: absolute;
+    top: 351px; left: 50%;
+    width: 243.22px; height: 115.21px;
+    translate: -50% 0;
+    background-image: url("../../Images/logo_symbol.png");
+}
+.splash__wordmark {
+    position: absolute;
+    top: 490.16px; left: 50%;
+    width: 178.36px; height: 30.15px;
+    translate: -54.7% 0;                /* Figma: 가운데보다 8.42 왼쪽 */
+    background-image: url("../../Images/logo_wordmark.png");
+}
+.splash__action {
+    position: absolute;
+    left: 0; right: 0; bottom: 34px;    /* 버튼 top 760, 높이 58 → 아래 34 */
+    align-items: center;
+}
+
+/* ── 가로 852×393 ── */
+.landscape .splash__halo { display: none; }          /* 가로 디자인에는 후광 없음 */
+.landscape .splash__symbol {
+    top: 95px; left: 100px;
+    width: 287.3px; height: 136.09px;
+    translate: 0 0;
+}
+.landscape .splash__wordmark {
+    top: 236.4px; left: 138.31px;
+    width: 210.69px; height: 35.62px;
+    translate: 0 0;
+}
+.landscape .splash__action {
+    left: 450px; right: auto; top: 177px; bottom: auto;
+    align-items: flex-start;
+}

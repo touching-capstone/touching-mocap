@@ -1,0 +1,131 @@
+/* 02 Login (Figma 세로 184:775 · 가로 500:46142). 위치는 Figma 좌표 그대로 */
+
+/* ════════ 세로 393×852 ════════ */
+
+/* 작은 로고 */
+.login__symbol { position: absolute; left: 18px; top: 68px; width: 72.97px; height: 34.56px; background-image: url("../../Images/logo_symbol.png"); }
+.login__wordmark { position: absolute; left: 25.17px; top: 109.75px; width: 53.51px; height: 9.05px; background-image: url("../../Images/logo_wordmark.png"); }
+
+/* 칩 */
+.login__chip {
+    position: absolute; left: 243px; top: 79px; width: 132px; height: 26px;
+    border-radius: 13px; border-width: 1px; border-color: rgba(255, 255, 255, 0.1);
+    background-color: rgba(255, 255, 255, 0.05);
+}
+.login__chip-dot { position: absolute; left: 14px; top: 9px; width: 6px; height: 6px; background-image: url("../../Images/dot_green.png"); }
+.login__chip-text { position: absolute; left: 25px; top: 5.2px; font-size: 10.5px; letter-spacing: -0.1px; }
+
+/* 3D 무대 (361×280). 안쪽 글자 좌표는 무대 기준 */
+.login__hero {
+    position: absolute; left: 16px; top: 128px; width: 361px; height: 280px;
+    border-radius: 32px; border-width: 1px; border-color: rgba(255, 255, 255, 0.12);
+    background-image: url("../../Images/hero_login_bg.png");
+    overflow: hidden;
+    transform-origin: left top;
+}
+.hero__layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.hero__chips { background-image: url("../../Images/hero_login_chips.png"); }
+.hero__live { left: 284px; top: 20px; font-size: 10px; letter-spacing: 0.4px; }
+.hero__deg { font-size: 12px; letter-spacing: -0.12px; }
+.hero__deg--knee { left: 23.5px; top: 64px; }
+.hero__deg--arm { left: 238.5px; top: 148px; }
+.hero__name { font-size: 10px; letter-spacing: -0.16px; }
+.hero__name--knee { left: 61px; top: 59px; }
+.hero__name--arm { left: 276px; top: 143px; }
+.hero__hint { font-size: 10px; letter-spacing: -0.16px; }
+.hero__hint--knee { left: 61px; top: 72px; }
+.hero__hint--arm { left: 276px; top: 156px; }
+.hero__score { left: 25px; top: 221px; font-size: 9.5px; letter-spacing: -0.1px; }
+
+/* 문구 */
+.login__title { left: 18px; font-size: 30px; letter-spacing: -0.48px; }
+.login__title--1 { top: 428px; }
+.login__title--2 { top: 466px; }
+.login__sub { left: 18px; top: 510px; font-size: 14px; letter-spacing: -0.16px; }
+
+/* 로그인 버튼 (가운데: 아이콘 22 + 10 + 글자 15) */
+.login__btn {
+    left: 16px; width: 361px; height: 50px; border-radius: 25px;
+    flex-direction: row; align-items: center; justify-content: center;
+}
+.login__btn:active { opacity: 0.8; }
+.login__icon { width: 22px; height: 22px; margin-right: 10px; }
+.login__btn-text { font-size: 15px; letter-spacing: -0.16px; }
+.login__btn--kakao { top: 540px; background-color: #FEE500; }
+.login__btn--kakao .login__btn-text { color: #191919; }
+.login__btn--google { top: 596px; background-color: #FFFFFF; }
+.login__btn--google .login__btn-text { color: #1F1F1F; }
+.login__btn--apple {
+    top: 652px; background-color: rgba(255, 255, 255, 0.08);
+    border-width: 1px; border-color: rgba(255, 255, 255, 0.2);
+}
+.login__btn--apple .login__btn-text { color: #F4F4F1; }
+.icon-kakao { background-image: url("../../Images/icon_kakao.png"); }
+.icon-google { background-image: url("../../Images/icon_google.png"); }
+.icon-apple { background-image: url("../../Images/icon_apple.png"); }
+.icon-naver { background-image: url("../../Images/icon_naver.png"); }
+.icon-mail { background-image: url("../../Images/icon_mail.png"); }
+
+/* 또는 */
+.login__line { top: 727px; width: 140px; height: 1px; background-color: rgba(255, 255, 255, 0.12); }
+.login__line--l { left: 18px; }
+.login__line--r { left: 235px; }
+.login__or { left: 185.5px; top: 719px; font-size: 12px; letter-spacing: -0.12px; }
+
+/* 네이버 · 이메일 (176×48) */
+.login__btn--half { top: 744px; width: 176px; height: 48px; border-radius: 24px; }
+.login__btn--naver { left: 16px; background-color: #03C75A; }
+.login__btn--naver .login__btn-text { color: #FFFFFF; }
+.login__btn--email {
+    left: 201px; background-color: rgba(255, 255, 255, 0.055);
+    border-width: 1px; border-color: rgba(255, 255, 255, 0.12);
+}
+.login__btn--email .login__btn-text { color: #F4F4F1; }
+.login__icon--n { width: 16px; height: 16px; margin-right: 10px; }
+.login__icon--mail { width: 22px; height: 22px; margin-right: 6px; }
+.login__btn-text--half { font-size: 14.5px; }
+
+/* 이미 계정이 있나요? 로그인 */
+.login__footer { left: 0; right: 0; top: 810px; flex-direction: row; justify-content: center; }
+.login__footer-text { font-size: 13px; letter-spacing: -0.16px; margin-right: 6px; }
+.login__footer-link { font-size: 13px; letter-spacing: -0.13px; }
+
+/* ════════ 가로 852×393 ════════ */
+.landscape .login__symbol { left: 24px; top: 12px; width: 59.28px; height: 28.08px; }
+.landscape .login__wordmark { left: 29.82px; top: 45.92px; width: 43.48px; height: 7.35px; }
+
+.landscape .login__chip { left: 710px; top: 12px; width: 98.67px; height: 19.44px; border-radius: 9.72px; border-width: 0.75px; }
+.landscape .login__chip-dot { left: 11.21px; top: 7.47px; width: 4.49px; height: 4.49px; }
+.landscape .login__chip-text { left: 19.43px; top: 4.62px; font-size: 7.85px; letter-spacing: -0.08px; }
+
+/* 무대는 세로와 같은 그림을 0.899배 (324.54×251.72) */
+.landscape .login__hero { left: 24px; top: 95px; scale: 0.899 0.899; }
+
+.landscape .login__title { left: 444px; font-size: 19.8px; }
+.landscape .login__title--1 { top: 36px; }
+.landscape .login__title--2 { top: 67.9px; }
+.landscape .login__sub { left: 444px; top: 99.8px; font-size: 9.24px; }
+
+.landscape .login__btn { left: 444px; width: 277.97px; height: 38.5px; border-radius: 19.25px; }
+.landscape .login__icon { width: 16.94px; height: 16.94px; margin-right: 7.7px; }
+.landscape .login__btn-text { font-size: 11.55px; }
+.landscape .login__btn--kakao { top: 146px; }
+.landscape .login__btn--google { top: 190px; }
+.landscape .login__btn--apple { top: 234px; border-width: 0.77px; }
+
+.landscape .login__line { top: 289px; width: 77px; height: 0.55px; }
+.landscape .login__line--l { left: 444px; }
+.landscape .login__line--r { left: 565px; }
+.landscape .login__or { left: 533px; top: 283.5px; font-size: 6.6px; }
+
+.landscape .login__btn--half { top: 305.5px; width: 130.68px; height: 35.64px; border-radius: 17.82px; }
+.landscape .login__btn--naver { left: 444px; }
+.landscape .login__btn--email { left: 598px; border-width: 0.74px; }
+.landscape .login__icon--n { width: 11.88px; height: 11.88px; margin-right: 7.4px; }
+.landscape .login__icon--mail { width: 16.34px; height: 16.34px; margin-right: 4.4px; }
+.landscape .login__btn-text--half { font-size: 10.77px; }
+.landscape .login__btn--email .login__btn-text { font-size: 9.57px; }
+
+.landscape .login__footer { left: 444px; right: auto; top: 360.5px; justify-content: flex-start; }
+.landscape .login__footer-text { font-size: 8.58px; margin-right: 4px; }
+.landscape .login__footer-link { font-size: 8.58px; }

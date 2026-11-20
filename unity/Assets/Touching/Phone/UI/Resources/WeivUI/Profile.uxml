@@ -1,0 +1,44 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <!-- 03 Profile (Figma 184:1355 세로 · 500:836 가로). 이름·나이는 이 폰에만 저장 (PlayerPrefs). "다음" → 04 역할 선택 -->
+    <Style src="Theme.uss" />
+    <Style src="Onboarding.uss" />
+    <Style src="Profile.uss" />
+    <ui:VisualElement name="screen" class="screen profile">
+        <ui:VisualElement class="bg" picking-mode="Ignore" />
+
+        <ui:VisualElement name="back" class="back-btn ob__back"><ui:VisualElement class="back-btn__icon" picking-mode="Ignore" /></ui:VisualElement>
+        <ui:Label text="프로필 설정" class="topbar__title ob__title f-noto-b c-text" />
+        <ui:Label text="2 / 3" class="topbar__step ob__step f-outfit-m c-dim" />
+        <ui:VisualElement class="progress progress--on ob__bar ob__bar--1" />
+        <ui:VisualElement class="progress progress--on ob__bar ob__bar--2" />
+        <ui:VisualElement class="progress ob__bar ob__bar--3" />
+
+        <ui:Label text="STEP 02 · PROFILE" class="abs ob__kicker prof__kicker f-outfit-m c-green" />
+        <ui:Label text="이름과 나이를" class="abs ob__h1 ob__h1--1 prof__h1 f-noto-b c-text" />
+        <ui:Label text="알려주세요" class="abs ob__h1 ob__h1--2 prof__h1 f-noto-b c-text" />
+        <ui:Label text="강사가 레슨에서 부를 이름이에요. 나이는 동작 난이도 추천에만 쓰여요." class="abs ob__desc prof__desc f-noto-r c-dim" />
+
+        <ui:Label text="이름" class="abs ob__label prof__label--name f-noto-m c-dim" />
+        <ui:VisualElement class="prof__field">
+            <ui:TextField name="name" class="name-field f-noto-r" max-length="20" />
+            <ui:Label name="name-hint" text="이름을 입력하세요" class="prof__hint f-noto-r c-dim" picking-mode="Ignore" />
+        </ui:VisualElement>
+
+        <ui:Label text="나이" class="abs ob__label prof__label--age f-noto-m c-dim" />
+        <ui:Label text="만 나이 기준" class="abs prof__note f-noto-r" />
+        <ui:VisualElement class="prof__wheel">
+            <ui:VisualElement class="wheel__band" picking-mode="Ignore" />
+            <ui:VisualElement name="wheel" class="wheel__host" />
+            <ui:Label text="세" class="wheel__unit f-noto-m c-text" picking-mode="Ignore" />
+        </ui:VisualElement>
+
+        <ui:VisualElement class="cta ob__cta prof__cta">
+            <ui:VisualElement class="cta__shadow" picking-mode="Ignore" />
+            <ui:VisualElement name="next" class="cta__btn">
+                <ui:Label text="다음" class="cta__label f-noto-m" picking-mode="Ignore" />
+                <ui:VisualElement class="cta__chip" picking-mode="Ignore"><ui:Label text="2 / 3" class="cta__chip-text f-outfit-sb" /></ui:VisualElement>
+                <ui:VisualElement class="cta__circle" picking-mode="Ignore"><ui:VisualElement class="cta__arrow" /></ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

@@ -1,0 +1,95 @@
+/* 04 Role select (Figma 세로 184:1415 · 가로 500:46262). 위치는 Figma 좌표 그대로. 제목 줄·막대·큰 제목은 Onboarding.uss */
+
+/* ════════ 세로 393×852 ════════ */
+/* 역할 고르기 상자 (361×372), 안쪽 좌표는 상자 기준 */
+.role__pick { position: absolute; left: 16px; top: 296px; width: 361px; height: 372px; transform-origin: left top; }
+
+.role__card { position: absolute; top: 0; width: 172px; height: 200px; }
+.role__card--student { left: 0; }
+.role__card--teacher { left: 189px; }
+.role__card-bg {                       /* 그림자 여유 60 */
+    position: absolute; left: -60px; top: -60px; right: -60px; bottom: -60px;
+    -unity-background-scale-mode: stretch-to-fill;
+    opacity: 0.62;                     /* 안 고른 카드 */
+}
+.role__card-bg--student { background-image: url("../../Images/card_student.png"); }
+.role__card-bg--teacher { background-image: url("../../Images/card_teacher.png"); }
+.role__ring {
+    position: absolute; left: -4px; top: -4px; width: 180px; height: 208px;
+    border-radius: 32px; border-width: 4px; border-color: #F4F4F1;
+    display: none;
+}
+.role__check {
+    position: absolute; left: 128px; top: 14px; width: 30px; height: 30px; border-radius: 15px;
+    background-color: #FFFFFF; align-items: center; justify-content: center;
+    display: none;
+}
+.role__check-icon { width: 16px; height: 16px; background-image: url("../../Images/icon_check16.png"); }
+
+/* 고른 카드: 밝게 + 흰 고리 + 체크 */
+.student .role__card--student .role__card-bg,
+.teacher .role__card--teacher .role__card-bg { opacity: 1; }
+.student .role__card--student .role__ring,
+.teacher .role__card--teacher .role__ring,
+.student .role__card--student .role__check,
+.teacher .role__card--teacher .role__check { display: flex; }
+
+.role__kicker-s { position: absolute; left: 18px; top: 17px; font-size: 10.5px; letter-spacing: 1.47px; }
+.role__icon { position: absolute; left: 18px; top: 46px; width: 30px; height: 30px; }
+.role__icon--student { background-image: url("../../Images/icon_role_student.png"); }
+.role__icon--teacher { background-image: url("../../Images/icon_role_teacher.png"); }
+.role__name { position: absolute; left: 18px; top: 110px; font-size: 24px; letter-spacing: -0.72px; }
+.role__flow { position: absolute; left: 18px; top: 147px; font-size: 11.5px; letter-spacing: -0.16px; }
+.role__card--student .role__kicker-s { color: rgba(11, 18, 0, 0.66); }
+.role__card--student .role__name { color: #0B1200; }
+.role__card--student .role__flow { color: rgba(11, 18, 0, 0.72); }
+.role__card--teacher .role__kicker-s { color: rgba(255, 255, 255, 0.66); }
+.role__card--teacher .role__name { color: #FFFFFF; }
+.role__card--teacher .role__flow { color: rgba(255, 255, 255, 0.72); }
+
+/* 아래 설명 상자 */
+.role__benefits {
+    position: absolute; left: 0; top: 216px; width: 361px; height: 156px;
+    border-radius: 28px; border-width: 1px; border-color: rgba(255, 255, 255, 0.12);
+    background-color: rgba(255, 255, 255, 0.055);
+}
+.role__benefit-title { position: absolute; left: 18px; top: 16px; font-size: 15px; letter-spacing: -0.16px; }
+.role__row { position: absolute; left: 18px; height: 20px; flex-direction: row; align-items: center; }
+.role__row--1 { top: 52px; }
+.role__row--2 { top: 82px; }
+.role__row--3 { top: 112px; }
+.role__bullet { width: 20px; height: 20px; border-radius: 10px; background-color: #BCD77A; align-items: center; justify-content: center; margin-right: 10px; }
+.teacher .role__bullet { background-color: #F46AAC; }
+.role__bullet-icon { width: 14px; height: 14px; background-image: url("../../Images/icon_check14.png"); }
+.role__benefit { font-size: 14px; letter-spacing: -0.16px; color: rgba(244, 244, 241, 0.85); }
+
+/* 초대 코드 */
+.role__invite-label { left: 18px; top: 682px; }
+.role__invite {
+    position: absolute; left: 16px; top: 702px; width: 361px; height: 52px;
+    border-radius: 26px; border-width: 1px; border-color: rgba(255, 255, 255, 0.12);
+    background-color: rgba(255, 255, 255, 0.06);
+    transform-origin: left top;
+}
+.invite-field { position: absolute; left: 0; top: 0; right: 0; bottom: 0; margin: 0; padding: 0; }
+.invite-field .unity-base-text-field__input, .invite-field .unity-text-field__input {
+    background-color: rgba(0, 0, 0, 0); border-width: 0; margin: 0; flex-grow: 1;
+    padding-left: 22px; padding-right: 22px;
+    font-size: 15px; letter-spacing: 1.5px; color: #F4F4F1; -unity-text-align: middle-left;
+    --unity-cursor-color: #BCD77A;
+}
+.role__invite-hint { position: absolute; left: 22px; top: 14px; font-size: 15px; letter-spacing: 1.5px; color: rgba(244, 244, 241, 0.3); }
+
+.role__cta { left: 16px; top: 774px; }
+
+/* ════════ 가로 852×393 ════════ */
+.landscape .role__kicker { left: 420px; top: 80px; }
+.landscape .role__h1 { left: 420px; }
+.landscape .ob__h1--1.role__h1 { top: 97.5px; }
+.landscape .ob__h1--2.role__h1 { top: 119.1px; }
+.landscape .role__desc { left: 420px; top: 143px; }
+
+/* 역할 고르기는 세로 모양 그대로 0.676배 (244.04×251.47), 초대 코드 칸 0.84배 */
+.landscape .role__pick { left: 24px; top: 110px; scale: 0.676 0.676; }
+.landscape .role__invite-label { left: 420px; top: 200px; }
+.landscape .role__invite { left: 420px; top: 218px; scale: 0.84 0.84; }

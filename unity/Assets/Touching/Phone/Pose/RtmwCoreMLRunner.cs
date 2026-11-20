@@ -219,6 +219,7 @@ namespace Touching.Phone.Pose
             if (GetComponent<PoseOverlay>() == null) gameObject.AddComponent<PoseOverlay>();   // 4단계: 점·뼈대·전신 표시
             if (GetComponent<Net.PoseSender>() == null) gameObject.AddComponent<Net.PoseSender>();   // #32: 노트북으로 전송
             if (GetComponent<Net.VideoSender>() == null) gameObject.AddComponent<Net.VideoSender>(); // #102: 영상 보내기 (시험)
+            if (GetComponent<UI.PhoneScreens>() == null) gameObject.AddComponent<UI.PhoneScreens>(); // Figma 01~07 화면 (UI Toolkit)
 #if UNITY_IOS && !UNITY_EDITOR
             string path = Path.Combine(Application.streamingAssetsPath, "Models", modelName);
             double ms = Rtmw_Load(path);
@@ -413,6 +414,7 @@ namespace Touching.Phone.Pose
 
         void OnGUI()
         {
+            if (!Touching.Phone.UI.PhoneScreens.DevHud) return;   // 디자인 화면일 땐 시험용 화면을 숨김 (세 손가락 톡으로 전환)
             if (_loaded)
             {
                 var btn = new GUIStyle(GUI.skin.button) { fontSize = 32 };

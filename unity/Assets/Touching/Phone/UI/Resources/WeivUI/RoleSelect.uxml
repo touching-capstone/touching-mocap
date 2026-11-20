@@ -1,0 +1,75 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <!-- 04 Role select (Figma 184:1415 세로 · 500:46262 가로 · 변형 182:743 수강생 / 182:778 강사).
+         카드를 누르면 고른 역할이 바뀌고 아래 설명도 바뀐다. 고른 역할은 이 폰에만 저장. "WEIV 시작하기" → 05 홈 -->
+    <Style src="Theme.uss" />
+    <Style src="Onboarding.uss" />
+    <Style src="RoleSelect.uss" />
+    <ui:VisualElement name="screen" class="screen role">
+        <ui:VisualElement class="bg" picking-mode="Ignore" />
+
+        <ui:VisualElement name="back" class="back-btn ob__back"><ui:VisualElement class="back-btn__icon" picking-mode="Ignore" /></ui:VisualElement>
+        <ui:Label text="역할 선택" class="topbar__title ob__title f-noto-b c-text" />
+        <ui:Label text="3 / 3" class="topbar__step ob__step f-outfit-m c-dim" />
+        <ui:VisualElement class="progress progress--on ob__bar ob__bar--1" />
+        <ui:VisualElement class="progress progress--on ob__bar ob__bar--2" />
+        <ui:VisualElement class="progress progress--on ob__bar ob__bar--3" />
+
+        <ui:Label text="STEP 03 · ROLE" class="abs ob__kicker role__kicker f-outfit-m c-green" />
+        <ui:Label text="어떤 역할로" class="abs ob__h1 ob__h1--1 role__h1 f-noto-b c-text" />
+        <ui:Label text="시작할까요?" class="abs ob__h1 ob__h1--2 role__h1 f-noto-b c-text" />
+        <ui:Label text="역할은 설정에서 언제든 바꿀 수 있어요" class="abs ob__desc role__desc f-noto-r c-dim" />
+
+        <!-- 역할 고르기 (361×372) -->
+        <ui:VisualElement name="pick" class="role__pick student">
+            <ui:VisualElement name="card-student" class="role__card role__card--student">
+                <ui:VisualElement class="role__ring" picking-mode="Ignore" />
+                <ui:VisualElement class="role__card-bg role__card-bg--student" picking-mode="Ignore" />
+                <ui:Label text="STUDENT" class="role__kicker-s f-outfit-sb" picking-mode="Ignore" />
+                <ui:VisualElement class="role__icon role__icon--student" picking-mode="Ignore" />
+                <ui:Label text="수강생" class="role__name f-noto-b" picking-mode="Ignore" />
+                <ui:Label text="3D 비교 → 교정 → 반복" class="role__flow f-noto-r" picking-mode="Ignore" />
+                <ui:VisualElement class="role__check" picking-mode="Ignore"><ui:VisualElement class="role__check-icon" /></ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement name="card-teacher" class="role__card role__card--teacher">
+                <ui:VisualElement class="role__ring" picking-mode="Ignore" />
+                <ui:VisualElement class="role__card-bg role__card-bg--teacher" picking-mode="Ignore" />
+                <ui:Label text="TEACHER · HOST" class="role__kicker-s f-outfit-sb" picking-mode="Ignore" />
+                <ui:VisualElement class="role__icon role__icon--teacher" picking-mode="Ignore" />
+                <ui:Label text="강사" class="role__name f-noto-b" picking-mode="Ignore" />
+                <ui:Label text="검토 → 마크 → 코멘트" class="role__flow f-noto-r" picking-mode="Ignore" />
+                <ui:VisualElement class="role__check" picking-mode="Ignore"><ui:VisualElement class="role__check-icon" /></ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:VisualElement class="role__benefits" picking-mode="Ignore">
+                <ui:Label name="benefit-title" text="수강생으로 시작하면" class="role__benefit-title f-noto-b c-text" />
+                <ui:VisualElement class="role__row role__row--1">
+                    <ui:VisualElement class="role__bullet"><ui:VisualElement class="role__bullet-icon" /></ui:VisualElement>
+                    <ui:Label name="benefit-1" text="강사 시범과 내 동작을 3D로 겹쳐 비교" class="role__benefit f-noto-r" />
+                </ui:VisualElement>
+                <ui:VisualElement class="role__row role__row--2">
+                    <ui:VisualElement class="role__bullet"><ui:VisualElement class="role__bullet-icon" /></ui:VisualElement>
+                    <ui:Label name="benefit-2" text="교정 포인트만 골라 구간 반복 연습" class="role__benefit f-noto-r" />
+                </ui:VisualElement>
+                <ui:VisualElement class="role__row role__row--3">
+                    <ui:VisualElement class="role__bullet"><ui:VisualElement class="role__bullet-icon" /></ui:VisualElement>
+                    <ui:Label name="benefit-3" text="수업 전 기본 동작 영상 미리 따라하기" class="role__benefit f-noto-r" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- 초대 코드 (선택) -->
+        <ui:Label text="초대 코드 (선택)" class="abs ob__label role__invite-label f-noto-m c-dim" />
+        <ui:VisualElement class="role__invite">
+            <ui:TextField name="invite" class="invite-field f-outfit-sb" max-length="12" />
+            <ui:Label name="invite-hint" text="WEIV-0000" class="role__invite-hint f-outfit-sb" picking-mode="Ignore" />
+        </ui:VisualElement>
+
+        <ui:VisualElement class="cta ob__cta role__cta">
+            <ui:VisualElement class="cta__shadow" picking-mode="Ignore" />
+            <ui:VisualElement name="start" class="cta__btn">
+                <ui:Label text="WEIV 시작하기" class="cta__label f-noto-m" picking-mode="Ignore" />
+                <ui:VisualElement class="cta__circle" picking-mode="Ignore"><ui:VisualElement class="cta__arrow" /></ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

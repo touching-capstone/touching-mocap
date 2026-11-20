@@ -1,0 +1,71 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <!-- 02 Login (Figma weiv-app 184:775 세로 · 500:46142 가로). 지금은 화면만:
+         로그인 버튼 5개 → 03 Profile, "로그인" → 05 Home (실제 로그인은 앱 서버·SDK를 C와 정한 뒤) -->
+    <Style src="Theme.uss" />
+    <Style src="Login.uss" />
+    <ui:VisualElement name="screen" class="screen login">
+        <ui:VisualElement class="bg" picking-mode="Ignore" />
+
+        <!-- 왼쪽 위 작은 로고 -->
+        <ui:VisualElement class="login__symbol" picking-mode="Ignore" />
+        <ui:VisualElement class="login__wordmark" picking-mode="Ignore" />
+
+        <!-- 칩: K-POP · 3D LESSON -->
+        <ui:VisualElement class="login__chip" picking-mode="Ignore">
+            <ui:VisualElement class="login__chip-dot" />
+            <ui:Label text="K-POP · 3D LESSON" class="login__chip-text f-outfit-m c-dim" />
+        </ui:VisualElement>
+
+        <!-- 3D 무대: 바탕 그림 → 3D 뼈대·격자·고리(Stage3DView, 코드로 넣음) → 칩 그림 → 글자 -->
+        <ui:VisualElement name="hero" class="login__hero" picking-mode="Ignore">
+            <ui:VisualElement name="stage" class="hero__layer" picking-mode="Ignore" />
+            <ui:VisualElement class="hero__layer hero__chips" picking-mode="Ignore" />
+            <ui:Label text="LIVE · 0.07s" class="abs hero__live f-outfit-sb c-text" />
+            <ui:Label text="−12°" class="abs hero__deg hero__deg--knee f-outfit-sb c-ink" />
+            <ui:Label text="오른 무릎" class="abs hero__name hero__name--knee f-noto-m c-text" />
+            <ui:Label text="덜 굽힘" class="abs hero__hint hero__hint--knee f-noto-r c-dim65" />
+            <ui:Label text="+18°" class="abs hero__deg hero__deg--arm f-outfit-sb c-ink" />
+            <ui:Label text="왼팔" class="abs hero__name hero__name--arm f-noto-m c-text" />
+            <ui:Label text="뒤로 더" class="abs hero__hint hero__hint--arm f-noto-r c-dim65" />
+            <ui:Label text="정렬도" class="abs hero__score f-noto-m c-dim65" />
+        </ui:VisualElement>
+
+        <!-- 문구 -->
+        <ui:Label text="움직임을 기록하고" class="abs login__title login__title--1 f-noto-b c-text" />
+        <ui:Label text="함께 교정해요" class="abs login__title login__title--2 f-noto-b c-green" />
+        <ui:Label text="안무를 3D로 비교하는 1:1 실시간 레슨" class="abs login__sub f-noto-r c-dim" />
+
+        <!-- 로그인 버튼 -->
+        <ui:VisualElement name="kakao" class="abs login__btn login__btn--kakao">
+            <ui:VisualElement class="login__icon icon-kakao" picking-mode="Ignore" />
+            <ui:Label text="카카오로 계속하기" class="login__btn-text f-noto-m" picking-mode="Ignore" />
+        </ui:VisualElement>
+        <ui:VisualElement name="google" class="abs login__btn login__btn--google">
+            <ui:VisualElement class="login__icon icon-google" picking-mode="Ignore" />
+            <ui:Label text="Google로 계속하기" class="login__btn-text f-noto-m" picking-mode="Ignore" />
+        </ui:VisualElement>
+        <ui:VisualElement name="apple" class="abs login__btn login__btn--apple">
+            <ui:VisualElement class="login__icon icon-apple" picking-mode="Ignore" />
+            <ui:Label text="Apple로 계속하기" class="login__btn-text f-noto-m" picking-mode="Ignore" />
+        </ui:VisualElement>
+
+        <ui:VisualElement class="abs login__line login__line--l" picking-mode="Ignore" />
+        <ui:VisualElement class="abs login__line login__line--r" picking-mode="Ignore" />
+        <ui:Label text="또는" class="abs login__or f-noto-r c-dim" />
+
+        <ui:VisualElement name="naver" class="abs login__btn login__btn--half login__btn--naver">
+            <ui:VisualElement class="login__icon login__icon--n icon-naver" picking-mode="Ignore" />
+            <ui:Label text="네이버" class="login__btn-text login__btn-text--half f-noto-m" picking-mode="Ignore" />
+        </ui:VisualElement>
+        <ui:VisualElement name="email" class="abs login__btn login__btn--half login__btn--email">
+            <ui:VisualElement class="login__icon login__icon--mail icon-mail" picking-mode="Ignore" />
+            <ui:Label text="이메일로 가입" class="login__btn-text login__btn-text--half f-noto-m" picking-mode="Ignore" />
+        </ui:VisualElement>
+
+        <!-- 이미 계정이 있나요? 로그인 -->
+        <ui:VisualElement class="abs login__footer">
+            <ui:Label text="이미 계정이 있나요?" class="login__footer-text f-noto-r c-dim" />
+            <ui:Label name="signin" text="&lt;u&gt;로그인&lt;/u&gt;" class="login__footer-link f-noto-b c-green" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

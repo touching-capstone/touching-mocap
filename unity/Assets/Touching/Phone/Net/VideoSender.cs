@@ -150,6 +150,7 @@ namespace Touching.Phone.Net
 
         void OnGUI()
         {
+            if (!Touching.Phone.UI.PhoneScreens.DevHud) return;   // 디자인 화면일 땐 시험용 화면을 숨김 (세 손가락 톡으로 전환)
             var area = HudLayout.Video;
             var btn = new GUIStyle(GUI.skin.button) { fontSize = 30 };
             btn.normal.textColor = _on ? Color.cyan : Color.white;
