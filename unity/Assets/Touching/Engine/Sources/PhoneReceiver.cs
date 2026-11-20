@@ -5,6 +5,7 @@
 //   2) Frame2D(709바이트)가 오면 카메라별로 "가장 최근 프레임 하나"만 남긴다 (밀린 것·순서가 뒤바뀐 것은 버림)
 //   3) 카메라별 상태를 1초마다 계산한다: fps · 빠진 프레임 · 시계 오차 · 지연(찍음 → 노트북 도착)
 // 메인 스레드는 TryTake로 새 프레임을, GetStatus로 상태를 가져간다. 둘 다 메모리를 새로 잡지 않는다.
+//   TryTake는 3D 계산(PhoneMocap) 하나만 쓴다 (가져가면 "새 프레임" 표시가 지워짐). 화면에 그리기만 할 때는 TryPeek (#143)
 //
 // 노트북 시계 = LaptopClock.Now (단조 시계, 초). Frame2D.Time과 비교하는 모든 곳이 이 시계를 쓴다.
 //
@@ -147,11 +148,13 @@ namespace Touching.Sources
         /// <summary>인사를 안 한 폰이 보내서 버린 패킷 수 (인사 필수일 때)</summary>
         public int NotHello => notHello;
         public int Errors => errors;
+        /// <summary>렌즈 값(fx, fy)이 0이라 버린 프레임 수 (폰이 렌즈 값을 읽기 전에 보낸 것. 쓰면 0으로 나눠 3D가 깨진다)</summary>
+        public int BadLens => badLens;
 
         sealed class Cam
         {
             public readonly Frame2D Latest = new Frame2D();
-            public bool HasNew, HasSeq;
+            public bool HasNew, HasSeq, HasLatest;
             public uint LastSeq;
             public int OldInARow;
             public IPAddress Addr;
@@ -170,7 +173,7 @@ namespace Touching.Sources
         Socket sock;
         Thread thread;
         volatile bool running;
-        int unknown, wrongSession, errors, helloRejected, notHello;
+        int unknown, wrongSession, errors, helloRejected, notHello, badLens;
         volatile int confirmCode = -1;       // -1 = 인사 없이 받음
         int badHelloInWin;
         double lastRejectAck;
@@ -210,7 +213,7 @@ namespace Touching.Sources
             lock (gate)
             {
                 for (int i = 0; i < MaxCams; i++) Clear(cams[i]);
-                unknown = wrongSession = errors = helloRejected = notHello = 0;
+                unknown = wrongSession = errors = helloRejected = notHello = badLens = 0;
                 winStart = LaptopClock.Now;
             }
             running = true;
@@ -230,6 +233,7 @@ namespace Touching.Sources
             if (thread != null && thread != Thread.CurrentThread) thread.Join(500);
             thread = null;
             replaying = false;
+            lock (gate) { for (int i = 0; i < MaxCams; i++) cams[i].HasLatest = false; }   // 멈춘 뒤에는 TryPeek가 옛 프레임을 주지 않게
             Status = "정지";
         }
 
@@ -291,7 +295,7 @@ namespace Touching.Sources
             lock (gate)
             {
                 for (int i = 0; i < MaxCams; i++) Clear(cams[i]);
-                unknown = wrongSession = errors = helloRejected = notHello = 0;
+                unknown = wrongSession = errors = helloRejected = notHello = badLens = 0;
                 winStart = replayT0;
             }
             replaying = true;
@@ -357,6 +361,23 @@ namespace Touching.Sources
             {
                 if (!c.HasNew) return false;
                 c.HasNew = false;
+                into.CopyFrom(c.Latest);
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// 이 카메라의 가장 최근 프레임을 into에 복사만 한다 ("새 프레임" 표시는 그대로 → TryTake가 놓치지 않는다).
+        /// 화면에 2D 관절을 그릴 때처럼 보기만 하는 곳에서 쓴다 (#143). 같은 프레임이 여러 번 나올 수 있다 (Seq로 구분).
+        /// 아직 받은 프레임이 없으면 false
+        /// </summary>
+        public bool TryPeek(int cam, Frame2D into)
+        {
+            if ((uint)cam >= MaxCams) return false;
+            var c = cams[cam];
+            lock (gate)
+            {
+                if (!c.HasLatest) return false;
                 into.CopyFrom(c.Latest);
                 return true;
             }
@@ -546,8 +567,9 @@ namespace Touching.Sources
                 c.OldInARow = 0;
                 c.HasSeq = true;
                 c.LastSeq = f.Seq;
+                if (!(f.Fx > 0f && f.Fy > 0f)) { Interlocked.Increment(ref badLens); return; }   // 렌즈 값이 없는 프레임 (NaN도 여기서 걸림)
                 c.Latest.CopyFrom(f);
-                c.HasNew = true;
+                c.HasNew = c.HasLatest = true;
                 c.WinFrames++;
                 c.WinProcSum += f.ProcessMs;
                 c.S.ClockSynced = f.ClockSynced;
@@ -606,7 +628,7 @@ namespace Touching.Sources
 
         static void Clear(Cam c)
         {
-            c.HasNew = c.HasSeq = false;
+            c.HasNew = c.HasSeq = c.HasLatest = false;
             c.LastSeq = 0; c.OldInARow = 0;
             c.Addr = null; c.AddrText = "";
             c.OwnerAddr = null; c.OwnerPort = 0;
