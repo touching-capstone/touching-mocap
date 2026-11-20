@@ -70,7 +70,7 @@ namespace Touching.Phone.UI
             RegisterCallback<PointerMoveEvent>(e =>
             {
                 if (!_dragging) return;
-                _dragYaw += (e.position.x - _lastX) * 0.6f;     // 끄는 만큼 돌림 (1px = 0.6°)
+                _dragYaw -= (e.position.x - _lastX) * 0.6f;     // 끄는 만큼 돌림 (1px = 0.6°). 카메라를 반대로 돌려야 사람이 손가락을 따라 돎 (11/21 폰 확인)
                 _lastX = e.position.x;
             });
             RegisterCallback<PointerUpEvent>(e => { _dragging = false; this.ReleasePointer(e.pointerId); });

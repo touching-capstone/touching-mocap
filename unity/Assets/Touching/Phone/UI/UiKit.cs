@@ -159,6 +159,74 @@ namespace Touching.Phone.UI
             return e;
         }
 
-        public static void Click(VisualElement e, Action a) => e.AddManipulator(new Clickable(a));
+        /// <summary>
+        /// 누르면 a. Unity Clickable은 손가락을 대는 순간 그 터치를 붙잡아 스크롤 안의 카드 위에서 스크롤이 안 됐다 (11/21 폰 확인).
+        /// 그래서 <see cref="Tap"/>을 쓴다: 붙잡지 않고, 손을 뗄 때 거의 안 움직였으면 누른 것
+        /// </summary>
+        public static void Click(VisualElement e, Action a) { if (e != null) e.AddManipulator(new Tap(a)); }
+    }
+
+    /// <summary>
+    /// 스크롤을 막지 않는 누르기. 손가락을 댄 뒤 12px 넘게 움직이거나 밖으로 나가면 취소 (스크롤로 봄).
+    /// 누르는 동안 .pressed 클래스 (Theme.uss에서 살짝 어둡게)
+    /// </summary>
+    public class Tap : Manipulator
+    {
+        const float MoveLimit = 12f;
+        readonly Action _action;
+        int _pointer = -1;
+        Vector2 _start;
+
+        public Tap(Action action) { _action = action; }
+
+        protected override void RegisterCallbacksOnTarget()
+        {
+            target.RegisterCallback<PointerDownEvent>(Down);
+            target.RegisterCallback<PointerMoveEvent>(Move);
+            target.RegisterCallback<PointerUpEvent>(Up);
+            target.RegisterCallback<PointerLeaveEvent>(Cancel);
+            target.RegisterCallback<PointerCancelEvent>(Cancel);
+            target.RegisterCallback<PointerCaptureOutEvent>(Cancel);
+        }
+
+        protected override void UnregisterCallbacksFromTarget()
+        {
+            target.UnregisterCallback<PointerDownEvent>(Down);
+            target.UnregisterCallback<PointerMoveEvent>(Move);
+            target.UnregisterCallback<PointerUpEvent>(Up);
+            target.UnregisterCallback<PointerLeaveEvent>(Cancel);
+            target.UnregisterCallback<PointerCancelEvent>(Cancel);
+            target.UnregisterCallback<PointerCaptureOutEvent>(Cancel);
+        }
+
+        void Down(PointerDownEvent e)
+        {
+            if (e.button != 0) return;
+            _pointer = e.pointerId;
+            _start = e.position;
+            target.AddToClassList("pressed");
+        }
+
+        void Move(PointerMoveEvent e)
+        {
+            if (e.pointerId != _pointer) return;
+            if (((Vector2)e.position - _start).sqrMagnitude > MoveLimit * MoveLimit) Reset();
+        }
+
+        void Up(PointerUpEvent e)
+        {
+            if (e.pointerId != _pointer) return;
+            bool still = ((Vector2)e.position - _start).sqrMagnitude <= MoveLimit * MoveLimit;
+            Reset();
+            if (still) _action?.Invoke();
+        }
+
+        void Cancel(EventBase e) => Reset();
+
+        void Reset()
+        {
+            _pointer = -1;
+            target.RemoveFromClassList("pressed");
+        }
     }
 }

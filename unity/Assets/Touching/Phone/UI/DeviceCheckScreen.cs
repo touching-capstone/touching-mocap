@@ -11,7 +11,7 @@ namespace Touching.Phone.UI
     /// 07 장비 확인 (Figma 세로 29:54 · 가로 500:938). 거치하기 전, 폰을 손에 들고 마지막으로 보는 화면.
     ///
     /// - 내 카메라: 센터 스테이지 영상(사람만 잘라 낸 480p, #145)에 내 뼈대를 겹쳐 실시간으로. 영상이 없으면(에디터) 옅은 예시 자세
-    /// - 카메라·마이크 스위치: 06과 같음 (카메라 Off = 관절 전송 멈춤, 마이크는 표시만). 입력 레벨도 표시만
+    /// - 카메라·마이크 스위치: 06과 같음 (카메라 Off = 카메라·인식·전송 모두 멈춤). 마이크·입력 레벨은 실제 폰 마이크 (결정 0014)
     /// - 레슨 녹화 동의: 이 폰에만 저장, 기본 Off (서버·강사 쪽 연결은 C와 정함)
     /// - 노트북 연결 (Figma "호스트 승인" 자리): 실제 전송 상태. 결정 0012 hello가 들어오면 "승인"이 실제 값이 된다
     /// - 레슨 룸 입장 → 거치 모드 (화면 끔. 거치하면 폰 화면은 아무도 안 봄)
@@ -20,6 +20,12 @@ namespace Touching.Phone.UI
     public class DeviceCheckScreen
     {
         public const string ConsentPref = "weiv.recConsent";
+
+        // 내 카메라 칸: 세로 화면은 영상(센터 스테이지 3:4)이 꽉 차게 세로로 길게 (11/21 범관 결정, Figma 267 → 474),
+        // 가로 화면은 영상도 가로(16:9)라 Figma 크기 그대로
+        const float StageW = 356.35f, StageHLand = 267.26f, StageHPort = 354.31f * 4f / 3f + 2.04f;
+        const float PortGrow = StageHPort - StageHLand;     // 세로에서 아래 칸들이 내려가는 만큼 (약 207)
+        VisualElement _stageBg;
 
         readonly RtmwCoreMLRunner _runner;
         readonly PoseSender _sender;
@@ -31,12 +37,16 @@ namespace Touching.Phone.UI
         readonly VisualElement _stageInner, _videoBox;
         readonly Image _video;
         readonly VideoSkeleton _overlay, _demo;
-        readonly Label _stageChip;
+        readonly Label _stageChip, _offNote;
         readonly int[] _info = new int[5];
         Texture2D _tex;
         IntPtr _ptr;
         int _lastCount = -1;
         float _lastVideoTime = -10f;
+
+        // 마이크 (결정 0014)
+        readonly VisualElement[] _mic = new VisualElement[20];
+        readonly Label _db;
 
         // 노트북 연결
         readonly Label _hostSub, _hostChip;
@@ -52,7 +62,7 @@ namespace Touching.Phone.UI
             _main = tree.Q<ScrollView>("scroll-main");
             _right = tree.Q<ScrollView>("scroll-right");
             Scroll(_main); Scroll(_right);
-            _mainPage = Page(_main, 393, 1092);
+            _mainPage = Page(_main, 393, 1092 + PortGrow);
             _rightPage = Page(_right, 396, 380);
 
             // ── 위 메뉴 (세로 18,70 · 356×48): 입장 준비가 켜짐 ──
@@ -72,16 +82,26 @@ namespace Touching.Phone.UI
             _header = CameraPrepScreen.Header(_mainPage, "Device check", "장비 점검 · 호스트 승인", 10, prep);
 
             // ── 내 카메라 (세로 18,197 · 356×267) ──
-            _stage = Section(null, 356.35f, 267.26f);
-            Img(_stage, 0, 0, 356.35f, 267.26f, "stage_bg");
-            _stageInner = Box(_stage, 1, 1, 354.31f, 265.22f); Radius(_stageInner, 29.53f);
+            _stage = Section(null, StageW, StageHLand);
+            _stageBg = Img(_stage, 0, 0, StageW, StageHLand, "stage_bg");
+            _stageInner = Box(_stage, 1, 1, StageW - 2.04f, StageHLand - 2.04f); Radius(_stageInner, 29.53f);
             _stageInner.style.overflow = Overflow.Hidden;
-            _demo = new VideoSkeleton(new Color(0.85f, 0.85f, 0.85f, 0.82f), 0.03f); Fill(_demo); _stageInner.Add(_demo);
+            _demo = new VideoSkeleton(new Color(0.85f, 0.85f, 0.85f, 0.82f), 0.03f);   // Figma 무대(354×265) 비율 그대로, 칸 가운데
+            Pos(_demo, 0, 0, 354.31f, 265.22f); _stageInner.Add(_demo);
             _demo.SetDemoTPose();
             _videoBox = Box(_stageInner, 0, 0, 10, 10);
             _video = new Image { scaleMode = ScaleMode.StretchToFill, pickingMode = PickingMode.Ignore }; Fill(_video); _videoBox.Add(_video);
+            // Swift(Core Image)가 위 줄부터 쓴 Metal 그림을 Unity는 아래부터 읽어서 위아래가 뒤집혀 보인다 → 영상만 위아래로 다시 뒤집음 (11/21 폰 확인)
+            _video.style.scale = new Scale(new Vector3(1, -1, 1));
             _overlay = new VideoSkeleton(new Color(0.85f, 0.85f, 0.85f, 0.9f), 0.016f); Fill(_overlay); _videoBox.Add(_overlay);
             _videoBox.style.display = DisplayStyle.None;
+            // 카메라가 꺼졌을 때 칸 가운데 안내 (11/21 범관 요청)
+            _offNote = Lbl("카메라가 꺼져 있습니다", "m", 15, Dim, -0.15f);
+            _offNote.style.position = Position.Absolute;
+            _offNote.style.left = 0; _offNote.style.right = 0; _offNote.style.top = 0; _offNote.style.bottom = 0;
+            _offNote.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _offNote.style.display = DisplayStyle.None;
+            _stage.Add(_offNote);
             var chip = Box(_stage, 16, 16, 132.61f, 27.74f); Radius(chip, 13.87f); chip.style.backgroundColor = new Color(0, 0, 0, 0.45f);
             chip.style.paddingLeft = 15; chip.style.paddingRight = 15; chip.style.width = StyleKeyword.Auto;
             chip.style.justifyContent = Justify.Center;
@@ -92,19 +112,16 @@ namespace Touching.Phone.UI
             var card = Box(_settings, 0, 0, 356.35f, 234.17f, "glass"); Radius(card, 26.47f); card.style.backgroundColor = White(0.06f);
             T(_settings, 20, 31.5f, "카메라", "r", 14.2f, Ink2, -0.17f);
             T(_settings, 20, 55, "3D 자세 추정", "r", 11.36f, Dim, -0.136f);
-            new PrepSwitch(_settings, 260, 29, !PoseSender.Paused, on => PoseSender.Paused = !on);
+            new PrepSwitch(_settings, 260, 29, !RtmwCoreMLRunner.CameraOff, on => { _runner?.SetCameraOn(on); PoseSender.Paused = !on; });
             Line(_settings, 20, 82, 317.66f, White(0.1f));
             T(_settings, 20, 106.5f, "마이크", "r", 14.2f, Ink2, -0.17f);
             T(_settings, 20, 130, "통화 · 카운트", "r", 11.36f, Dim, -0.136f);
-            var mic = new VisualElement[20];
-            for (int i = 0; i < 20; i++) mic[i] = Circle(_settings, 99 + 8.105f * i, 202, 5.05f, Green);
-            void Mic(bool on) { for (int i = 0; i < 20; i++) mic[i].style.opacity = on && i < 12 ? 1f : 0.22f; }
-            new PrepSwitch(_settings, 260, 103, true, Mic);   // 마이크는 표시만
-            Mic(true);
+            for (int i = 0; i < 20; i++) _mic[i] = Circle(_settings, 99 + 8.105f * i, 202, 5.05f, Green);
+            new PrepSwitch(_settings, 260, 103, PhoneMic.Enabled, PhoneMic.SetEnabled);
             Line(_settings, 20, 157, 317.66f, White(0.1f));
             T(_settings, 20, 171, "입력 레벨", "r", 11.36f, Dim, -0.136f);
-            var db = T(_settings, 260, 171, "-29 dB", "r", 12.22f, Ink2, 0, outfit: true);
-            db.style.width = 72; db.style.unityTextAlign = TextAnchor.UpperRight;
+            _db = T(_settings, 180, 171, "", "r", 12.22f, Ink2, 0, outfit: true);
+            _db.style.width = 152; _db.style.unityTextAlign = TextAnchor.UpperRight;
 
             // ── 레슨 녹화 동의 (세로 18,727 · 356×100, 빨간 카드) ──
             _consent = Section(null, 356, 100);
@@ -171,15 +188,22 @@ namespace Touching.Phone.UI
 
         public void Arrange(bool portrait)
         {
+            float sh = portrait ? StageHPort : StageHLand;
+            _stage.style.height = sh;
+            _stageBg.style.height = sh;
+            _stageBg.EnableInClassList("i-stage-bg", !portrait);          // 둥근 모서리가 늘어나지 않게 세로판 그림을 따로 씀
+            _stageBg.EnableInClassList("i-stage-bg-tall", portrait);
+            _stageInner.style.height = sh - 2.04f;
+            _demo.style.top = (sh - 2.04f - 265.22f) / 2;
             Show(_status, portrait); Show(_footer, portrait); Show(_main, portrait); Show(_right, !portrait);
             if (portrait)
             {
                 Put(_nav, 18, 70, 1, _mainPage);
                 Put(_header, 18, 134, 1, _mainPage);
                 Put(_stage, 18, 197, 1, _mainPage);
-                Put(_settings, 18, 479, 1, _mainPage);
-                Put(_consent, 18, 727, 1, _mainPage);
-                Put(_host, 18, 842, 1, _mainPage);
+                Put(_settings, 18, 479 + PortGrow, 1, _mainPage);
+                Put(_consent, 18, 727 + PortGrow, 1, _mainPage);
+                Put(_host, 18, 842 + PortGrow, 1, _mainPage);
                 Put(_cta, 16, 8, 1, _footer);
                 _cta.BringToFront();   // 흐림 위 (아래 메뉴와 겹치지 않음)
             }
@@ -208,8 +232,10 @@ namespace Touching.Phone.UI
 
         static VisualElement Page(ScrollView sv, float w, float h)
         {
-            var p = new VisualElement { pickingMode = PickingMode.Ignore };
+            // 터치를 받아야 한다: ScrollView는 내용판(contentContainer) 안에서 시작한 터치로만 스크롤한다 (11/21 폰: Ignore면 안 내려감)
+            var p = new VisualElement();
             p.style.width = w; p.style.height = h;
+            p.style.flexShrink = 0;   // 안 그러면 화면 높이에 맞춰 줄어들어 맨 아래 칸이 고정 버튼 뒤에서 스크롤이 멈춤 (11/21 폰 확인)
             sv.Add(p);
             return p;
         }
@@ -252,19 +278,44 @@ namespace Touching.Phone.UI
                 _ptr = p;
                 if (_info[4] != _lastCount) { _lastCount = _info[4]; _lastVideoTime = now; }
             }
-            bool live = _tex != null && now - _lastVideoTime < 1f;
+            bool off = RtmwCoreMLRunner.CameraOff;
+            bool live = !off && _tex != null && now - _lastVideoTime < 1f;
             _videoBox.style.display = live ? DisplayStyle.Flex : DisplayStyle.None;
-            _demo.style.display = live ? DisplayStyle.None : DisplayStyle.Flex;
-            _stageChip.text = live ? "내 카메라 · 실시간" : "내 카메라 · 시뮬레이션";
+            _demo.style.display = live || off ? DisplayStyle.None : DisplayStyle.Flex;   // 꺼지면 아무것도 안 보임
+            _stageChip.text = off ? "내 카메라 · 꺼짐" : live ? "내 카메라 · 실시간" : "내 카메라 · 시뮬레이션";
+            _offNote.style.display = off ? DisplayStyle.Flex : DisplayStyle.None;
             if (live) LayoutVideo();
 
             Host();
+            Mic();
+        }
+
+        /// <summary>입력 레벨: 점 20개 + dB (실제 폰 마이크)</summary>
+        void Mic()
+        {
+            PhoneMic.Poll();
+            int lit = PhoneMic.LitDots(_mic.Length);
+            for (int i = 0; i < _mic.Length; i++) _mic[i].style.opacity = i < lit ? 1f : 0.22f;
+            bool kr;
+            string t;
+            switch (PhoneMic.State)
+            {
+                case 2: t = $"{Mathf.Max(-99f, PhoneMic.LevelDb):F0} dB"; kr = false; break;
+                case 1: t = "권한 묻는 중"; kr = true; break;
+                case -1: t = "권한 없음 · 설정에서 허용"; kr = true; break;
+                case -2: t = "켜지 못함"; kr = true; break;
+                default: t = PhoneMic.Enabled ? "-- dB" : "꺼짐"; kr = !PhoneMic.Enabled; break;
+            }
+            _db.text = t;
+            _db.EnableInClassList("f-outfit-r", !kr);       // 한글은 Noto (Outfit에는 한글이 없음)
+            _db.EnableInClassList("f-noto-r", kr);
         }
 
         /// <summary>센터 스테이지 영상은 중력 기준으로 똑바로 → 화면 방향과 다르면 돌리고, 칸 안에 다 보이게 맞춤</summary>
         void LayoutVideo()
         {
-            float W = 354.31f, H = 265.22f;
+            float W = _stageInner.resolvedStyle.width, H = _stageInner.resolvedStyle.height;
+            if (float.IsNaN(W) || W <= 0) return;
             int turns = (PoseOverlay.ScreenRotation() - _info[2]) & 3;
             bool side = (turns & 1) == 1;
             float w = _tex.width, h = _tex.height;
@@ -289,7 +340,7 @@ namespace Touching.Phone.UI
             bool running = _sender != null && _sender.Running;
             bool synced = running && _sender.ClockSynced;
             string cam = _sender != null ? $"카메라 {_sender.Cam}번" : "";
-            string paused = PoseSender.Paused ? " · 카메라 Off라 안 보냄" : "";
+            string paused = RtmwCoreMLRunner.CameraOff ? " · 카메라 꺼짐" : "";
             if (!running)
             {
                 _hostChip.text = "대기"; _hostChip.style.color = Dim; _hostDot.style.backgroundColor = Dim;

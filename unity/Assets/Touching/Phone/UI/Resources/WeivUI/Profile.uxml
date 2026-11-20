@@ -20,7 +20,7 @@
 
         <ui:Label text="이름" class="abs ob__label prof__label--name f-noto-m c-dim" />
         <ui:VisualElement class="prof__field">
-            <ui:TextField name="name" class="name-field f-noto-r" max-length="20" />
+            <ui:TextField name="name" class="name-field f-noto-r" max-length="20" hide-mobile-input="true" />
             <ui:Label name="name-hint" text="이름을 입력하세요" class="prof__hint f-noto-r c-dim" picking-mode="Ignore" />
         </ui:VisualElement>
 

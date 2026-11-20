@@ -44,6 +44,8 @@ namespace Touching.Phone.UI
         /// <summary>지금 화면을 떠날 때 되돌릴 것 (07 센터 스테이지 영상 끄기, 거치 모드 밝기 되돌리기)</summary>
         System.Action _onLeave;
         MountScreen _mount;
+        float _kbShift;
+        bool _usesCamera;   // 지금 화면이 카메라·관절 계산을 쓰는가 (06·07·거치 모드)     // 키보드 때문에 화면을 올린 만큼 (USS px)
 
         void Awake()
         {
@@ -75,7 +77,35 @@ namespace Touching.Phone.UI
         void Update()
         {
             if (Screen.width != _lastW || Screen.height != _lastH) ApplyLayout();
-            if (ToggleRequested()) { DevHud = !DevHud; ApplyDev(); }
+            if (ToggleRequested()) { DevHud = !DevHud; ApplyDev(); UpdateCamera(); }
+            FollowKeyboard();
+        }
+
+        /// <summary>
+        /// 글자 칸을 눌러 키보드가 올라오면, 그 칸이 키보드 바로 위에 보이게 화면 전체를 올린다 (04 초대 코드처럼 아래쪽 칸).
+        /// 칸이 이미 키보드 위에 보이면 그대로. 키보드가 내려가면 부드럽게 제자리로
+        /// </summary>
+        void FollowKeyboard()
+        {
+            if (_host == null || _host.childCount == 0) return;
+            float target = 0;
+#if (UNITY_IOS || UNITY_ANDROID) && !UNITY_EDITOR
+            if (TouchScreenKeyboard.visible && _panel.scale > 0)
+            {
+                float kb = TouchScreenKeyboard.area.height / _panel.scale;          // 화면 픽셀 → USS px
+                var focused = _host.panel?.focusController?.focusedElement as VisualElement;
+                if (kb > 0 && focused != null)
+                {
+                    float bottom = focused.worldBound.yMax + _kbShift;               // 지금 올린 만큼 되돌린 원래 위치
+                    float limit = Screen.height / _panel.scale - kb - 16f;          // 키보드 위 여유 16
+                    if (bottom > limit) target = bottom - limit;
+                }
+            }
+#endif
+            if (Mathf.Abs(target - _kbShift) < 0.5f && target == 0 && _kbShift == 0) return;
+            _kbShift = Mathf.Lerp(_kbShift, target, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 14f));
+            if (Mathf.Abs(_kbShift - target) < 0.5f) _kbShift = target;
+            _host[0].style.translate = new Translate(0, -_kbShift);
         }
 
         /// <summary>세로·가로 스타일과 크기 맞추기</summary>
@@ -117,6 +147,8 @@ namespace Touching.Phone.UI
         {
             if (_host == null || i < 0 || i >= Order.Length) return;
             _index = i;
+            _usesCamera = Order[i] == "CameraPrep" || Order[i] == "DeviceCheck";
+            UpdateCamera();
             var vta = Resources.Load<VisualTreeAsset>("WeivUI/" + Order[i]);
             VisualElement tree = vta != null ? vta.Instantiate() : Placeholder(Titles[i], i - 1, i + 1 < Order.Length ? i + 1 : -1);
             Mount(tree);
@@ -128,11 +160,21 @@ namespace Touching.Phone.UI
         void ShowMount()
         {
             if (_host == null) return;
+            _usesCamera = true; UpdateCamera();
             var m = new MountScreen(_theme, GetComponent<Touching.Phone.Net.PoseSender>(), () => Show(6));
             Mount(m.Root);
             _mount = m;
             m.Enter();
             _onLeave = () => { m.Leave(); _mount = null; };
+        }
+
+        /// <summary>
+        /// 카메라·관절 계산은 06·07·거치 모드에서만 (또는 개발자 화면을 볼 때). 01~05에서는 꺼서 발열을 줄인다 (11/21)
+        /// </summary>
+        void UpdateCamera()
+        {
+            var runner = GetComponent<Touching.Phone.Pose.RtmwCoreMLRunner>();
+            if (runner != null) runner.SetCameraNeeded(_usesCamera || DevHud);
         }
 
         /// <summary>앱이 뒤로 가면 거치 모드 밝기를 되돌리고, 돌아오면 다시 낮춤</summary>
@@ -146,6 +188,7 @@ namespace Touching.Phone.UI
         void ShowPlaceholder(string title, int back)
         {
             if (_host == null) return;
+            _usesCamera = false; UpdateCamera();
             Mount(Placeholder(title + " · 준비 중", back, -1));
         }
 
@@ -156,6 +199,7 @@ namespace Touching.Phone.UI
             leave?.Invoke();
             _onLayout = null;
             _host.Clear();
+            _kbShift = 0;
             tree.style.position = Position.Absolute;
             tree.StretchToParentSize();
             _host.Add(tree);
@@ -255,7 +299,9 @@ namespace Touching.Phone.UI
                 {
                     // 내 카메라 칸에 센터 스테이지 영상을 쓰는 동안만 Swift가 영상을 만든다 (떠날 때 끔)
                     var runner = GetComponent<Touching.Phone.Pose.RtmwCoreMLRunner>();
-                    if (runner != null) { runner.RequestCenterStageTexture(true); _onLeave = () => runner.RequestCenterStageTexture(false); }
+                    if (runner != null) runner.RequestCenterStageTexture(true);
+                    Touching.Phone.Net.PhoneMic.Use(true);       // 입력 레벨 (결정 0014)
+                    _onLeave = () => { if (runner != null) runner.RequestCenterStageTexture(false); Touching.Phone.Net.PhoneMic.Use(false); };
                     var check = new DeviceCheckScreen(tree, runner, () => Show(4), () => Show(5), title => ShowPlaceholder(title, 6), ShowMount);
                     _onLayout = check.Arrange;
                     break;
@@ -263,6 +309,8 @@ namespace Touching.Phone.UI
                 case "CameraPrep":
                 {
                     // 전신 인식 %·뼈대는 이 오브젝트의 RTMW 결과로, 카메라 Off는 관절 전송을 멈춤 (PoseSender.Paused)
+                    Touching.Phone.Net.PhoneMic.Use(true);       // 소리 크기 점 (처음이면 iOS가 마이크 권한을 물음)
+                    _onLeave = () => Touching.Phone.Net.PhoneMic.Use(false);
                     var prep = new CameraPrepScreen(tree, GetComponent<Touching.Phone.Pose.RtmwCoreMLRunner>(), () => Show(4), () => Show(6));
                     _onLayout = prep.Arrange;
                     break;
@@ -270,10 +318,8 @@ namespace Touching.Phone.UI
             }
         }
 
-        static void Click(VisualElement e, System.Action a)
-        {
-            if (e != null) e.AddManipulator(new Clickable(a));
-        }
+        /// <summary>누르기 (UiKit.Tap: 터치를 붙잡지 않아 스크롤을 막지 않음)</summary>
+        static void Click(VisualElement e, System.Action a) => UiKit.Click(e, a);
 
         /// <summary>아직 만들지 않은 화면 자리 (이전·다음으로 흐름만 확인)</summary>
         VisualElement Placeholder(string titleText, int prev, int next)

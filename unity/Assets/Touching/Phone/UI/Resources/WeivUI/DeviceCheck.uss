@@ -12,6 +12,7 @@
 /* 그림 (.glass · .hot · .img는 Theme.uss) */
 .i-icon-back { background-image: url("../../Images/icon_back.png"); }
 .i-stage-bg { background-image: url("../../Images/stage_bg.png"); }
+.i-stage-bg-tall { background-image: url("../../Images/stage_bg_tall.png"); }
 .i-card-consent { background-image: url("../../Images/card_consent.png"); }
 .i-btn-primary { background-image: url("../../Images/btn_primary.png"); }
 .i-btn-primary-shadow { background-image: url("../../Images/btn_primary_shadow.png"); }

@@ -60,7 +60,7 @@
         <!-- 초대 코드 (선택) -->
         <ui:Label text="초대 코드 (선택)" class="abs ob__label role__invite-label f-noto-m c-dim" />
         <ui:VisualElement class="role__invite">
-            <ui:TextField name="invite" class="invite-field f-outfit-sb" max-length="12" />
+            <ui:TextField name="invite" class="invite-field f-outfit-sb" max-length="12" hide-mobile-input="true" />
             <ui:Label name="invite-hint" text="WEIV-0000" class="role__invite-hint f-outfit-sb" picking-mode="Ignore" />
         </ui:VisualElement>
 

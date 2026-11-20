@@ -141,3 +141,7 @@ Label { margin: 0; padding: 0; white-space: nowrap; }
 
 /* 그림 상자 (그림 이름 클래스는 각 화면 .uss) */
 .img { -unity-background-scale-mode: stretch-to-fill; }
+
+/* 누르는 동안 (UiKit.Tap이 .pressed를 붙임. Unity Clickable의 :active 대신) */
+.pressed { opacity: 0.85; }
+.hot.pressed { opacity: 1; background-color: rgba(255, 255, 255, 0.06); }

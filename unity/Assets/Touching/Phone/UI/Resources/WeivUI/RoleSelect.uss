@@ -77,7 +77,9 @@
     padding-left: 22px; padding-right: 22px;
     font-size: 15px; letter-spacing: 1.5px; color: #F4F4F1; -unity-text-align: middle-left;
     --unity-cursor-color: #BCD77A;
+    justify-content: center;          /* 폰: 글자 상자가 위에 붙지 않게 세로 가운데 (11/21 폰 확인) */
 }
+.invite-field .unity-text-element { -unity-text-align: middle-left; }
 .role__invite-hint { position: absolute; left: 22px; top: 14px; font-size: 15px; letter-spacing: 1.5px; color: rgba(244, 244, 241, 0.3); }
 
 .role__cta { left: 16px; top: 774px; }

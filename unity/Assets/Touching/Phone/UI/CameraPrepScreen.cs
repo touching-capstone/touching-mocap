@@ -13,7 +13,7 @@ namespace Touching.Phone.UI
     /// - 전신 인식 %: 폰이 지금 계산하는 RTMW 결과로, 몸 17점 중 잘 보이는 점의 비율. 다이얼 눈금 72개가 그만큼 진해진다
     /// - 가운데 원: 내 뼈대를 실시간으로 (사람이 안 보이면 옅은 예시 자세)
     /// - 카메라 스위치: Off면 관절·영상을 노트북으로 보내지 않음 (<see cref="PoseSender.Paused"/>, 계산은 계속)
-    /// - 마이크 스위치: 지금은 표시만 (소리 크기 점도 Figma 그대로 고정)
+    /// - 마이크 스위치·소리 크기 점: 실제 폰 마이크 (결정 0014, <see cref="PhoneMic"/>). 처음 들어오면 iOS가 마이크 권한을 묻는다
     /// - ✕·뒤로 → 05 홈, ✓ → 07 장비 확인. 가로 Figma에는 아래 버튼 줄이 없어 오른쪽 칸 아래에 같은 줄을 둔다
     /// </summary>
     public class CameraPrepScreen
@@ -27,8 +27,9 @@ namespace Touching.Phone.UI
         readonly PrepDial _dial;
         readonly PrepSkeleton _skel;
         readonly Label _pct;
-        readonly Label _camSub;
+        readonly Label _camSub, _pctSign, _offNote;
         readonly VisualElement[] _micDots = new VisualElement[20];
+        readonly Label _micNote;
         int _lastSeq;
         float _lastSeqTime = -10f, _shownPct;
 
@@ -50,24 +51,27 @@ namespace Touching.Phone.UI
             _dial = new PrepDial(); Pos(_dial, 51, 88, 255, 255); _card.Add(_dial);
             Img(_card, 115 - 60, 152 - 60, 127.27f + 120, 127.27f + 120, "prep_knob");
             _skel = new PrepSkeleton(Ink3); Pos(_skel, 115, 152, 127.27f, 127.27f); _card.Add(_skel);
+            _offNote = CT(_card, 115, 152, 127.27f, 127.27f, "카메라가\n꺼져 있습니다", "m", 12.5f, C(0x0E0D13, 0.55f), -0.125f);   // 카메라 Off일 때 원 안 안내
+            _offNote.style.whiteSpace = WhiteSpace.Normal;
+            _offNote.style.display = DisplayStyle.None;
             var chip = Box(_card, 122, 355, 112.87f, 30.54f); Radius(chip, 15.27f); chip.style.backgroundColor = White(0.5f);
             chip.style.flexDirection = FlexDirection.Row; chip.style.alignItems = Align.Center; chip.style.justifyContent = Justify.Center;
             chip.Add(Lbl("전신 인식", "r", 11.36f, Ink3, -0.136f));
             _pct = Lbl("0", "b", 12.22f, Ink3, 0, outfit: true); _pct.style.marginLeft = 6; chip.Add(_pct);
-            var pc = Lbl("%", "r", 12.22f, Ink3, 0, outfit: true); pc.style.marginLeft = 4; chip.Add(pc);
+            _pctSign = Lbl("%", "r", 12.22f, Ink3, 0, outfit: true); _pctSign.style.marginLeft = 4; chip.Add(_pctSign);
 
             // ── 카메라·마이크 칸 (세로 18,553 · 357×130) ──
             _tiles = Section(screen, 357.08f, 130.32f);
             var t1 = Box(_tiles, 0, 0, 173, 130, "glass"); Radius(t1, 26.47f); t1.style.backgroundColor = White(0.06f);
             T(t1, 18, 31.5f, "카메라", "r", 12.31f, Ink2Alpha(0.95f), -0.148f);
             _camSub = T(t1, 18, 99, "", "r", 11.36f, Dim, -0.136f);
-            new PrepSwitch(t1, 79, 17, !PoseSender.Paused, on => { PoseSender.Paused = !on; CamSub(); });
+            new PrepSwitch(t1, 79, 17, !RtmwCoreMLRunner.CameraOff, on => { _runner?.SetCameraOn(on); PoseSender.Paused = !on; CamSub(); });
             CamSub();
             var t2 = Box(_tiles, 184, 0, 173, 130, "glass"); Radius(t2, 26.47f); t2.style.backgroundColor = White(0.06f);
             T(t2, 17, 31.5f, "마이크", "r", 12.31f, Ink2Alpha(0.95f), -0.148f);
             for (int i = 0; i < 20; i++) _micDots[i] = Circle(t2, 18 + 6.947f * i, 99, 4.29f, Green);
-            new PrepSwitch(t2, 78, 17, true, MicDots);   // 마이크는 표시만 (실제 마이크는 아직 안 씀)
-            MicDots(true);
+            _micNote = T(t2, 18, 92, "", "r", 11.36f, Dim, -0.136f);       // 권한 없음 등 (점 대신)
+            new PrepSwitch(t2, 78, 17, PhoneMic.Enabled, PhoneMic.SetEnabled);
 
             // ── 아래 버튼 줄 (세로 화면 아래 393×79 · Figma y 773) ──
             _fade = Img(_footer, 0, 0, 393, 79, "prep_fade");
@@ -119,12 +123,20 @@ namespace Touching.Phone.UI
             return h;
         }
 
-        void CamSub() => _camSub.text = PoseSender.Paused ? "노트북으로 보내지 않음" : "3D 자세 추정";
+        void CamSub() => _camSub.text = RtmwCoreMLRunner.CameraOff ? "카메라 꺼짐 · 인식 멈춤" : "3D 자세 추정";
 
-        void MicDots(bool on)
+        /// <summary>소리 크기 점 20개 = 실제 입력 레벨. 권한이 없으면 점 대신 안내</summary>
+        void MicDots()
         {
+            PhoneMic.Poll();
+            int lit = PhoneMic.LitDots(_micDots.Length);
+            string note = PhoneMic.State == -1 ? "마이크 권한 없음 · 설정에서 허용" : PhoneMic.State == -2 ? "마이크를 켜지 못함" : "";
+            _micNote.text = note;
             for (int i = 0; i < _micDots.Length; i++)
-                _micDots[i].style.opacity = on && i < 10 ? 1f : 0.22f;
+            {
+                _micDots[i].style.display = note.Length > 0 ? DisplayStyle.None : DisplayStyle.Flex;
+                _micDots[i].style.opacity = i < lit ? 1f : 0.22f;
+            }
         }
 
         // ───────────── 배치 ─────────────
@@ -155,6 +167,15 @@ namespace Touching.Phone.UI
         void Tick()
         {
             float now = Time.unscaledTime;
+            MicDots();
+            // 카메라 Off: 인식 화면도 꺼짐 (뼈대 숨김, 다이얼 비움, "꺼짐")
+            bool off = RtmwCoreMLRunner.CameraOff;
+            _skel.style.display = off ? DisplayStyle.None : DisplayStyle.Flex;
+            _offNote.style.display = off ? DisplayStyle.Flex : DisplayStyle.None;
+            _pctSign.style.display = off ? DisplayStyle.None : DisplayStyle.Flex;
+            _pct.EnableInClassList("f-outfit-b", !off);       // "꺼짐"은 한글이라 Noto (Outfit에는 한글이 없음)
+            _pct.EnableInClassList("f-noto-b", off);
+            if (off) { _shownPct = 0; _dial.Percent = 0; _pct.text = "꺼짐"; return; }
             bool fresh = false;
             int visible = 0;
             if (_runner != null && _runner.Seq > 0)
@@ -221,7 +242,10 @@ namespace Touching.Phone.UI
         }
     }
 
-    /// <summary>가운데 원 안의 뼈대 (몸 17점, COCO 순서). 원 크기에 맞춰 키우고 가운데 둔다</summary>
+    /// <summary>
+    /// 가운데 원 안의 뼈대 (몸 17점, COCO 순서). 원 크기에 맞춰 키우고 가운데 둔다.
+    /// 카메라가 본 그대로 그린다 (거울 아님)
+    /// </summary>
     public class PrepSkeleton : VisualElement
     {
         static readonly int[] Bones = { 5, 7, 7, 9, 6, 8, 8, 10, 5, 6, 5, 11, 6, 12, 11, 12, 11, 13, 13, 15, 12, 14, 14, 16 };
@@ -294,7 +318,7 @@ namespace Touching.Phone.UI
             for (int i = 0; i < 17; i++)
             {
                 _on[i] = on[i];
-                _target[i] = center + (src[i] - mid) * k;
+                _target[i] = center + (src[i] - mid) * k;         // 카메라가 본 그대로 (거울로 뒤집지 않음, 11/21 범관 결정)
                 _pts[i] = snap || !_hasPts ? _target[i] : Vector2.Lerp(_pts[i], _target[i], 0.5f);
             }
             _hasPts = true;

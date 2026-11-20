@@ -102,6 +102,8 @@ namespace Touching.Phone.UI
             sv.verticalScrollerVisibility = ScrollerVisibility.Hidden;
             sv.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             sv.touchScrollBehavior = ScrollView.TouchScrollBehavior.Elastic;
+            // 옆으로 넘기는 칸 위에서 위아래로 밀면 바깥(화면 전체) 스크롤로 넘김 (11/21 폰: 카드 위에서 스크롤이 안 됨)
+            if (mode == ScrollViewMode.Horizontal) sv.nestedInteractionKind = ScrollView.NestedInteractionKind.ForwardScrolling;
         }
 
         static VisualElement Page(ScrollView sv, float w, float h, string cls)
@@ -109,6 +111,7 @@ namespace Touching.Phone.UI
             var page = new VisualElement();
             page.style.width = w;
             page.style.height = h;
+            page.style.flexShrink = 0;   // 안 그러면 화면 높이에 맞춰 줄어들어 맨 아래가 고정 버튼 뒤에서 스크롤이 멈춤 (11/21 07에서 확인)
             if (cls != null) page.AddToClassList(cls);
             sv.Add(page);
             return page;
