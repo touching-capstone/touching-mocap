@@ -12,6 +12,11 @@
 //   StartRecording(경로): 받은 패킷을 그대로 파일(.tmr)에 적는다 (PhoneRecording.cs). 받기는 그대로 계속된다
 //   StartReplay(경로):    소켓 대신 녹화 파일을 녹화 때와 같은 간격으로 읽어 같은 길(OnPing·OnFrame)로 넣는다
 //   다시 틀 때는 시계도 녹화 때의 시계로 흐른다 → Frame2D.Time과 비교할 때는 LaptopClock.Now 대신 receiver.Now를 쓴다
+//
+// 폰 연결 인사 (HELLO, #116 · 결정 0012)
+//   SetConfirmCode("1234")를 부르면 "인사 필수"가 된다: 그 확인 번호로 인사한 폰의 Ping·Frame2D만 받는다.
+//   부르지 않으면(기본) 지금까지처럼 인사 없이 다 받는다 (예전 폰 앱 · 다시 틀기 · 개발용)
+//   카메라 번호 하나는 폰 하나(주소+포트)가 차지한다. 그 폰이 OwnerHoldSec 동안 조용하면 다른 폰이 가져갈 수 있다
 using System;
 using System.Diagnostics;
 using System.Net;
@@ -55,6 +60,8 @@ namespace Touching.Sources
         /// <summary>폰 처리 시간 (ms, RTMW 포함): 찍은 시각 → 보내기 직전. 최근 1초 평균이라 지연과 바로 비교할 수 있다 (지연 ≥ 폰 처리여야 정상)</summary>
         public float ProcessMs;
         public bool PersonFound;
+        /// <summary>이 번호를 인사(HELLO)로 차지한 폰이 있는가</summary>
+        public bool HelloOk;
         public int Width, Height;
         public float Fx;
 
@@ -71,8 +78,43 @@ namespace Touching.Sources
         /// <summary>순서가 뒤바뀐 프레임이 이만큼 연속으로 오면 폰이 다시 시작한 것으로 본다</summary>
         const int RestartAfterOld = 30;
 
-        /// <summary>0이 아니면 이 세션 코드의 프레임만 받는다 (QR 단계에서 넣는다)</summary>
+        /// <summary>번호를 차지한 폰이 이 시간(초) 넘게 조용하면 다른 폰이 그 번호로 인사할 수 있다</summary>
+        public const double OwnerHoldSec = 2.0;
+        /// <summary>1초에 이만큼까지만 틀린 인사에 답한다 (확인 번호를 마구 넣어 보는 것 막기)</summary>
+        const int MaxBadHelloPerSec = 5;
+        /// <summary>인사 안 한 폰에게 "다시 인사하세요" 답장을 보내는 최소 간격 (초)</summary>
+        const double RejectAckEverySec = 0.3;
+
+        /// <summary>
+        /// 0이 아니면 이 세션 번호의 프레임만 받는다. 인사 답장에 실어 폰에게 알려 준다.
+        /// 인사 필수인데 0이면 SetConfirmCode가 난수로 정한다
+        /// </summary>
         public volatile ushort Session;
+
+        /// <summary>0이 아니면 인사의 방 번호가 이것과 같아야 한다 (방 코드 단계 #120)</summary>
+        public volatile uint Room;
+
+        /// <summary>인사(HELLO)를 한 폰만 받는가</summary>
+        public bool HelloRequired => confirmCode >= 0;
+
+        /// <summary>
+        /// 확인 번호를 정한다 → 인사 필수. null·빈 문자열이면 인사 없이 받는다(기본).
+        /// 번호를 바꿔도 이미 붙은 폰은 그대로 둔다 (새로 붙는 폰만 새 번호). 숫자가 아니면 false
+        /// </summary>
+        public bool SetConfirmCode(string code)
+        {
+            if (string.IsNullOrWhiteSpace(code)) { confirmCode = -1; return true; }
+            if (!Hello.TryParseCode(code, out uint v)) return false;
+            if (Session == 0)
+            {
+                var b = new byte[2];
+                using (var rng = System.Security.Cryptography.RandomNumberGenerator.Create())
+                    do rng.GetBytes(b); while (b[0] == 0 && b[1] == 0);
+                Session = (ushort)(b[0] | (b[1] << 8));
+            }
+            confirmCode = (int)v;
+            return true;
+        }
 
         public volatile string Status = "대기";
         public bool Running => running;
@@ -100,6 +142,10 @@ namespace Touching.Sources
         /// <summary>형식이 다른 패킷 수 (버전이 다른 폰 앱 등)</summary>
         public int Unknown => unknown;
         public int WrongSession => wrongSession;
+        /// <summary>거절한 인사 수 (확인 번호 틀림 · 번호 겹침 등)</summary>
+        public int HelloRejected => helloRejected;
+        /// <summary>인사를 안 한 폰이 보내서 버린 패킷 수 (인사 필수일 때)</summary>
+        public int NotHello => notHello;
         public int Errors => errors;
 
         sealed class Cam
@@ -110,6 +156,8 @@ namespace Touching.Sources
             public int OldInARow;
             public IPAddress Addr;
             public string AddrText = "";
+            public IPAddress OwnerAddr;      // 인사로 이 번호를 차지한 폰
+            public int OwnerPort;
             public double LastRecv;
             // 1초 창
             public int WinFrames, WinLat, WinLost;
@@ -122,7 +170,10 @@ namespace Touching.Sources
         Socket sock;
         Thread thread;
         volatile bool running;
-        int unknown, wrongSession, errors;
+        int unknown, wrongSession, errors, helloRejected, notHello;
+        volatile int confirmCode = -1;       // -1 = 인사 없이 받음
+        int badHelloInWin;
+        double lastRejectAck;
         double winStart;
         volatile PhoneRecordingWriter writer;
         volatile bool replaying;
@@ -159,7 +210,7 @@ namespace Touching.Sources
             lock (gate)
             {
                 for (int i = 0; i < MaxCams; i++) Clear(cams[i]);
-                unknown = wrongSession = errors = 0;
+                unknown = wrongSession = errors = helloRejected = notHello = 0;
                 winStart = LaptopClock.Now;
             }
             running = true;
@@ -240,7 +291,7 @@ namespace Touching.Sources
             lock (gate)
             {
                 for (int i = 0; i < MaxCams; i++) Clear(cams[i]);
-                unknown = wrongSession = errors = 0;
+                unknown = wrongSession = errors = helloRejected = notHello = 0;
                 winStart = replayT0;
             }
             replaying = true;
@@ -329,7 +380,7 @@ namespace Touching.Sources
         void Loop()
         {
             var buf = new byte[PhoneRecordingFormat.MaxPacket];
-            var pong = new byte[ClockSync.PongSize];
+            var pong = new byte[Math.Max(ClockSync.PongSize, Hello.AckSize)];   // Pong과 인사 답장에 같이 쓴다
             EndPoint from = new IPEndPoint(IPAddress.Any, 0);
             var s = sock;
             while (running)
@@ -358,8 +409,10 @@ namespace Touching.Sources
         void Handle(byte[] buf, int n, double t1, IPEndPoint from, Socket reply, byte[] pong)
         {
             bool known = true;
+            bool strict = reply != null && HelloRequired;   // 다시 틀 때는 인사를 따지지 않는다
             if (ClockSync.IsPing(buf, n))
             {
+                if (strict && !IsOwner(ClockSync.CamOf(buf), from)) { Reject(ClockSync.CamOf(buf), t1, from, reply, pong); return; }
                 if (reply != null)
                 {
                     ClockSync.WritePong(buf, pong, t1, LaptopClock.Now);
@@ -367,12 +420,94 @@ namespace Touching.Sources
                 }
                 OnPing(buf, t1, from);
             }
-            else if (Frame2DCodec.TryDecode(buf, n, decoded)) OnFrame(decoded, t1, from);
+            else if (Frame2DCodec.TryDecode(buf, n, decoded))
+            {
+                if (strict && !IsOwner(decoded.Cam, from)) { Reject(decoded.Cam, t1, from, reply, pong); return; }
+                OnFrame(decoded, t1, from);
+            }
+            else if (Hello.IsHello(buf, n))
+            {
+                if (reply != null) OnHello(buf, n, t1, from, reply, pong);
+                return;                                     // 인사는 녹화하지 않는다 (확인 번호가 들어 있다)
+            }
             else { Interlocked.Increment(ref unknown); known = false; }
 
             // 녹화: 아는 패킷만, 받은 그대로 (세션이 달라 버린 것·늦게 온 것도 적는다 — 나중에 분석할 수 있게)
             var w = writer;
             if (known && w != null) w.Write(t1, from, buf, n);
+        }
+
+        /// <summary>인사를 확인하고 답장한다: 확인 번호 → 방 번호 → 카메라 번호(범위·겹침) 순</summary>
+        void OnHello(byte[] buf, int n, double t1, IPEndPoint from, Socket reply, byte[] ack)
+        {
+            HelloResult result;
+            byte cam = buf[3];
+            uint nonce = 0;
+            if (!Hello.TryReadHello(buf, n, out cam, out uint room, out uint code, out nonce))
+            {
+                cam = buf[3];
+                result = HelloResult.VersionMismatch;
+            }
+            else
+            {
+                int want = confirmCode;
+                uint wantRoom = Room;
+                if (want >= 0 && code != (uint)want) result = HelloResult.WrongCode;
+                else if (wantRoom != 0 && room != wantRoom) result = HelloResult.WrongRoom;
+                else if (cam == 0 || cam >= MaxCams) result = HelloResult.BadCam;
+                else
+                {
+                    lock (gate)
+                    {
+                        var c = cams[cam];
+                        bool mine = IsOwnerLocked(c, from);
+                        bool held = c.OwnerAddr != null && !mine && t1 - c.LastRecv <= OwnerHoldSec;
+                        if (held) result = HelloResult.CamInUse;
+                        else
+                        {
+                            // 같은 폰이 번호를 바꿔서 다시 인사했으면 예전 번호를 놓는다
+                            for (int i = 0; i < MaxCams; i++)
+                                if (i != cam && IsOwnerLocked(cams[i], from)) { cams[i].OwnerAddr = null; cams[i].S.HelloOk = false; }
+                            if (!mine)
+                            {
+                                // 다른 폰이 이어받음: 프레임 번호가 1부터 다시 오므로 번호 기억을 지운다
+                                c.HasSeq = false; c.OldInARow = 0;
+                                c.OwnerAddr = from.Address; c.OwnerPort = from.Port;
+                            }
+                            c.S.HelloOk = true;
+                            Touch(c, t1, from);
+                            result = HelloResult.Ok;
+                        }
+                    }
+                }
+            }
+            if (result != HelloResult.Ok)
+            {
+                // 틀린 인사에는 1초에 몇 번만 답한다 (나머지는 조용히 버림)
+                Interlocked.Increment(ref helloRejected);
+                if (Interlocked.Increment(ref badHelloInWin) > MaxBadHelloPerSec) return;
+            }
+            Hello.WriteAck(ack, cam, result, result == HelloResult.Ok ? Session : (ushort)0, nonce);
+            reply.SendTo(ack, 0, Hello.AckSize, SocketFlags.None, from);
+        }
+
+        bool IsOwner(int cam, IPEndPoint from)
+        {
+            if ((uint)cam >= MaxCams) return false;
+            lock (gate) return IsOwnerLocked(cams[cam], from);
+        }
+
+        static bool IsOwnerLocked(Cam c, IPEndPoint from) =>
+            c.OwnerAddr != null && c.OwnerPort == from.Port && c.OwnerAddr.Equals(from.Address);
+
+        /// <summary>인사 안 한 폰의 패킷: 버리고, 가끔 "다시 인사하세요"(SessionEnded)라고 알려 준다 (노트북을 다시 켠 경우 폰이 스스로 다시 붙게)</summary>
+        void Reject(int cam, double t1, IPEndPoint from, Socket reply, byte[] ack)
+        {
+            Interlocked.Increment(ref notHello);
+            if (t1 - lastRejectAck < RejectAckEverySec) return;
+            lastRejectAck = t1;
+            Hello.WriteAck(ack, (byte)cam, HelloResult.SessionEnded, 0, 0);
+            reply.SendTo(ack, 0, Hello.AckSize, SocketFlags.None, from);
         }
 
         void OnPing(byte[] ping, double t1, EndPoint from)
@@ -464,6 +599,7 @@ namespace Touching.Sources
                     c.WinFrames = 0; c.WinLat = 0; c.WinLost = 0; c.WinLatSum = 0; c.WinLatMin = 0; c.WinProcSum = 0;
                 }
                 winStart = now;
+                Interlocked.Exchange(ref badHelloInWin, 0);
                 Status = any ? "받는 중" : "포트 " + Port + "에서 기다리는 중";
             }
         }
@@ -473,6 +609,7 @@ namespace Touching.Sources
             c.HasNew = c.HasSeq = false;
             c.LastSeq = 0; c.OldInARow = 0;
             c.Addr = null; c.AddrText = "";
+            c.OwnerAddr = null; c.OwnerPort = 0;
             c.LastRecv = 0;
             c.WinFrames = c.WinLat = c.WinLost = 0; c.WinLatSum = c.WinLatMin = c.WinProcSum = 0;
             c.S = default(PhoneCamStatus);
