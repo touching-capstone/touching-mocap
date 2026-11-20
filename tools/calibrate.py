@@ -5,10 +5,14 @@
 
   .venv/bin/python tools/calibrate.py data/recordings/rec_..._보정용.tmr --height 1.75
   .venv/bin/python tools/calibrate.py rec.tmr --dist 1 2 4.31          # 줄자로 잰 1번↔2번 카메라 거리(m)로 크기를 맞춤 (더 정확)
+  .venv/bin/python tools/calibrate.py rec.tmr --rig 1.20 3.00           # 줄자로 잰 배치: 렌즈 높이가 모두 1.20m, 가운데에서 모두 3.00m (가장 정확)
   .venv/bin/python tools/calibrate.py rec.tmr --truth data/calibration/fake_truth.json   # 가짜 장면: 정답과 비교
 
 결과: <녹화 이름>.cameras.json  (Unity의 PhoneMocap이 읽는다. 형식은 shared/schema/README.md 2번)
 세계 좌표: 미터, +Y 위(사람이 선 방향), 원점 = 사람이 움직인 곳의 가운데 바닥, +Z = 1번(정면) 카메라 쪽, 오른손 좌표계.
+
+크기·위·원점을 정하는 방법 (정확한 순서): --rig(잰 배치) > --dist(잰 거리 하나, 위·바닥은 사람으로) > --height(키, 위·바닥도 사람으로)
+  사람으로 정하면 키 추정 ±수 %, 서 있는 자세에 따라 위 방향이 2~3° 기울 수 있다 (11/16 스튜디오: 크기 2%, 기울기 2.7°)
 
 순서: ① 시각 맞추기(기준 카메라의 찍은 시각으로 다른 카메라 2D를 앞뒤 프레임에서 보간) ② 카메라 쌍의 관계(Essential, RANSAC)
      ③ 셋째 카메라는 이미 구한 3D 점으로(PnP) ④ 전체 다듬기(bundle adjustment) ⑤ 크기(키 또는 잰 거리) ⑥ 바닥·방향 정하기
@@ -146,6 +150,8 @@ def main():
     ap.add_argument("--out", help="결과 파일 (기본: <녹화>.cameras.json)")
     ap.add_argument("--height", type=float, default=1.70, help="보정용 녹화에 나온 사람의 키 (m). 크기를 맞추는 데 쓴다")
     ap.add_argument("--dist", nargs=3, metavar=("카메라A", "카메라B", "미터"), help="줄자로 잰 두 카메라 사이 거리. 주면 키 대신 이것으로 크기를 맞춘다")
+    ap.add_argument("--rig", nargs=2, type=float, metavar=("렌즈높이", "가운데거리"),
+                    help="줄자로 잰 배치 (m): 카메라 3대의 렌즈 높이가 모두 같고, 가운데에서 거리도 모두 같을 때. 크기·위 방향·원점을 이 값으로 정한다")
     ap.add_argument("--min-score", type=float, default=0.3, help="이 신뢰도보다 낮은 점은 안 쓴다 (패킷 값 0~1)")
     ap.add_argument("--max-gap", type=float, default=0.12, help="보간할 앞뒤 프레임의 최대 간격 (초)")
     ap.add_argument("--ref", type=int, default=1, help="기준 카메라 (정면 = 1)")
@@ -235,14 +241,30 @@ def main():
 
     centers = {k: -poses[k][0].T @ poses[k][1] for k in ids}
     # ⑤ 크기
-    if a.dist:
+    mid_sh, mid_hip = (body[:, L_SH] + body[:, R_SH]) / 2, (body[:, L_HIP] + body[:, R_HIP]) / 2
+    total = np.linalg.norm(mid_sh - mid_hip, axis=1) + (seg(L_HIP, L_KN) + seg(R_HIP, R_KN)) / 2 + (seg(L_KN, L_AN) + seg(R_KN, R_AN)) / 2
+    person_units = np.nanmedian(total) / SEGMENTS_OF_HEIGHT        # 사람 키 (아직 크기 모르는 단위)
+    rig = None
+    if a.rig:
+        if len(ids) != 3:
+            sys.exit(f"오류: --rig는 카메라 3대일 때만 됩니다 (지금 {ids})")
+        lens_h, radius = a.rig
+        p0, p1, p2 = (centers[k] for k in ids)
+        n = np.cross(p1 - p0, p2 - p0)
+        if np.linalg.norm(n) < 1e-6 * np.linalg.norm(p1 - p0) * np.linalg.norm(p2 - p0) + 1e-12:
+            sys.exit("오류: 카메라 3대가 한 줄에 있어 --rig를 쓸 수 없습니다")
+        # 세 카메라를 지나는 원의 중심 (세 점에서 같은 거리, 세 점의 평면 위)
+        u, v = p1 - p0, p2 - p0
+        cc = p0 + (np.cross(n, u) * (v @ v) - np.cross(n, v) * (u @ u)) / (2 * (n @ n))
+        scale = radius / np.linalg.norm(p0 - cc)
+        rig = (n / np.linalg.norm(n), cc * scale, lens_h)
+        how = f"잰 배치: 렌즈 높이 {lens_h}m · 가운데에서 {radius}m"
+    elif a.dist:
         ca, cb, meters = int(a.dist[0]), int(a.dist[1]), float(a.dist[2])
         scale = meters / np.linalg.norm(centers[ca] - centers[cb])
         how = f"잰 거리 {ca}↔{cb} = {meters}m"
     else:
-        mid_sh, mid_hip = (body[:, L_SH] + body[:, R_SH]) / 2, (body[:, L_HIP] + body[:, R_HIP]) / 2
-        total = np.linalg.norm(mid_sh - mid_hip, axis=1) + (seg(L_HIP, L_KN) + seg(R_HIP, R_KN)) / 2 + (seg(L_KN, L_AN) + seg(R_KN, R_AN)) / 2
-        scale = a.height * SEGMENTS_OF_HEIGHT / np.nanmedian(total)
+        scale = a.height / person_units
         how = f"키 {a.height}m"
     body *= scale
     for k in ids:
@@ -266,6 +288,35 @@ def main():
     hips = hips[np.isfinite(hips).all(axis=1)]
     center = hips.mean(axis=0)
     origin = center - up * (center @ up - ground)
+    # 바닥을 디딘 발 점들이 이루는 평면 → 위 방향을 한 번 더 구해 본다 (사람 자세와 무관한 확인용)
+    fh = body[:, 15:23] @ up
+    low = np.full(Nf, -1)
+    okf = np.isfinite(fh).any(axis=1)
+    low[okf] = np.nanargmin(fh[okf], axis=1)
+    pts = body[np.flatnonzero(okf), 15 + low[okf]]
+    pts = pts[np.abs(pts @ up - ground) < 0.05]
+    floor_n = None
+    if len(pts) >= 50:
+        _, sv, vt = np.linalg.svd(pts - pts.mean(axis=0), full_matrices=False)
+        if sv[1] > 0.08 * np.sqrt(len(pts)):              # 발이 한 줄로만 움직였으면 평면을 믿지 않는다
+            floor_n = vt[2] * np.sign(vt[2] @ up)
+    check = ""
+    if rig:
+        # 잰 배치: 위 = 카메라 3대가 놓인 평면에 수직, 원점 = 세 카메라에서 같은 거리인 점의 바로 아래 바닥
+        n, cc, lens_h = rig
+        if n @ up < 0:
+            n = -n
+        tilt = np.degrees(np.arccos(np.clip(n @ up, -1, 1)))
+        floor_person = ground - (cc @ n - lens_h)          # 사람 발로 본 바닥이 잰 바닥보다 얼마나 높은가
+        off = center - cc
+        off -= n * (off @ n)
+        check = (f"  [확인] 사람으로 본 값과 비교: 위 방향 {tilt:.1f}° 차이 · 발바닥 높이 {floor_person * 100:+.0f}cm (0에 가까워야 함) · "
+                 f"사람이 움직인 곳의 가운데가 원점에서 {np.linalg.norm(off) * 100:.0f}cm · 사람 키 추정 {person_units * scale:.2f}m")
+        if floor_n is not None:
+            ang = lambda a_, b_: np.degrees(np.arccos(np.clip(a_ @ b_, -1, 1)))
+            check += f"\n  [확인] 발이 디딘 바닥의 기울기: 잰 배치의 위와 {ang(floor_n, n):.1f}° · 사람이 선 방향과 {ang(floor_n, up):.1f}° (작은 쪽이 더 믿을 만함)"
+        up = n
+        origin = cc - up * lens_h
     z = centers[a.ref] - origin
     z -= up * (z @ up)
     z /= np.linalg.norm(z)
@@ -276,6 +327,10 @@ def main():
            "source": os.path.basename(a.recording), "created": datetime.datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
            "scale_from": how, "reproj_rms_px": round(float(rms), 2), "cameras": []}
     print(f"  크기 기준: {how}")
+    if check:
+        print(check)
+    else:
+        print(f"  사람 키 추정 {person_units * scale:.2f}m")
     for k in ids:
         R, t = poses[k]
         Rk = R @ Rw.T                                     # 세계 → 카메라 k
