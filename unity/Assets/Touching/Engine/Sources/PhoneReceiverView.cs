@@ -31,6 +31,10 @@ namespace Touching.Sources
         [Tooltip("상태 글씨 크기")]
         public int fontSize = 16;
 
+        [Header("폰 연결 (#116)")]
+        [Tooltip("비우면 인사 없이 다 받는다 (지금까지처럼). 숫자를 넣으면 이 확인 번호로 인사(HELLO)한 폰만 받는다. 연결 화면(C)은 SetConfirmCode로 넣는다")]
+        public string confirmCode = "";
+
         [Header("녹화 (#117)")]
         [Tooltip("녹화 파일 이름에 붙일 말 (예: 댄스1, 슈트_T자). 화면에서도 고칠 수 있다")]
         public string recordLabel = "";
@@ -61,10 +65,23 @@ namespace Touching.Sources
         void OnEnable()
         {
             Receiver = new PhoneReceiver { Session = (ushort)Mathf.Clamp(session, 0, 65535) };
+            if (!Receiver.SetConfirmCode(confirmCode)) Debug.LogWarning("[PhoneReceiverView] 확인 번호는 숫자만 됩니다: " + confirmCode);
             if (!string.IsNullOrWhiteSpace(replayFile)) Receiver.StartReplay(ResolvePath(replayFile.Trim()), replayLoop, replaySpeed);
             else Receiver.Start(port);
             myAddresses = LocalAddresses();
             nextRefresh = 0;
+        }
+
+        /// <summary>
+        /// 확인 번호를 정한다 (연결 화면이 부른다). 이때부터 이 번호로 인사(HELLO)한 폰만 받는다.
+        /// null·빈 문자열이면 인사 없이 받는다. 숫자가 아니면 false (바꾸지 않음)
+        /// </summary>
+        public bool SetConfirmCode(string code)
+        {
+            if (Receiver != null && !Receiver.SetConfirmCode(code)) return false;
+            if (Receiver == null && !string.IsNullOrWhiteSpace(code) && !Hello.TryParseCode(code, out _)) return false;
+            confirmCode = code ?? "";
+            return true;
         }
 
         void OnDisable()
@@ -196,6 +213,9 @@ namespace Touching.Sources
             if (shown == 0 && Receiver.Running) sb.Append("아직 아무 폰도 안 옴 (같은 와이파이인지, 방화벽 '허용'인지 확인)\n");
             if (Receiver.Unknown > 0) sb.Append("형식이 다른 패킷 ").Append(Receiver.Unknown).Append("개 (폰 앱 버전 확인)\n");
             if (Receiver.WrongSession > 0) sb.Append("다른 세션 패킷 ").Append(Receiver.WrongSession).Append("개 버림\n");
+            if (Receiver.HelloRequired) sb.Append("확인 번호로 인사한 폰만 받는 중\n");
+            if (Receiver.HelloRejected > 0) sb.Append("거절한 인사 ").Append(Receiver.HelloRejected).Append("번 (확인 번호 틀림 · 번호 겹침)\n");
+            if (Receiver.NotHello > 0) sb.Append("인사 안 한 폰의 패킷 ").Append(Receiver.NotHello).Append("개 버림\n");
             if (Receiver.Recording)
             {
                 sb.Append("● 녹화 중 ").Append(Receiver.RecordingSeconds.ToString("F1")).Append("초");

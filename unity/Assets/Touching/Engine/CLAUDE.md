@@ -18,14 +18,15 @@
 - `Retarget/BodycheckRetargeter.cs` — 17관절 → Unity Humanoid (몸통 기저 회전 + 팔다리 swing, 접지). 손목·발은 아직 회전 없음 (0007 1단계에서 추가)
 - `Retarget/MocapJoints.cs` — 133점 → 17관절 (손·발 점은 0007에서 추가), 머리 튐 제거(HeadReach 0.45m), 뼈 최대 길이 검사, 못 잡은 관절은 부모 기준 직전 벡터 유지. 양 귀가 잠깐(6프레임 이하) 빠지면 직전 목 방향 유지, 오래 빠지면 한쪽 귀·코 대체 계산 + 학습한 차이 보정 (#28)
 - `Sources/MocapStream*.cs` — mocap.py 웹소켓 수신 (개발용 입력)
-- `Sources/PhoneReceiver.cs` — 폰 UDP 수신 (9870, 결정 0004, #32). 순수 C#. Ping에 받은 스레드에서 바로 Pong, Frame2D는 카메라별 최근 1개만 남김(`TryTake`), 카메라별 fps·빠짐·시계 오차·지연(`GetStatus`). 노트북 시계는 `LaptopClock.Now`(Stopwatch) 하나만 쓴다. 카메라 번호는 0~7을 받고 폰 앱은 1~3을 쓴다
-- `Sources/PhoneReceiverView.cs` — 위 수신기를 켜고 상태를 화면에 보여 주는 컴포넌트. 폰 없이 시험: `python3 tools/fake_phone.py --cams 1,2,3`. 화면의 "● 녹화 시작"으로 녹화, Inspector `Replay File`에 `.tmr`을 넣으면 폰 대신 그 녹화를 튼다
+- `Sources/PhoneReceiver.cs` — 폰 UDP 수신 (9870, 결정 0004, #32). 순수 C#. Ping에 받은 스레드에서 바로 Pong, Frame2D는 카메라별 최근 1개만 남김(`TryTake` = 3D 계산용, 가져가면 지워짐 · `TryPeek` = 화면처럼 보기만 할 때, 지우지 않음 #143). 렌즈 값(fx·fy)이 0인 프레임은 버림(`BadLens`), 카메라별 fps·빠짐·시계 오차·지연(`GetStatus`). 노트북 시계는 `LaptopClock.Now`(Stopwatch) 하나만 쓴다. 카메라 번호는 0~7을 받고 폰 앱은 1~3을 쓴다. **폰 연결 인사(HELLO, 결정 0012, #116)**: `SetConfirmCode("1234")`를 부르면 그 확인 번호로 인사한 폰(주소+포트)의 패킷만 받고, 승인 답장에 세션 번호를 실어 준다(번호 겹침·틀린 번호는 거절, 인사 안 한 폰에는 "다시 인사하세요"). 부르지 않으면 인사 없이 다 받는다. 형식은 `Core/Capture/Hello.cs`
+- `Sources/PhoneReceiverView.cs` — 위 수신기를 켜고 상태를 화면에 보여 주는 컴포넌트. 폰 없이 시험: `python3 tools/fake_phone.py --cams 1,2,3` (인사부터: `--code 1234`). 확인 번호는 Inspector `Confirm Code` 또는 `SetConfirmCode`(C의 연결 화면이 부른다). 화면의 "● 녹화 시작"으로 녹화, Inspector `Replay File`에 `.tmr`을 넣으면 폰 대신 그 녹화를 튼다
 - `Sources/PhoneRecording.cs` — 녹화 파일 `.tmr` 쓰기·읽기 (#117, 순수 C#). 받은 패킷을 그대로 + 받은 시각. 형식은 `shared/schema/README.md` 1-3. 저장 위치는 `data/recordings/`(git 제외). `PhoneReceiver.StartRecording` / `StopRecording` / `StartReplay`
 - **시계 주의**: Frame2D.Time과 비교할 때는 `LaptopClock.Now`가 아니라 **`receiver.Now`** 를 쓴다. 다시 틀 때는 녹화 때의 시계로 흐른다 (그래야 지연·시간 묶기가 녹화 때와 똑같이 나온다)
 - `Sources/PhoneReceiverPathCheck.cs` — 통로 확인 빌드(메뉴 `Touching > 빌드 > 시험용 (통로 확인)`, #125)에서만 수신기 화면을 자동으로 켠다. 주간 빌드·에디터에는 영향 없음
-- `Triangulate/` — **폰 3대 2D → 실시간 3D (#39)**. 순수 C# 3개 + 컴포넌트 1개
+- `Triangulate/` — **폰 3대 2D → 실시간 3D (#39)**. 순수 C# 4개 + 컴포넌트 1개
   - `FrameBundler.cs` — 같은 순간으로 묶기. 묶을 시각 = 가장 늦은 카메라의 최신 프레임 시각, 다른 카메라는 앞뒤 두 프레임에서 2D를 보간 (예전 계획의 "50ms 묶음"을 대신한다 — 기다리지 않아서 지연이 없다)
   - `Triangulator.cs` — 카메라들이 본 방향(빛)이 가장 가깝게 만나는 점 (신뢰도 가중, 3×3 한 번). 다시 비춘 오차가 `maxErrorPx`를 넘으면 한 대씩 빼 보고, 2대뿐이면 버림
+  - `ViewSwitchBlend.cs` — 점을 푸는 카메라 조합이 바뀔 때(한 대가 잠깐 빠짐) 위치가 뚝 끊기지 않게 0.5초에 걸쳐 넘긴다 (#138). 3대로 푼 위치와 2대로 푼 위치가 2~3cm 달라서 필요. `PhoneMocap.switchBlendSec`, 0이면 끔
   - `CameraRig.cs` — 카메라 위치·방향. 값은 `tools/calibrate.py`가 보정용 녹화로 만든 `.cameras.json` (형식: `shared/schema/README.md` 2번)
   - `PhoneMocap.cs` — 수신 → 묶기 → 삼각측량(133점) → `MocapJoints.To17` → One Euro → `PoseFrame` → `RemoteAvatar.Push`. 보정 파일을 안 정하면 `data/` 아래 가장 최근 것, 캐릭터를 안 정하면 `FakePoseSource`가 움직이던 것을 물려받고 그 가짜 동작은 끈다
   - 시험: `python3 tools/fake_phone.py --cams 1,2,3 --scene` (정답을 아는 가짜 장면, `tools/fake_scene.py`). 가짜 장면에서 정답 카메라로 3D 오차 평균 0.6cm, 직접 보정한 카메라로 4cm (11/15)

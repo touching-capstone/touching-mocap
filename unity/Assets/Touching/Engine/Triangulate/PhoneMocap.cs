@@ -32,6 +32,8 @@ namespace Touching.Triangulate
         [Range(0f, 1f)] public float minScore = 0.3f;
         [Tooltip("구한 3D를 카메라에 다시 비췄을 때 이보다 어긋나면 그 카메라를 빼거나 점을 버린다 (px)")]
         public float maxErrorPx = 40f;
+        [Tooltip("점을 푸는 카메라 조합이 바뀔 때(한 대가 잠깐 빠짐) 위치가 뚝 끊기지 않게 이 시간에 걸쳐 넘긴다 (초). 0이면 끔")]
+        [Range(0f, 2f)] public float switchBlendSec = 0.5f;
 
         [Header("떨림 줄이기 (One Euro)")]
         public bool smooth = true;
@@ -71,6 +73,7 @@ namespace Touching.Triangulate
         readonly CameraRig rig = new CameraRig();
         readonly FrameBundler bundler = new FrameBundler();
         readonly Triangulator tri = new Triangulator();
+        readonly ViewSwitchBlend blend = new ViewSwitchBlend(Frame2D.Keypoints);
         readonly Frame2D take = new Frame2D();
         readonly float[] xyz = new float[K * 3];
         readonly bool[] held = new bool[N];
@@ -94,6 +97,7 @@ namespace Touching.Triangulate
             layout = MocapJoints.Layout.FromNames(names);
             for (int i = 0; i < filters.Length; i++) filters[i] = new OneEuro();
             bundler.Reset();
+            blend.Reset();
             hasPrev = false;
             LoadCameras();
             // 캐릭터를 안 정했으면: 가짜 동작(FakePoseSource)이 움직이던 캐릭터 = "내 캐릭터"를 물려받는다. 없으면 장면에서 찾는다
@@ -195,6 +199,7 @@ namespace Touching.Triangulate
         {
             int body = 0, solved = 0;
             double errSum = 0;
+            blend.Tau = switchBlendSec;
             for (int k = 0; k < K; k++)
             {
                 tri.Begin();
@@ -205,9 +210,11 @@ namespace Touching.Triangulate
                     if (!v.Valid || pose == null) continue;
                     float s = v.Kp[k * 3 + 2];
                     if (s < minScore) continue;
-                    tri.Add(pose, v.Kp[k * 3], v.Kp[k * 3 + 1], v.Fx, v.Fy, v.Cx, v.Cy, s);
+                    tri.Add(pose, v.Kp[k * 3], v.Kp[k * 3 + 1], v.Fx, v.Fy, v.Cx, v.Cy, s, cam);
                 }
-                if (tri.Solve(maxErrorPx, out double x, out double y, out double z, out double e, out int used))
+                bool ok = tri.Solve(maxErrorPx, out double x, out double y, out double z, out double e, out int used);
+                blend.Apply(k, tri, ok, time, ref x, ref y, ref z);
+                if (ok)
                 {
                     xyz[k * 3] = (float)x; xyz[k * 3 + 1] = (float)y; xyz[k * 3 + 2] = (float)z;
                     solved++; errSum += e;

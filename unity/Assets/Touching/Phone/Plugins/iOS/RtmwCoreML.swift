@@ -5,8 +5,8 @@
 //   C# Rtmw_Submit(AR 세션 주소)  ← 카메라 새 화면마다 (초당 60번)
 //     → ① ARKit에서 지금 화면을 직접 꺼냄 (영상 복사 없음)
 //     → 계산 중이면 버림 (쌓지 않음)
-//     → [뒤쪽 작업 줄] ②③ 세로로 돌리고 288×384로 줄이고 BGRA로 (GPU 한 번)
-//                      ④⑤ 모델 (색 맞추기는 모델 안, RGB) → ⑥ 가장 큰 칸 찾기
+//     → [뒤쪽 작업 줄] ②③ 똑바로 돌리고, 사람 칸만 잘라 288×384로 줄이고 BGRA로 (GPU 한 번, RtmwFraming.swift)
+//                      ④⑤ 모델 (색 맞추기는 모델 안, RGB) → ⑥ 가장 큰 칸 찾기 → 센서 좌표로 되돌림
 //   C# Rtmw_GetLatest(...)  ← 매 프레임 "새 결과 있어?" 확인
 // 영상은 기기 밖으로 나가지 않는다. Unity에 넘기는 것은 133×(x, y, 신뢰도) + 촬영 시각뿐.
 
@@ -33,9 +33,28 @@ final class RtmwState {
     // 결과 (뒤쪽 작업 줄이 쓰고 Unity가 읽음 → lock)
     static let lock = NSLock()
     static var busy = false
+    static var lastSubmittedTs: Double = 0    // 같은 카메라 화면을 두 번 넣지 않게 (촬영 시각으로 구분)
+    // #36 자동 넣기: Unity 화면 프레임과 상관없이 새 카메라 화면을 직접 확인해서 넣는다
+    static let autoQueue = DispatchQueue(label: "touching.rtmw.auto", qos: .userInteractive)
+    static var autoTimer: DispatchSourceTimer?
+    static weak var autoSession: ARSession?
     static var seq: Int32 = 0                 // 결과 번호 (새 결과마다 +1)
     static var dropped: Int32 = 0             // 계산 중이라 버린 화면 수
-    static var points = [Float](repeating: 0, count: kJoints * 3)   // x, y, 신뢰도 (x,y는 세로 1440×1920 기준 px)
+    static var points = [Float](repeating: 0, count: kJoints * 3)   // x, y, 신뢰도 (x,y는 센서 가로 1920×1440 기준 px, 폰 방향과 상관없음)
+    static var cropSensor = [Float](repeating: 0, count: 4)        // 이번 결과에 쓴 칸 (센서 좌표 x0, y0, x1, y1)
+    // 폰 방향·프레이밍 켬 (Unity가 바꾸고 작업 줄이 읽음 → lock)
+    static var rotationMode = -1              // -1 자동 (ARKit 중력으로), 0~3 고정
+    static var rotation = 1                   // 지금 쓰는 방향. RtmwRotate: 0 가로 · 1 세로 · 2 가로 반대 · 3 세로 거꾸로
+    static var rotCandidate = 1, rotCount = 0 // 자동: 새 방향이 이만큼 연속 나와야 바꿈 (흔들려도 깜빡이지 않게)
+    static var framingOn = true
+    static var framing = RtmwFraming()        // 작업 줄에서만 씀
+    static var framingRot = -1                // 작업 줄에서만: 칸을 정한 방향 (바뀌면 칸을 처음부터)
+    // 센터 스테이지 (RtmwCenterStage.swift): 영상통화용 가상 카메라. 관절 좌표와는 상관없음
+    static var centerStage = RtmwCenterStage()   // 작업 줄에서만
+    static var csRot = -1                        // 작업 줄에서만
+    static var csSensor = [Float](repeating: 0, count: 4)   // 가상 카메라 칸 (센서 좌표 x0, y0, x1, y1)
+    static var csFlags: Int32 = 0                // 1 다시 잡는 중, 2 급하게 따라가는 중
+    static var csViewOn = false                  // 센터 스테이지 영상 만들기 (켰을 때만 GPU를 씀)
     static var timestamp: Double = 0          // 촬영 시각 (ARFrame.timestamp, 초)
     static var prepMs: Double = 0             // ②③ 돌리기·줄이기
     static var inferMs: Double = 0            // ④⑤ 모델
@@ -99,29 +118,142 @@ public func Rtmw_SetComputeUnits(_ mode: Int32) {
 
 /// AR Foundation이 주는 세션 주소(XRSessionSubsystem.nativePtr)를 받아 지금 화면을 계산에 넣는다.
 /// 반환: 1 = 넣음, 0 = 계산 중이라 버림, -1 모델 없음, -2 세션 주소 없음, -3 세션 못 찾음, -4 화면 없음
+/// AR Foundation(ARKit)의 nativePtr = { int version; void* ARSession } 구조 → ARSession
+private func sessionFrom(_ nativeSession: UnsafeRawPointer?) -> ARSession? {
+    guard let ns = nativeSession,
+          let sessionPtr = ns.load(fromByteOffset: 8, as: UnsafeRawPointer?.self) else { return nil }
+    return Unmanaged<ARSession>.fromOpaque(sessionPtr).takeUnretainedValue()
+}
+
 @_cdecl("Rtmw_Submit")
 public func Rtmw_Submit(_ nativeSession: UnsafeRawPointer?) -> Int32 {
-    guard let model = RtmwState.model else { return -1 }
-    guard let ns = nativeSession else { return -2 }
+    guard RtmwState.model != nil else { return -1 }
+    guard nativeSession != nil else { return -2 }
+    guard let session = sessionFrom(nativeSession) else { return -3 }
+    return submit(session)
+}
 
-    // AR Foundation(ARKit)의 nativePtr = { int version; void* ARSession } 구조
-    guard let sessionPtr = ns.load(fromByteOffset: 8, as: UnsafeRawPointer?.self) else { return -3 }
-    let session = Unmanaged<ARSession>.fromOpaque(sessionPtr).takeUnretainedValue()
+/// #36 카메라 새 화면을 Swift가 직접 확인해서 넣기 시작 (약 4ms마다). Unity 화면이 열 관리로 30fps로 떨어져도
+/// RTMW는 카메라 속도(60fps)대로 돈다. 반환: 1 시작함(또는 이미 도는 중), -1 모델 없음, -3 세션 못 찾음
+@_cdecl("Rtmw_StartAuto")
+public func Rtmw_StartAuto(_ nativeSession: UnsafeRawPointer?) -> Int32 {
+    guard RtmwState.model != nil else { return -1 }
+    guard let session = sessionFrom(nativeSession) else { return -3 }
+    RtmwState.autoSession = session
+    if RtmwState.autoTimer != nil { return 1 }
+    let t = DispatchSource.makeTimerSource(queue: RtmwState.autoQueue)
+    t.schedule(deadline: .now(), repeating: .milliseconds(4), leeway: .milliseconds(1))
+    t.setEventHandler {
+        guard let s = RtmwState.autoSession else { Rtmw_StopAuto(); return }
+        _ = submit(s)
+    }
+    RtmwState.autoTimer = t
+    t.resume()
+    NSLog("[RtmwCoreML] 자동 넣기 시작 (4ms마다 새 카메라 화면 확인)")
+    return 1
+}
+
+@_cdecl("Rtmw_StopAuto")
+public func Rtmw_StopAuto() {
+    RtmwState.autoTimer?.cancel()
+    RtmwState.autoTimer = nil
+}
+
+/// 폰 방향: -1 자동 (기본, ARKit이 아는 중력 방향으로) · 0 가로(홈 쪽이 오른쪽) · 1 세로 · 2 가로(홈 쪽이 왼쪽) · 3 세로 거꾸로
+@_cdecl("Rtmw_SetRotation")
+public func Rtmw_SetRotation(_ mode: Int32) {
+    RtmwState.lock.withLock {
+        RtmwState.rotationMode = mode < 0 ? -1 : Int(mode) & 3
+        if mode >= 0 { RtmwState.rotation = Int(mode) & 3 }
+    }
+}
+
+/// 지금 쓰는 폰 방향 (0~3)
+@_cdecl("Rtmw_GetRotation")
+public func Rtmw_GetRotation() -> Int32 {
+    RtmwState.lock.withLock { Int32(RtmwState.rotation) }
+}
+
+/// 사진 속 "세계의 위쪽"이 어느 쪽인지로 폰 방향을 정한다 (화면 회전 잠금과 상관없음, 그 화면과 같은 순간의 자세).
+/// ARKit 카메라 좌표: x = 가로로 들었을 때(홈 쪽이 오른쪽) 오른쪽 = 센서 사진의 오른쪽, y = 위쪽.
+/// 세계 위쪽(0,1,0)을 카메라 x·y에 투영한 방향 → 위(+y) 0 가로 · 왼쪽(−x) 1 세로 · 아래 2 · 오른쪽(+x) 3
+/// 반환 nil = 바닥·천장을 보고 있거나 두 방향 사이 (그대로 둠)
+private func gravityRotation(_ camera: ARCamera) -> Int? {
+    let t = camera.transform
+    let ux = t.columns.0.y, uy = t.columns.1.y          // 세계 위쪽을 카메라 x축, y축으로 본 값
+    guard hypot(ux, uy) > 0.5 else { return nil }       // 카메라가 거의 위·아래를 봄
+    let deg = atan2(uy, ux) * 180 / .pi                 // 위(+y) = 90°
+    let q = Int(((deg - 90) / 90).rounded())             // 위 0, 왼쪽(180°) 1, 아래(−90°) −2→2, 오른쪽(0°) −1→3
+    let center = 90 + Float(q) * 90
+    var d = abs(deg - center).truncatingRemainder(dividingBy: 360); if d > 180 { d = 360 - d }
+    guard d < 35 else { return nil }                    // 대각선 근처는 바꾸지 않음
+    return ((q % 4) + 4) % 4
+}
+
+/// 자동 프레이밍 켬(1)/끔(0). 끄면 화면 전체를 넣는다 (비교용)
+@_cdecl("Rtmw_SetFraming")
+public func Rtmw_SetFraming(_ on: Int32) {
+    RtmwState.lock.withLock { RtmwState.framingOn = on != 0 }
+}
+
+/// 센터 스테이지 영상 만들기 켬(1)/끔(0). 가상 카메라 칸 계산은 늘 한다 (가볍다)
+@_cdecl("Rtmw_SetCenterStageView")
+public func Rtmw_SetCenterStageView(_ on: Int32) {
+    RtmwState.lock.withLock { RtmwState.csViewOn = on != 0 }
+}
+
+/// 가상 카메라 칸 (센서 좌표 x0, y0, x1, y1). 반환 = 1 다시 잡는 중 | 2 급하게 따라가는 중
+@_cdecl("Rtmw_GetCenterStage")
+public func Rtmw_GetCenterStage(_ out: UnsafeMutablePointer<Float>) -> Int32 {
+    RtmwState.lock.lock(); defer { RtmwState.lock.unlock() }
+    for i in 0..<4 { out[i] = RtmwState.csSensor[i] }
+    return RtmwState.csFlags
+}
+
+/// 센터 스테이지 영상의 MTLTexture 주소 (Unity Texture2D.CreateExternalTexture용). 없으면 nil.
+/// info(5개) = 가로, 세로, 방향(0~3, 이 방향으로 똑바로), 그린 시간 µs, 장 번호
+@_cdecl("Rtmw_GetCenterStageTexture")
+public func Rtmw_GetCenterStageTexture(_ info: UnsafeMutablePointer<Int32>) -> UnsafeMutableRawPointer? {
+    RtmwCenterStageView.shared.latest(info)
+}
+
+/// 가장 최근 결과에 쓴 칸 (센서 좌표 x0, y0, x1, y1). 반환 = 결과 번호
+@_cdecl("Rtmw_GetCrop")
+public func Rtmw_GetCrop(_ out: UnsafeMutablePointer<Float>) -> Int32 {
+    RtmwState.lock.lock(); defer { RtmwState.lock.unlock() }
+    for i in 0..<4 { out[i] = RtmwState.cropSensor[i] }
+    return RtmwState.seq
+}
+
+/// 지금 카메라 화면을 계산에 넣는다. 반환: 1 넣음, 0 계산 중이라 버림, 2 이미 넣은 화면, -1 모델 없음, -4 화면 없음
+private func submit(_ session: ARSession) -> Int32 {
+    guard let model = RtmwState.model else { return -1 }
     guard let frame = session.currentFrame else { return -4 }
+    let ts = frame.timestamp
+    let seen = gravityRotation(frame.camera)
 
     RtmwState.lock.lock()
+    if ts <= RtmwState.lastSubmittedTs {      // 같은 화면 (자동 넣기가 카메라보다 자주 확인하므로 흔함)
+        RtmwState.lock.unlock()
+        return 2
+    }
     if RtmwState.busy {                       // 밀리면 버린다
         RtmwState.dropped += 1
         RtmwState.lock.unlock()
         return 0
     }
     RtmwState.busy = true
+    RtmwState.lastSubmittedTs = ts
+    if RtmwState.rotationMode < 0, let r = seen, r != RtmwState.rotation {
+        if r == RtmwState.rotCandidate { RtmwState.rotCount += 1 } else { RtmwState.rotCandidate = r; RtmwState.rotCount = 1 }
+        if RtmwState.rotCount >= 10 { RtmwState.rotation = r; RtmwState.rotCount = 0 }   // 약 0.2초 연속이면 바꿈
+    } else { RtmwState.rotCount = 0 }
+    let rot = RtmwState.rotation
     RtmwState.lock.unlock()
 
     let pixels = frame.capturedImage          // 1920×1440 YCbCr (가로) — 복사 아님, 참조만
-    let ts = frame.timestamp
     RtmwState.queue.async {
-        run(model: model, pixels: pixels, timestamp: ts)
+        run(model: model, pixels: pixels, timestamp: ts, rot: rot)
         RtmwState.lock.lock(); RtmwState.busy = false; RtmwState.lock.unlock()
     }
     return 1
@@ -222,17 +354,20 @@ private func logComputePlan(path: String, config: MLModelConfiguration) {
 
 // MARK: - 뒤쪽 작업 줄에서 하는 일
 
-private func run(model: MLModel, pixels: CVPixelBuffer, timestamp: Double) {
+private func run(model: MLModel, pixels: CVPixelBuffer, timestamp: Double, rot: Int) {
     let W = RtmwState.inW, H = RtmwState.inH
     let srcW = CVPixelBufferGetWidth(pixels), srcH = CVPixelBufferGetHeight(pixels)
+    let on = RtmwState.lock.withLock { RtmwState.framingOn }
 
-    // ②③ 세로로 돌리고(시계 방향 90°) 288×384로 줄이고 BGRA로 — GPU 한 번
+    // ②③ 똑바로 돌리고, 사람 칸만 잘라 288×384로 줄이고 BGRA로 — GPU 한 번
     let t0 = CFAbsoluteTimeGetCurrent()
     guard let input = inputBuffer(W, H) else { failLog("입력 버퍼 만들기 실패"); return }
-    var img = CIImage(cvPixelBuffer: pixels).oriented(.right)        // 1440×1920 세로
-    let scale = CGFloat(W) / img.extent.width                         // 288/1440 = 0.2
-    img = img.transformed(by: CGAffineTransform(scaleX: scale, y: CGFloat(H) / img.extent.height))
-    img = img.transformed(by: CGAffineTransform(translationX: -img.extent.origin.x, y: -img.extent.origin.y))
+    let up = RtmwRotate.uprightSize(CGFloat(srcW), CGFloat(srcH), rot)
+    if RtmwState.framing.enabled != on || RtmwState.framingRot != rot {   // 켬/끔·방향이 바뀌면 칸을 처음부터
+        RtmwState.framing.enabled = on; RtmwState.framing.reset(); RtmwState.framingRot = rot
+    }
+    let crop = RtmwState.framing.crop(up)
+    let img = RtmwInput.make(CIImage(cvPixelBuffer: pixels), rot: rot, crop: crop, outW: W, outH: H)
     RtmwState.ciContext.render(img, to: input)
 
     // ④⑤ 모델 (색 맞추기는 모델 안)
@@ -251,21 +386,30 @@ private func run(model: MLModel, pixels: CVPixelBuffer, timestamp: Double) {
         return
     }
 
-    // ⑥ 답 읽기: 관절마다 점수표에서 가장 큰 칸 → 위치(칸/2), 그 점수 → 신뢰도
+    // ⑥ 답 읽기: 관절마다 점수표에서 가장 큰 칸 → 똑바로 좌표 → 다음 칸 정하기 → 센서 좌표
     let t2 = CFAbsoluteTimeGetCurrent()
-    let xs = argmaxRows(sx), ys = argmaxRows(sy)
-    let back = 1.0 / Float(scale)            // 288×384 → 세로 1440×1920 기준으로 되돌리기 (×5)
-    var pts = [Float](repeating: 0, count: kJoints * 3)
-    for j in 0..<kJoints {
-        pts[j * 3 + 0] = Float(xs.idx[j]) * 0.5 * back
-        pts[j * 3 + 1] = Float(ys.idx[j]) * 0.5 * back
-        pts[j * 3 + 2] = min(xs.val[j], ys.val[j])
+    let upPts = RtmwInput.decode(sx, sy, crop: crop, inW: W, inH: H)
+    RtmwState.framing.update(upPts, used: crop)
+    let pts = RtmwInput.toSensor(upPts, sw: srcW, sh: srcH, rot: rot)
+    let c = RtmwRotate.rectToSensor(crop, CGFloat(srcW), CGFloat(srcH), rot)
+
+    // 센터 스테이지: 가상 카메라 칸 (세로면 3:4, 가로면 16:9 영상). 방향이 바뀌면 처음부터
+    if RtmwState.csRot != rot {
+        RtmwState.centerStage.aspect = rot & 1 == 1 ? 3.0 / 4.0 : 16.0 / 9.0
+        RtmwState.centerStage.reset(); RtmwState.csRot = rot
     }
+    let cs = RtmwState.centerStage.update(upPts, up: up, t: timestamp)
+    let csS = RtmwRotate.rectToSensor(cs, CGFloat(srcW), CGFloat(srcH), rot)
+    let csFlags: Int32 = (RtmwState.centerStage.moving ? 1 : 0) | (RtmwState.centerStage.urgent ? 2 : 0)
     let t3 = CFAbsoluteTimeGetCurrent()
     let latency = (CACurrentMediaTime() - timestamp) * 1000   // ARFrame.timestamp와 같은 시계(기기 켠 뒤 시간)
 
     RtmwState.lock.lock()
     RtmwState.points = pts
+    RtmwState.cropSensor = [Float(c.minX), Float(c.minY), Float(c.maxX), Float(c.maxY)]
+    RtmwState.csSensor = [Float(csS.minX), Float(csS.minY), Float(csS.maxX), Float(csS.maxY)]
+    RtmwState.csFlags = csFlags
+    let csView = RtmwState.csViewOn
     RtmwState.timestamp = timestamp
     RtmwState.prepMs = (t1 - t0) * 1000
     RtmwState.inferMs = (t2 - t1) * 1000
@@ -274,6 +418,12 @@ private func run(model: MLModel, pixels: CVPixelBuffer, timestamp: Double) {
     RtmwState.srcW = Int32(srcW); RtmwState.srcH = Int32(srcH)
     RtmwState.seq &+= 1
     RtmwState.lock.unlock()
+
+    // 센터 스테이지 영상 (480p): 관절 결과를 낸 뒤 다른 작업 줄에서 그린다 (관절 계산을 늦추지 않음)
+    if csView {
+        let (ow, oh) = rot & 1 == 1 ? (480, 640) : (854, 480)
+        RtmwCenterStageView.shared.submit(pixels, rot: rot, crop: cs, outW: ow, outH: oh)
+    }
 }
 
 private var failCount = 0
@@ -290,33 +440,4 @@ private func inputBuffer(_ w: Int, _ h: Int) -> CVPixelBuffer? {
     CVPixelBufferCreate(nil, w, h, kCVPixelFormatType_32BGRA, attrs as CFDictionary, &b)
     RtmwState.inputBuffer = b
     return b
-}
-
-/// [1, 133, N] 배열에서 줄마다 가장 큰 값의 위치와 값
-private func argmaxRows(_ a: MLMultiArray) -> (idx: [Int], val: [Float]) {
-    let rows = a.shape[1].intValue, n = a.shape[2].intValue
-    let rs = a.strides[1].intValue, cs = a.strides[2].intValue
-    var idx = [Int](repeating: 0, count: rows), val = [Float](repeating: -.infinity, count: rows)
-    func scan<T>(_ p: UnsafePointer<T>, _ f: (T) -> Float) {
-        for r in 0..<rows {
-            var best = -Float.infinity, bi = 0
-            let base = p + r * rs
-            for i in 0..<n { let v = f(base[i * cs]); if v > best { best = v; bi = i } }
-            idx[r] = bi; val[r] = best
-        }
-    }
-    switch a.dataType {
-    case .float16:
-        scan(a.dataPointer.assumingMemoryBound(to: Float16.self)) { Float($0) }
-    case .float32:
-        scan(a.dataPointer.assumingMemoryBound(to: Float.self)) { $0 }
-    default:
-        for r in 0..<rows {
-            for i in 0..<n {
-                let v = a[[0, NSNumber(value: r), NSNumber(value: i)]].floatValue
-                if v > val[r] { val[r] = v; idx[r] = i }
-            }
-        }
-    }
-    return (idx, val)
 }
