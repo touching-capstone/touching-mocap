@@ -68,6 +68,24 @@ namespace Touching.Phone.Pose
         public bool CenterStageView { get; private set; }
 
         /// <summary>센터 스테이지 영상의 Metal 텍스처 주소. info = 가로, 세로, 방향, 그린 µs, 장 번호. 없으면 IntPtr.Zero</summary>
+        /// <summary>
+        /// 07 장비 확인 화면이 "내 카메라" 칸에 센터 스테이지 영상을 쓰는 동안 true.
+        /// 개발자 화면의 "센터 스테이지 보기"와 둘 중 하나라도 켜져 있으면 영상을 만든다 (꺼야 GPU를 안 씀)
+        /// </summary>
+        public void RequestCenterStageTexture(bool on)
+        {
+            _csForUi = on;
+            ApplyCenterStageView();
+        }
+        bool _csForUi;
+
+        void ApplyCenterStageView()
+        {
+#if UNITY_IOS && !UNITY_EDITOR
+            Rtmw_SetCenterStageView(CenterStageView || _csForUi ? 1 : 0);
+#endif
+        }
+
         public static IntPtr CenterStageTexture(int[] info)
         {
 #if UNITY_IOS && !UNITY_EDITOR
@@ -406,9 +424,7 @@ namespace Touching.Phone.Pose
             if (GUI.Button(HudLayout.CenterStageButton, CenterStageView ? "센터 스테이지\n보는 중" : "센터 스테이지\n보기", btn))
             {
                 CenterStageView = !CenterStageView;
-#if UNITY_IOS && !UNITY_EDITOR
-                Rtmw_SetCenterStageView(CenterStageView ? 1 : 0);
-#endif
+                ApplyCenterStageView();
             }
         }
 

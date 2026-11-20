@@ -1,0 +1,13 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <!-- 07 Device check (Figma 29:54 세로 · 500:938 가로).
+         틀만 여기 두고 내용은 DeviceCheckScreen.cs가 채운다. 세로는 scroll-main 하나, 가로는 오른쪽 칸만 scroll-right -->
+    <Style src="Theme.uss" />
+    <Style src="DeviceCheck.uss" />
+    <ui:VisualElement name="screen" class="screen check">
+        <ui:VisualElement class="bg" picking-mode="Ignore" />
+        <ui:ScrollView name="scroll-main" class="check__scroll-main" />
+        <ui:ScrollView name="scroll-right" class="check__scroll-right" />
+        <ui:VisualElement name="statusbar" class="check__status" picking-mode="Ignore" />
+        <ui:VisualElement name="footer" class="check__footer" picking-mode="Ignore" />
+    </ui:VisualElement>
+</ui:UXML>

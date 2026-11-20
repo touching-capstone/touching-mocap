@@ -40,14 +40,7 @@ namespace Touching.Phone.UI
             _footer = tree.Q("footer");
 
             // ── 위 제목 줄 (세로 18,72 · 357×54) ──
-            _header = Section(screen, 357, 54);
-            var b = Circle(_header, 0, 0, 47, White(0.06f)); Border(b, 1, White(0.12f));
-            b.pickingMode = PickingMode.Position; b.AddToClassList("hot"); Click(b, back);
-            Img(_header, 14.3f, 14.3f, 18.33f, 18.33f, "icon_back");
-            T(_header, 59, 3.4f, "Camera · Mic", "b", 19.87f, Ink2, 0, outfit: true);
-            T(_header, 59, 39, "카메라 · 마이크 준비", "r", 11.36f, Dim, -0.136f);
-            var flow = Box(_header, 260, 11, 96.23f, 26.22f); Radius(flow, 13.1f); flow.style.backgroundColor = C(0xBBD47D);
-            CT(flow, 0, 0, 96.23f, 26.22f, "MAIN FLOW", "b", 10.69f, Ink, 0, outfit: true);
+            _header = Header(screen, "Camera · Mic", "카메라 · 마이크 준비", 11, back);
 
             // ── 카메라 카드 (세로 18,135 · 356×403) ──
             _card = Section(screen, 356, 403);
@@ -112,6 +105,20 @@ namespace Touching.Phone.UI
             Tick();
         }
 
+        /// <summary>06·07 위 제목 줄 (357×54): 뒤로 원 · 영문 제목 · 한글 설명 · MAIN FLOW 칩(위에서 chipY)</summary>
+        public static VisualElement Header(VisualElement parent, string title, string sub, float chipY, Action back)
+        {
+            var h = Section(parent, 357, 54);
+            var b = Circle(h, 0, 0, 47, White(0.06f)); Border(b, 1, White(0.12f));
+            b.pickingMode = PickingMode.Position; b.AddToClassList("hot"); Click(b, back);
+            Img(h, 14.3f, 14.3f, 18.33f, 18.33f, "icon_back");
+            T(h, 59, 3.4f, title, "b", 19.87f, Ink2, 0, outfit: true);
+            T(h, 59, 39, sub, "r", 11.36f, Dim, -0.136f);
+            var flow = Box(h, 260, chipY, 96.23f, 26.22f); Radius(flow, 13.1f); flow.style.backgroundColor = C(0xBBD47D);
+            CT(flow, 0, 0, 96.23f, 26.22f, "MAIN FLOW", "b", 10.69f, Ink, 0, outfit: true);
+            return h;
+        }
+
         void CamSub() => _camSub.text = PoseSender.Paused ? "노트북으로 보내지 않음" : "3D 자세 추정";
 
         void MicDots(bool on)
@@ -141,31 +148,6 @@ namespace Touching.Phone.UI
                 Put(_tiles, 436, 76, 1.109f);          // 357 → 396
                 _footer.style.left = 437.5f; _footer.style.top = 306; _footer.style.bottom = StyleKeyword.Auto;
             }
-        }
-
-        static VisualElement Section(VisualElement screen, float w, float h)
-        {
-            var s = new VisualElement { pickingMode = PickingMode.Ignore };
-            s.style.position = Position.Absolute;
-            s.style.width = w; s.style.height = h;
-            s.style.transformOrigin = new TransformOrigin(new Length(0), new Length(0), 0);
-            screen.Add(s);
-            return s;
-        }
-
-        static void Put(VisualElement s, float x, float y, float scale)
-        {
-            s.style.left = x; s.style.top = y;
-            s.style.scale = new Scale(new Vector3(scale, scale, 1));
-        }
-
-        static VisualElement Vec(VisualElement p, float x, float y, float w, float h, Action<Painter2D, Rect> draw)
-        {
-            var e = new VisualElement { pickingMode = PickingMode.Ignore };
-            Pos(e, x, y, w, h);
-            e.generateVisualContent += m => draw(m.painter2D, e.contentRect);
-            p.Add(e);
-            return e;
         }
 
         // ───────────── 실시간: 전신 인식 % · 내 뼈대 ─────────────
@@ -351,10 +333,17 @@ namespace Touching.Phone.UI
     {
         readonly VisualElement _track, _knob;
         readonly Label _label;
+        readonly Color _onTrack, _offTrack, _onKnob, _offText;
         bool _on;
 
-        public PrepSwitch(VisualElement parent, float x, float y, bool on, Action<bool> changed)
+        /// <param name="onTrack">켰을 때 바탕 (기본 Figma 초록 #BBD47D). 07 녹화 동의는 흰색·검정 .22 등 색만 다름</param>
+        public PrepSwitch(VisualElement parent, float x, float y, bool on, Action<bool> changed,
+            Color? onTrack = null, Color? offTrack = null, Color? onKnob = null, Color? offText = null)
         {
+            _onTrack = onTrack ?? C(0xBBD47D);
+            _offTrack = offTrack ?? White(0.16f);
+            _onKnob = onKnob ?? Color.white;
+            _offText = offText ?? Ink2;
             _track = Box(parent, x, y, 77.38f, 40.73f); Radius(_track, 20.37f);
             _track.pickingMode = PickingMode.Position;
             _label = T(_track, 13, 14.5f, "On", "r", 13.24f, Ink, 0, outfit: true);
@@ -366,12 +355,12 @@ namespace Touching.Phone.UI
 
         void Apply()
         {
-            _track.style.backgroundColor = _on ? C(0xBBD47D) : White(0.16f);
+            _track.style.backgroundColor = _on ? _onTrack : _offTrack;
             _label.text = _on ? "On" : "Off";
             _label.style.left = _on ? 13 : 45;
-            _label.style.color = _on ? Ink : Ink2;
+            _label.style.color = _on ? Ink : _offText;
             _knob.style.left = _on ? 41 : 4;
-            _knob.style.backgroundColor = _on ? Color.white : White(0.6f);
+            _knob.style.backgroundColor = _on ? _onKnob : White(0.6f);
         }
     }
 }

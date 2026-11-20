@@ -41,10 +41,15 @@ namespace Touching.Phone.UI
         bool _touchHeld;
         /// <summary>지금 화면이 폰 방향에 따라 배치를 바꿔야 하면 (05 홈) 여기 등록</summary>
         System.Action<bool> _onLayout;
+        /// <summary>지금 화면을 떠날 때 되돌릴 것 (07 센터 스테이지 영상 끄기, 거치 모드 밝기 되돌리기)</summary>
+        System.Action _onLeave;
+        MountScreen _mount;
 
         void Awake()
         {
             DevHud = PlayerPrefs.GetInt(DevPref, 0) == 1;
+            // 거치해 두고 아무도 화면을 만지지 않아도 자동 잠금으로 앱이 멈추지 않게 (잠기면 카메라·전송이 멈춤)
+            Screen.sleepTimeout = SleepTimeout.NeverSleep;
             _panel = ScriptableObject.CreateInstance<PanelSettings>();
             _panel.scaleMode = PanelScaleMode.ConstantPixelSize;
             _panel.sortingOrder = 10;
@@ -119,6 +124,24 @@ namespace Touching.Phone.UI
             _onLayout?.Invoke(Screen.height >= Screen.width);
         }
 
+        /// <summary>거치 모드 (07 "레슨 룸 입장" 다음): 검은 화면 · 밝기 낮춤 · 두 번 톡하면 07로</summary>
+        void ShowMount()
+        {
+            if (_host == null) return;
+            var m = new MountScreen(_theme, GetComponent<Touching.Phone.Net.PoseSender>(), () => Show(6));
+            Mount(m.Root);
+            _mount = m;
+            m.Enter();
+            _onLeave = () => { m.Leave(); _mount = null; };
+        }
+
+        /// <summary>앱이 뒤로 가면 거치 모드 밝기를 되돌리고, 돌아오면 다시 낮춤</summary>
+        void OnApplicationPause(bool paused)
+        {
+            if (_mount == null) return;
+            if (paused) _mount.Leave(); else _mount.Enter();
+        }
+
         /// <summary>아직 없는 화면 (Figma 08~ 레슨 룸·설정·채팅 등) → "준비 중" 자리, ← 이전은 back 화면으로</summary>
         void ShowPlaceholder(string title, int back)
         {
@@ -128,6 +151,9 @@ namespace Touching.Phone.UI
 
         void Mount(VisualElement tree)
         {
+            var leave = _onLeave;
+            _onLeave = null;
+            leave?.Invoke();
             _onLayout = null;
             _host.Clear();
             tree.style.position = Position.Absolute;
@@ -223,6 +249,15 @@ namespace Touching.Phone.UI
                         else ShowPlaceholder(title, 4);                      // 레슨 룸·설정·채팅 등은 08~에서
                     });
                     _onLayout = home.Arrange;
+                    break;
+                }
+                case "DeviceCheck":
+                {
+                    // 내 카메라 칸에 센터 스테이지 영상을 쓰는 동안만 Swift가 영상을 만든다 (떠날 때 끔)
+                    var runner = GetComponent<Touching.Phone.Pose.RtmwCoreMLRunner>();
+                    if (runner != null) { runner.RequestCenterStageTexture(true); _onLeave = () => runner.RequestCenterStageTexture(false); }
+                    var check = new DeviceCheckScreen(tree, runner, () => Show(4), () => Show(5), title => ShowPlaceholder(title, 6), ShowMount);
+                    _onLayout = check.Arrange;
                     break;
                 }
                 case "CameraPrep":

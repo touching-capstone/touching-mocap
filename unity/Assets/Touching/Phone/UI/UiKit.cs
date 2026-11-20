@@ -130,6 +130,35 @@ namespace Touching.Phone.UI
             return d;
         }
 
+        /// <summary>화면 조각: 왼쪽 위 기준으로 줄이고 늘리는 빈 상자 (Put으로 위치·배율)</summary>
+        public static VisualElement Section(VisualElement parent, float w, float h)
+        {
+            var s = new VisualElement { pickingMode = PickingMode.Ignore };
+            s.style.position = Position.Absolute;
+            s.style.width = w; s.style.height = h;
+            s.style.transformOrigin = new TransformOrigin(new Length(0), new Length(0), 0);
+            parent?.Add(s);
+            return s;
+        }
+
+        /// <summary>조각을 parent의 (x, y)에 scale배로 (parent가 다르면 옮겨 붙임)</summary>
+        public static void Put(VisualElement s, float x, float y, float scale, VisualElement parent = null)
+        {
+            if (parent != null && s.parent != parent) parent.Add(s);
+            s.style.left = x; s.style.top = y;
+            s.style.scale = new Scale(new Vector3(scale, scale, 1));
+        }
+
+        /// <summary>Painter2D로 직접 그리는 작은 그림 (아이콘·눈금 등)</summary>
+        public static VisualElement Vec(VisualElement p, float x, float y, float w, float h, Action<Painter2D, Rect> draw)
+        {
+            var e = new VisualElement { pickingMode = PickingMode.Ignore };
+            Pos(e, x, y, w, h);
+            e.generateVisualContent += m => draw(m.painter2D, e.contentRect);
+            p.Add(e);
+            return e;
+        }
+
         public static void Click(VisualElement e, Action a) => e.AddManipulator(new Clickable(a));
     }
 }

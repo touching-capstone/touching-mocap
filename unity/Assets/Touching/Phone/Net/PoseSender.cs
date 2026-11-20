@@ -79,6 +79,8 @@ namespace Touching.Phone.Net
         public string Host => (_host ?? "").Trim();
         public int Cam => _cam;
         public bool ClockSynced => _clock.Synced;
+        /// <summary>노트북으로 보내기를 시작했는지 (07 장비 확인의 연결 상태 표시용)</summary>
+        public bool Running => _running;
         /// <summary>폰 시계(촬영 시각, 초) → 노트북 시계. 아직 못 맞췄으면 그대로 (Frame2D.Time과 같은 규칙)</summary>
         public double ToLaptopTime(double phoneTime) => _clock.Synced ? _clock.ToServer(phoneTime) : phoneTime;
 
