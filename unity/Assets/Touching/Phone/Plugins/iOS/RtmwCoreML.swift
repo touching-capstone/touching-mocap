@@ -354,7 +354,7 @@ private func logComputePlan(path: String, config: MLModelConfiguration) {
 
 // MARK: - 뒤쪽 작업 줄에서 하는 일
 
-private func run(model: MLModel, pixels: CVPixelBuffer, timestamp: Double, rot: Int) {
+func run(model: MLModel, pixels: CVPixelBuffer, timestamp: Double, rot: Int) {   // RtmwCamera.swift(#136 AVFoundation)도 부름
     let W = RtmwState.inW, H = RtmwState.inH
     let srcW = CVPixelBufferGetWidth(pixels), srcH = CVPixelBufferGetHeight(pixels)
     let on = RtmwState.lock.withLock { RtmwState.framingOn }
@@ -420,10 +420,12 @@ private func run(model: MLModel, pixels: CVPixelBuffer, timestamp: Double, rot: 
     RtmwState.lock.unlock()
 
     // 센터 스테이지 영상 (480p): 관절 결과를 낸 뒤 다른 작업 줄에서 그린다 (관절 계산을 늦추지 않음)
+    let (ow, oh) = rot & 1 == 1 ? (480, 640) : (854, 480)
     if csView {
-        let (ow, oh) = rot & 1 == 1 ? (480, 640) : (854, 480)
         RtmwCenterStageView.shared.submit(pixels, rot: rot, crop: cs, outW: ow, outH: oh)
     }
+    // #102 노트북으로 보낼 영상 (JPEG, 켰을 때만, 15fps): 같은 센터 스테이지 칸 (RtmwVideo.swift)
+    RtmwVideo.shared.submit(pixels, rot: rot, crop: cs, outW: ow, outH: oh, timestamp: timestamp)
 }
 
 private var failCount = 0

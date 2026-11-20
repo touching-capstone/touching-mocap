@@ -77,6 +77,90 @@ namespace Touching.Phone.Pose
 #endif
         }
 
+        // #136 카메라 입력 고르기: 기본은 지금 그대로 ARKit(1×). AV는 AVFoundation으로 직접 연 카메라 (RtmwCamera.swift)
+        //   AV 1×  = 렌즈는 같고 길만 다름 → 새 길이 ARKit과 같은 결과를 내는지 확인용
+        //   AV 0.5× = 광각 (ARKit은 광각 영상을 주지 않음, 11/19 확인)
+        // 카메라는 한 번에 한쪽만 → AV를 켜기 전에 AR 세션을 멈추고, ARKit으로 돌아올 땐 AV를 끈 뒤 AR 세션을 켠다.
+        public enum CamSource { ArKit1x = 0, Av1x = 1, Av05x = 2 }
+        static readonly string[] CamNames = { "ARKit 1×", "AV 1×", "AV 0.5×" };
+        const string CamPref = "touching.camsource";
+        /// <summary>지금 카메라 입력</summary>
+        public static CamSource Source { get; private set; } = CamSource.ArKit1x;
+        public static bool UsingAv => Source != CamSource.ArKit1x;
+        static readonly float[] _camInfo = new float[6];   // AV: fx, fy, cx, cy, 받은 fps, 화각
+        static int _camState;                               // AV: 0 꺼짐 · 1 켜는 중 · 2 도는 중 · -1 오류
+        static string _camError = "";
+        readonly byte[] _camErrBuf = new byte[512];
+        bool _avAutoFocus = true, _switching;
+        string _fxLabel = "fx --";
+
+#if UNITY_IOS && !UNITY_EDITOR
+        [DllImport("__Internal")] static extern int Rtmw_CamStart(int ultraWide, int autoFocus);
+        [DllImport("__Internal")] static extern void Rtmw_CamStop();
+        [DllImport("__Internal")] static extern void Rtmw_CamSetAutoFocus(int on);
+        [DllImport("__Internal")] static extern int Rtmw_CamGetInfo(float[] out6);
+        [DllImport("__Internal")] static extern int Rtmw_CamGetError(byte[] buf, int cap);
+        [DllImport("__Internal")] static extern IntPtr Rtmw_GetPreviewTexture(int[] info5);
+#endif
+
+        /// <summary>
+        /// AV 카메라의 렌즈 값 (센서 1920×1440 기준 px). AV가 아니거나 아직 값이 없으면 false.
+        /// AV일 때는 반드시 이걸 쓴다: 멈춘 AR 카메라는 예전 1× 렌즈 값을 계속 주므로 섞이면 삼각측량이 틀어진다.
+        /// </summary>
+        public static bool TryGetAvIntrinsics(out float fx, out float fy, out float cx, out float cy)
+        {
+            fx = _camInfo[0]; fy = _camInfo[1]; cx = _camInfo[2]; cy = _camInfo[3];
+            return UsingAv && fx > 0;
+        }
+
+        /// <summary>AV일 때 폰 화면 배경(미리보기)의 Metal 텍스처. info = 가로, 세로, 방향(0 = 센서 방향), 그린 µs, 장 번호</summary>
+        public static IntPtr PreviewTexture(int[] info)
+        {
+#if UNITY_IOS && !UNITY_EDITOR
+            return Rtmw_GetPreviewTexture(info);
+#else
+            return IntPtr.Zero;
+#endif
+        }
+
+        System.Collections.IEnumerator SwitchSource(CamSource to)
+        {
+            _switching = true;
+#if UNITY_IOS && !UNITY_EDITOR
+            Rtmw_CamStop();                                  // 끝날 때까지 기다림 (AV → AV 렌즈 바꿀 때도)
+            if (to == CamSource.ArKit1x)
+            {
+                if (_session != null) _session.enabled = true;   // AR 세션 다시 켬 → 새 화면이 오면 OnFrame이 자동 넣기를 다시 켬
+                _auto = false;
+            }
+            else
+            {
+                Rtmw_StopAuto(); _auto = false;
+                if (_session != null) _session.enabled = false;  // ARKit이 카메라를 놓게
+                yield return new WaitForSeconds(0.3f);
+                Rtmw_CamStart(to == CamSource.Av05x ? 1 : 0, _avAutoFocus ? 1 : 0);
+            }
+#endif
+            Source = to;
+            PlayerPrefs.SetInt(CamPref, (int)to); PlayerPrefs.Save();
+            ResetStats();
+            _fxHist.Clear();                                 // 렌즈가 바뀌면 fx 흔들림을 처음부터
+            _switching = false;
+            yield break;
+        }
+
+        void DrawCameraButton()
+        {
+            var btn = new GUIStyle(GUI.skin.button) { fontSize = 32 };
+            btn.normal.textColor = UsingAv ? Color.cyan : Color.white;
+            int next = ((int)Source + 1) % CamNames.Length;
+            string state = !UsingAv ? "" : _camState == 2 ? $" · {_camInfo[4]:F0}fps" : _camState == 1 ? " · 켜는 중" : _camState < 0 ? " · 오류" : "";
+            GUI.enabled = !_switching && _loaded;
+            if (GUI.Button(HudLayout.CameraButton, $"카메라: {CamNames[(int)Source]}{state}\n→ {CamNames[next]}", btn))
+                StartCoroutine(SwitchSource((CamSource)next));
+            GUI.enabled = true;
+        }
+
         // 가로 모드 + 자동 프레이밍 (RtmwFraming.swift)
         static readonly string[] RotNames = { "가로", "세로", "가로 반대", "세로 거꾸로" };
         int _rotMode = -1;                       // -1 자동 (ARKit 중력), 0~3 고정
@@ -134,6 +218,7 @@ namespace Touching.Phone.Pose
             _camera = FindAnyObjectByType<ARCameraManager>();
             if (GetComponent<PoseOverlay>() == null) gameObject.AddComponent<PoseOverlay>();   // 4단계: 점·뼈대·전신 표시
             if (GetComponent<Net.PoseSender>() == null) gameObject.AddComponent<Net.PoseSender>();   // #32: 노트북으로 전송
+            if (GetComponent<Net.VideoSender>() == null) gameObject.AddComponent<Net.VideoSender>(); // #102: 영상 보내기 (시험)
 #if UNITY_IOS && !UNITY_EDITOR
             string path = Path.Combine(Application.streamingAssetsPath, "Models", modelName);
             double ms = Rtmw_Load(path);
@@ -141,6 +226,8 @@ namespace Touching.Phone.Pose
             ResetStats();
             _status = _loaded ? $"Core ML 모델 불러옴 · {ms:F0}ms · 카메라 기다리는 중" : $"모델 불러오기 실패: {path}";
             if (_loaded && _camera != null) _camera.frameReceived += OnFrame;
+            var saved = (CamSource)PlayerPrefs.GetInt(CamPref, 0);   // #136 지난번에 고른 카메라
+            if (_loaded && saved != CamSource.ArKit1x) StartCoroutine(SwitchSource(saved));
 #else
             _status = "Core ML은 아이폰에서만 (에디터·안드로이드는 Sentis 예정)";
 #endif
@@ -152,6 +239,7 @@ namespace Touching.Phone.Pose
         {
 #if UNITY_IOS && !UNITY_EDITOR
             Rtmw_StopAuto();
+            if (UsingAv) Rtmw_CamStop();
 #endif
             if (_camera != null) _camera.frameReceived -= OnFrame;
         }
@@ -196,7 +284,17 @@ namespace Touching.Phone.Pose
                 _latAvg = _latN > 0 ? _latSum / _latN : 0; _latSum = 0; _latN = 0;
                 _secondStart = Time.unscaledTime;
             }
+#if UNITY_IOS && !UNITY_EDITOR
+            if (UsingAv)
+            {
+                _camState = Rtmw_CamGetInfo(_camInfo);
+                int n = Rtmw_CamGetError(_camErrBuf, _camErrBuf.Length);
+                _camError = n > 0 ? System.Text.Encoding.UTF8.GetString(_camErrBuf, 0, n) : "";
+            }
+#endif
             if (Seq > 0) _status = MakeStatus();
+            else if (UsingAv)
+                _status = $"결과 없음 · 카메라 {CamNames[(int)Source]} 상태 {_camState} · {_camInfo[4]:F0}fps {_camError}";
             else if (_frames > 0)
                 _status = $"결과 없음 · 카메라 화면 {_frames} · 세션 없음 {_noSub} · Submit {_lastSubmit}\n" +
                           "(1 넣음, 0 버림, 3 자동, -2 세션 주소 없음, -3 세션 못 찾음, -4 화면 없음)";
@@ -211,7 +309,11 @@ namespace Touching.Phone.Pose
             string unit = _times[5] == -2 ? "불러오는 중…" :
                 _statN == 0 ? $"재는 중 (불러옴 {_times[5]:F0}ms)" :
                 $"모델 평균 {_statSum / _statN:F1}ms · 최소 {_statMin:F1}ms · {_statN}개";
-            return $"[① {UnitNames[_unitsMode]}] {unit}\n" +
+            string cam = !UsingAv ? $"카메라 {CamNames[0]}" :
+                $"카메라 {CamNames[(int)Source]} · 받음 {_camInfo[4]:F0}fps · 화각 {_camInfo[5]:F0}° · fx {_camInfo[0]:F0} fy {_camInfo[1]:F0} · cx {_camInfo[2]:F0} cy {_camInfo[3]:F0}" +
+                (_camError.Length > 0 ? $" · {_camError}" : "");
+            return cam + "\n" +
+                   $"[① {UnitNames[_unitsMode]}] {unit}\n" +
                    $"지연(찍음 → 결과) {_times[7]:F0}ms · 1초 평균 {_latAvg:F0}ms\n" +
                    (_times[8] >= 0 ? $"연산 계획  ANE {_times[8]:F0} · GPU {_times[9]:F0} · CPU {_times[10]:F0}\n" : "") +
                    $"처리 {_fps:F0}fps · Submit {_lastSubmit} · 버린 화면 {_times[4]:F0}\n" +
@@ -224,15 +326,58 @@ namespace Touching.Phone.Pose
         /// #87 자동 초점 켬/끔 비교용 (스튜디오 11/16). 켜져 있으면 초점이 움직일 때 fx가 바뀐다 (결정 0006: 10초에 약 12%).
         /// 버튼에 지금 fx를 같이 보여 줘서 폰 화면만 보고 흔들림을 비교한다. 결정이 나면 정한 쪽만 남긴다.
         /// </summary>
+        // #87 현수 부탁: 초점 고정으로 30초 동안 fx 변화가 1% 이하인지 → 최근 30초 fx 흔들림을 버튼에 같이 보여 준다
+        readonly System.Collections.Generic.Queue<(float t, float fx)> _fxHist = new System.Collections.Generic.Queue<(float, float)>();
+        float _fxNextSample;
+
+        /// <summary>최근 30초 fx의 (최대 − 최소) ÷ 평균 (%). 값이 모자라면 음수</summary>
+        float FxSpreadPercent(float fx)
+        {
+            float now = Time.unscaledTime;
+            if (fx > 0 && now >= _fxNextSample) { _fxHist.Enqueue((now, fx)); _fxNextSample = now + 0.2f; }
+            while (_fxHist.Count > 0 && now - _fxHist.Peek().t > 30f) _fxHist.Dequeue();
+            if (_fxHist.Count < 10) return -1;
+            float lo = float.MaxValue, hi = 0, sum = 0;
+            foreach (var h in _fxHist) { lo = Mathf.Min(lo, h.fx); hi = Mathf.Max(hi, h.fx); sum += h.fx; }
+            return (hi - lo) / (sum / _fxHist.Count) * 100f;
+        }
+
+        string FxLabel(float fx)
+        {
+            if (fx <= 0) return "fx --";
+            float spread = FxSpreadPercent(fx);
+            return spread < 0 ? $"fx {fx:F0}" : $"fx {fx:F0} · 30초 {spread:F1}%";
+        }
+
         void DrawFocusButton()
         {
-            if (_camera == null) return;
-            string fx = _camera.TryGetIntrinsics(out var k) ? $"fx {k.focalLength.x:F0}" : "fx --";
-            bool on = _camera.autoFocusEnabled;
             var btn = new GUIStyle(GUI.skin.button) { fontSize = 36 };
+            if (UsingAv)                                     // #136 AV 카메라: 고정 = 한 번 맞추고 그대로
+            {
+                btn.normal.textColor = _avAutoFocus ? Color.white : Color.cyan;
+                string afx = Event.current.type == EventType.Repaint ? FxLabel(_camInfo[0]) : _fxLabel;
+                _fxLabel = afx;
+                if (GUI.Button(HudLayout.FocusButton, $"초점 {(_avAutoFocus ? "자동" : "고정")}\n{afx}", btn))
+                {
+                    _avAutoFocus = !_avAutoFocus;
+                    _fxHist.Clear();
+#if UNITY_IOS && !UNITY_EDITOR
+                    Rtmw_CamSetAutoFocus(_avAutoFocus ? 1 : 0);
+#endif
+                }
+                return;
+            }
+            if (_camera == null) return;
+            string fx = Event.current.type == EventType.Repaint
+                ? FxLabel(_camera.TryGetIntrinsics(out var k) ? k.focalLength.x : 0) : _fxLabel;
+            _fxLabel = fx;
+            bool on = _camera.autoFocusEnabled;
             btn.normal.textColor = on ? Color.white : Color.cyan;
             if (GUI.Button(HudLayout.FocusButton, $"초점 {(on ? "자동" : "고정")}\n{fx}", btn))
+            {
                 _camera.autoFocusRequested = !on;
+                _fxHist.Clear();
+            }
         }
 
         /// <summary>방향: 자동 → 가로 → 세로 → 가로 반대 → 세로 거꾸로 → 자동 (자동이 틀릴 때 고정용) · 프레이밍 켬/끔 (비교용)</summary>
@@ -270,11 +415,12 @@ namespace Touching.Phone.Pose
         {
             if (_loaded)
             {
-                var btn = new GUIStyle(GUI.skin.button) { fontSize = 40 };
+                var btn = new GUIStyle(GUI.skin.button) { fontSize = 32 };
                 int next = (_unitsMode + 1) % UnitNames.Length;
                 if (GUI.Button(HudLayout.UnitsButton,
-                        $"계산 장치: {UnitNames[_unitsMode]}\n→ 누르면 {UnitNames[next]}", btn))
+                        $"계산: {UnitNames[_unitsMode]}\n→ {UnitNames[next]}", btn))
                     SetUnits(next);
+                DrawCameraButton();
             }
             DrawFocusButton();
             DrawFramingButtons();

@@ -65,6 +65,13 @@ namespace Touching.Phone.Net
 
         const int PollMicros = 2000;            // 새 결과·Pong을 확인하는 간격 (2ms → 전송이 늦어지는 건 최대 2ms)
 
+        // #102 VideoSender가 같은 노트북 주소·카메라 번호·시계를 쓴다 (전송 스레드에서 불러도 됨)
+        public string Host => (_host ?? "").Trim();
+        public int Cam => _cam;
+        public bool ClockSynced => _clock.Synced;
+        /// <summary>폰 시계(촬영 시각, 초) → 노트북 시계. 아직 못 맞췄으면 그대로 (Frame2D.Time과 같은 규칙)</summary>
+        public double ToLaptopTime(double phoneTime) => _clock.Synced ? _clock.ToServer(phoneTime) : phoneTime;
+
         void Awake()
         {
             _host = PlayerPrefs.GetString("touching.laptop", "192.168.0.10");
@@ -114,7 +121,13 @@ namespace Touching.Phone.Net
         {
             if (!_running) return;
             const int W = 1920, H = 1440;
-            if (_camera != null && _camera.TryGetIntrinsics(out var k) && k.resolution.x > 0)
+            if (RtmwCoreMLRunner.UsingAv)
+            {
+                // #136 AV 카메라: 렌즈 값은 Swift가 그림마다 받은 값 (이미 1920×1440 기준). 멈춘 AR 카메라 값은 쓰지 않는다
+                if (RtmwCoreMLRunner.TryGetAvIntrinsics(out var afx, out var afy, out var acx, out var acy))
+                    lock (_lensLock) { _fx = afx; _fy = afy; _cx = acx; _cy = acy; }
+            }
+            else if (_camera != null && _camera.TryGetIntrinsics(out var k) && k.resolution.x > 0)
             {
                 float sx = (float)W / k.resolution.x, sy = (float)H / k.resolution.y;
                 lock (_lensLock)
