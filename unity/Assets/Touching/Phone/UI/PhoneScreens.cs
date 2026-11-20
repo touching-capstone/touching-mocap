@@ -39,6 +39,8 @@ namespace Touching.Phone.UI
         StyleSheet _theme;
         int _index = -1, _lastW, _lastH;
         bool _touchHeld;
+        /// <summary>지금 화면이 폰 방향에 따라 배치를 바꿔야 하면 (05 홈) 여기 등록</summary>
+        System.Action<bool> _onLayout;
 
         void Awake()
         {
@@ -80,6 +82,7 @@ namespace Touching.Phone.UI
             if (_host == null) return;
             _host.EnableInClassList("portrait", portrait);
             _host.EnableInClassList("landscape", !portrait);
+            _onLayout?.Invoke(portrait);
         }
 
         void ApplyDev()
@@ -109,13 +112,27 @@ namespace Touching.Phone.UI
         {
             if (_host == null || i < 0 || i >= Order.Length) return;
             _index = i;
-            _host.Clear();
             var vta = Resources.Load<VisualTreeAsset>("WeivUI/" + Order[i]);
-            VisualElement tree = vta != null ? vta.Instantiate() : Placeholder(i);
+            VisualElement tree = vta != null ? vta.Instantiate() : Placeholder(Titles[i], i - 1, i + 1 < Order.Length ? i + 1 : -1);
+            Mount(tree);
+            Wire(i, tree);
+            _onLayout?.Invoke(Screen.height >= Screen.width);
+        }
+
+        /// <summary>아직 없는 화면 (Figma 08~ 레슨 룸·설정·채팅 등) → "준비 중" 자리, ← 이전은 back 화면으로</summary>
+        void ShowPlaceholder(string title, int back)
+        {
+            if (_host == null) return;
+            Mount(Placeholder(title + " · 준비 중", back, -1));
+        }
+
+        void Mount(VisualElement tree)
+        {
+            _onLayout = null;
+            _host.Clear();
             tree.style.position = Position.Absolute;
             tree.StretchToParentSize();
             _host.Add(tree);
-            Wire(i, tree);
         }
 
         /// <summary>화면별 버튼 연결</summary>
@@ -195,6 +212,19 @@ namespace Touching.Phone.UI
                     });
                     break;
                 }
+                case "Home":
+                {
+                    // 이름·역할만 03·04에서 넣은 실제 값, 나머지는 Figma 데모 값
+                    string name = PlayerPrefs.GetString(NamePref, "");
+                    if (string.IsNullOrWhiteSpace(name)) name = "김지우";
+                    var home = new HomeScreen(tree, name.Trim(), PlayerPrefs.GetString(RolePref, "student"), (go, title) =>
+                    {
+                        if (go == HomeScreen.Go.Prep) Show(5);              // 06 카메라·마이크 준비
+                        else ShowPlaceholder(title, 4);                      // 레슨 룸·설정·채팅 등은 08~에서
+                    });
+                    _onLayout = home.Arrange;
+                    break;
+                }
             }
         }
 
@@ -204,7 +234,7 @@ namespace Touching.Phone.UI
         }
 
         /// <summary>아직 만들지 않은 화면 자리 (이전·다음으로 흐름만 확인)</summary>
-        VisualElement Placeholder(int i)
+        VisualElement Placeholder(string titleText, int prev, int next)
         {
             var root = new VisualElement();
             if (_theme != null) root.styleSheets.Add(_theme);
@@ -214,15 +244,15 @@ namespace Touching.Phone.UI
             var bg = new VisualElement { pickingMode = PickingMode.Ignore };
             bg.AddToClassList("bg");
             screen.Add(bg);
-            var title = new Label(Titles[i]);
+            var title = new Label(titleText);
             title.AddToClassList("placeholder__title");
             var desc = new Label("이 화면은 다음 단계에서 만듭니다\n(Figma weiv-app 세로·가로)");
             desc.AddToClassList("placeholder__desc");
             screen.Add(title);
             screen.Add(desc);
             var row = new VisualElement { style = { flexDirection = FlexDirection.Row } };
-            row.Add(TextButton("← 이전", () => Show(i - 1)));
-            if (i + 1 < Order.Length) row.Add(TextButton("다음 →", () => Show(i + 1)));
+            if (prev >= 0) row.Add(TextButton("← 이전", () => Show(prev)));
+            if (next >= 0) row.Add(TextButton("다음 →", () => Show(next)));
             screen.Add(row);
             root.Add(screen);
             return root;

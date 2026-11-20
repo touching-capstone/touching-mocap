@@ -22,6 +22,7 @@ namespace Touching.Phone.Editor
             ti.npotScale = TextureImporterNPOTScale.None;
             ti.sRGBTexture = true;
             ti.textureCompression = TextureImporterCompression.CompressedHQ;
+            ti.maxTextureSize = 4096;   // 05 홈 세로 배경이 393×1960의 2배(786×3920)라 기본 2048이면 흐려짐
         }
     }
 }
