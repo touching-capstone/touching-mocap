@@ -23,9 +23,10 @@
 - `Sources/PhoneRecording.cs` — 녹화 파일 `.tmr` 쓰기·읽기 (#117, 순수 C#). 받은 패킷을 그대로 + 받은 시각. 형식은 `shared/schema/README.md` 1-3. 저장 위치는 `data/recordings/`(git 제외). `PhoneReceiver.StartRecording` / `StopRecording` / `StartReplay`
 - **시계 주의**: Frame2D.Time과 비교할 때는 `LaptopClock.Now`가 아니라 **`receiver.Now`** 를 쓴다. 다시 틀 때는 녹화 때의 시계로 흐른다 (그래야 지연·시간 묶기가 녹화 때와 똑같이 나온다)
 - `Sources/PhoneReceiverPathCheck.cs` — 통로 확인 빌드(메뉴 `Touching > 빌드 > 시험용 (통로 확인)`, #125)에서만 수신기 화면을 자동으로 켠다. 주간 빌드·에디터에는 영향 없음
-- `Triangulate/` — **폰 3대 2D → 실시간 3D (#39)**. 순수 C# 3개 + 컴포넌트 1개
+- `Triangulate/` — **폰 3대 2D → 실시간 3D (#39)**. 순수 C# 4개 + 컴포넌트 1개
   - `FrameBundler.cs` — 같은 순간으로 묶기. 묶을 시각 = 가장 늦은 카메라의 최신 프레임 시각, 다른 카메라는 앞뒤 두 프레임에서 2D를 보간 (예전 계획의 "50ms 묶음"을 대신한다 — 기다리지 않아서 지연이 없다)
   - `Triangulator.cs` — 카메라들이 본 방향(빛)이 가장 가깝게 만나는 점 (신뢰도 가중, 3×3 한 번). 다시 비춘 오차가 `maxErrorPx`를 넘으면 한 대씩 빼 보고, 2대뿐이면 버림
+  - `ViewSwitchBlend.cs` — 점을 푸는 카메라 조합이 바뀔 때(한 대가 잠깐 빠짐) 위치가 뚝 끊기지 않게 0.5초에 걸쳐 넘긴다 (#138). 3대로 푼 위치와 2대로 푼 위치가 2~3cm 달라서 필요. `PhoneMocap.switchBlendSec`, 0이면 끔
   - `CameraRig.cs` — 카메라 위치·방향. 값은 `tools/calibrate.py`가 보정용 녹화로 만든 `.cameras.json` (형식: `shared/schema/README.md` 2번)
   - `PhoneMocap.cs` — 수신 → 묶기 → 삼각측량(133점) → `MocapJoints.To17` → One Euro → `PoseFrame` → `RemoteAvatar.Push`. 보정 파일을 안 정하면 `data/` 아래 가장 최근 것, 캐릭터를 안 정하면 `FakePoseSource`가 움직이던 것을 물려받고 그 가짜 동작은 끈다
   - 시험: `python3 tools/fake_phone.py --cams 1,2,3 --scene` (정답을 아는 가짜 장면, `tools/fake_scene.py`). 가짜 장면에서 정답 카메라로 3D 오차 평균 0.6cm, 직접 보정한 카메라로 4cm (11/15)
