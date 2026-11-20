@@ -34,6 +34,7 @@ now = time.perf_counter
 
 def phone(cam, host, fps, offset, drop, process_ms, session, seconds, score, scene=None, noise=0.0):
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.bind(("", 0))  # Windows는 포트를 잡기 전에 recv하면 멈춘다 (WinError 10022, #132)
     sock.setblocking(False)
     dst = (host, PORT)
     phone_now = lambda: now() - offset      # 폰 시계는 노트북보다 offset초 느리다
@@ -54,7 +55,7 @@ def phone(cam, host, fps, offset, drop, process_ms, session, seconds, score, sce
                         samples.append((rtt, ((t1 - t0) + (t2 - t3)) / 2))
                         del samples[:-WINDOW]
                         pongs += 1
-        except (BlockingIOError, ConnectionRefusedError):
+        except (BlockingIOError, ConnectionRefusedError, ConnectionResetError):  # 받는 쪽이 꺼져 있을 때 (Windows는 10054)
             pass
         if t >= next_ping:
             next_ping += 0.25
