@@ -62,20 +62,20 @@ namespace Touching.Phone.UI
 
             // ── 카메라·마이크 칸 (세로 18,553 · 357×130) ──
             _tiles = Section(screen, 357.08f, 130.32f);
-            var t1 = Box(_tiles, 0, 0, 173, 130, "glass"); Radius(t1, 26.47f); t1.style.backgroundColor = White(0.06f);
+            var t1 = Box(_tiles, 0, 0, 173, 130, "glass"); Radius(t1, 26.47f); t1.style.backgroundColor = GlassBg; Border(t1, 1, GlassLine);
             T(t1, 18, 31.5f, "카메라", "r", 12.31f, Ink2Alpha(0.95f), -0.148f);
             _camSub = T(t1, 18, 99, "", "r", 11.36f, Dim, -0.136f);
             new PrepSwitch(t1, 79, 17, !RtmwCoreMLRunner.CameraOff, on => { _runner?.SetCameraOn(on); PoseSender.Paused = !on; CamSub(); });
             CamSub();
-            var t2 = Box(_tiles, 184, 0, 173, 130, "glass"); Radius(t2, 26.47f); t2.style.backgroundColor = White(0.06f);
+            var t2 = Box(_tiles, 184, 0, 173, 130, "glass"); Radius(t2, 26.47f); t2.style.backgroundColor = GlassBg; Border(t2, 1, GlassLine);
             T(t2, 17, 31.5f, "마이크", "r", 12.31f, Ink2Alpha(0.95f), -0.148f);
             for (int i = 0; i < 20; i++) _micDots[i] = Circle(t2, 18 + 6.947f * i, 99, 4.29f, Green);
             _micNote = T(t2, 18, 92, "", "r", 11.36f, Dim, -0.136f);       // 권한 없음 등 (점 대신)
             new PrepSwitch(t2, 78, 17, PhoneMic.Enabled, PhoneMic.SetEnabled);
 
             // ── 아래 버튼 줄 (세로 화면 아래 393×79 · Figma y 773) ──
-            _fade = Img(_footer, 0, 0, 393, 79, "prep_fade");
-            var x = Circle(_footer, 16, 8, 57, White(0.49f));
+            _fade = Img(_footer, 0, 0, 393, 79, Pick("prep_fade", "prep_fade_light"));
+            var x = Circle(_footer, 16, 8, 57, IsLight ? new Color(0, 0, 0, 0.08f) : White(0.49f));   // ✕: 다크 흰 49%, 라이트 검정 8%
             x.pickingMode = PickingMode.Position; x.AddToClassList("hot"); Click(x, back);
             Vec(_footer, 39.4f, 31.4f, 10.18f, 10.18f, (p, r) =>
             {
@@ -86,7 +86,7 @@ namespace Touching.Phone.UI
             var mid = Box(_footer, 83, 8, 226.03f, 57.02f); mid.style.overflow = Overflow.Hidden;
             Vec(mid, 5, 0, 384, 57, (p, r) =>                 // 눈금자 (6칸마다 긴 눈금, 흰색 .32)
             {
-                p.strokeColor = White(0.32f); p.lineWidth = 1.02f;
+                p.strokeColor = IsLight ? C(0x0E0F12, 0.32f) : White(0.32f); p.lineWidth = 1.02f;
                 p.BeginPath();
                 for (int i = 0; i < 40; i++)
                 {
@@ -97,11 +97,11 @@ namespace Touching.Phone.UI
             });
             var cap = Box(mid, 74, 12, 79, 33); Radius(cap, 16.29f); cap.style.backgroundColor = C(0xBBD47D);
             CT(cap, 0, 0, 79, 33, "준비 완료", "m", 11.84f, Ink, -0.14f);
-            var ok = Circle(_footer, 320, 8, 57, Color.white);
+            var ok = Circle(_footer, 320, 8, 57, IsLight ? C(0x0E0F12) : Color.white);   // ✓: 다크 흰 원 + 검은 체크, 라이트 검은 원 + 밝은 체크
             ok.pickingMode = PickingMode.Position; ok.AddToClassList("hot"); Click(ok, next);
             Vec(_footer, 342.9f, 32.4f, 11.2f, 8.15f, (p, r) =>
             {
-                p.strokeColor = Color.black; p.lineWidth = 2.24f; p.lineCap = LineCap.Round; p.lineJoin = LineJoin.Round;
+                p.strokeColor = IsLight ? C(0xF6ECF2) : Color.black; p.lineWidth = 2.24f; p.lineCap = LineCap.Round; p.lineJoin = LineJoin.Round;
                 p.BeginPath(); p.MoveTo(new Vector2(0, r.height * 0.5f)); p.LineTo(new Vector2(r.width * 0.36f, r.height)); p.LineTo(new Vector2(r.width, 0)); p.Stroke();
             });
 
@@ -113,9 +113,18 @@ namespace Touching.Phone.UI
         public static VisualElement Header(VisualElement parent, string title, string sub, float chipY, Action back)
         {
             var h = Section(parent, 357, 54);
-            var b = Circle(h, 0, 0, 47, White(0.06f)); Border(b, 1, White(0.12f));
+            var b = Circle(h, 0, 0, 47, GlassBg); Border(b, 1, GlassLine);
             b.pickingMode = PickingMode.Position; b.AddToClassList("hot"); Click(b, back);
-            Img(h, 14.3f, 14.3f, 18.33f, 18.33f, "icon_back");
+            // 뒤로 화살표 ← (Figma 06·07: 11×9.16, 선 1.65. 03·04의 꺾쇠 ‹ 와 다름)
+            Vec(h, 18, 19, 11, 9.16f, (p, r) =>
+            {
+                p.strokeColor = Ink2; p.lineWidth = 1.65f; p.lineCap = LineCap.Round; p.lineJoin = LineJoin.Round;
+                float m = r.height / 2f;
+                p.BeginPath();
+                p.MoveTo(new Vector2(r.width, m)); p.LineTo(new Vector2(0, m));
+                p.MoveTo(new Vector2(r.height / 2f, 0)); p.LineTo(new Vector2(0, m)); p.LineTo(new Vector2(r.height / 2f, r.height));
+                p.Stroke();
+            });
             T(h, 59, 3.4f, title, "b", 19.87f, Ink2, 0, outfit: true);
             T(h, 59, 39, sub, "r", 11.36f, Dim, -0.136f);
             var flow = Box(h, 260, chipY, 96.23f, 26.22f); Radius(flow, 13.1f); flow.style.backgroundColor = C(0xBBD47D);
@@ -156,7 +165,7 @@ namespace Touching.Phone.UI
             else
             {
                 Put(_header, 440, 12, 0.8125f);        // 47 → 38.19
-                Put(_card, 88.52f, 76, 0.7267f);       // 356 → 258.71
+                Put(_card, 88.52f, (393f - 403f * 0.7267f) / 2f, 0.7267f);   // 356 → 258.71, 화면 높이 가운데 (Figma는 y 76 · 11/21 범관 "중간에")
                 Put(_tiles, 436, 76, 1.109f);          // 357 → 396
                 _footer.style.left = 437.5f; _footer.style.top = 306; _footer.style.bottom = StyleKeyword.Auto;
             }
@@ -364,7 +373,7 @@ namespace Touching.Phone.UI
         public PrepSwitch(VisualElement parent, float x, float y, bool on, Action<bool> changed,
             Color? onTrack = null, Color? offTrack = null, Color? onKnob = null, Color? offText = null)
         {
-            _onTrack = onTrack ?? C(0xBBD47D);
+            _onTrack = onTrack ?? (IsLight ? new Color(191 / 255f, 214 / 255f, 133 / 255f, 0.64f) : C(0xBBD47D));   // 라이트는 연한 초록 (Figma)
             _offTrack = offTrack ?? White(0.16f);
             _onKnob = onKnob ?? Color.white;
             _offText = offText ?? Ink2;

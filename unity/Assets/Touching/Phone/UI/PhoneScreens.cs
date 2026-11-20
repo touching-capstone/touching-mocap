@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.UIElements;
 #if ENABLE_INPUT_SYSTEM
@@ -25,6 +26,7 @@ namespace Touching.Phone.UI
         static readonly string[] Order = { "Splash", "Login", "Profile", "RoleSelect", "Home", "CameraPrep", "DeviceCheck" };
         static readonly string[] Titles = { "01 스플래시", "02 로그인", "03 프로필", "04 역할 선택", "05 홈 · 마이페이지", "06 카메라 · 마이크 준비", "07 장비 확인" };
         const float DesignShortSide = 393f;     // Figma 아이폰 프레임 짧은 변 (pt)
+        const float DesignLongSide = 852f;      // Figma 가로 프레임 긴 변 (pt)
         const string DevPref = "touching.devhud";
         /// <summary>03 프로필에서 입력한 이름·나이 (이 폰에만)</summary>
         public const string NamePref = "weiv.name", AgePref = "weiv.age";
@@ -44,8 +46,18 @@ namespace Touching.Phone.UI
         /// <summary>지금 화면을 떠날 때 되돌릴 것 (07 센터 스테이지 영상 끄기, 거치 모드 밝기 되돌리기)</summary>
         System.Action _onLeave;
         MountScreen _mount;
-        float _kbShift;
-        bool _usesCamera;   // 지금 화면이 카메라·관절 계산을 쓰는가 (06·07·거치 모드)     // 키보드 때문에 화면을 올린 만큼 (USS px)
+        float _kbShift;     // 키보드 때문에 화면을 올린 만큼 (USS px)
+        bool _usesCamera;   // 지금 화면이 카메라·관절 계산을 쓰는가 (06·07·거치 모드)
+
+        /// <summary>
+        /// true = 라이트 모드. 아이폰 설정(다크/라이트)을 따른다 (11/21 범관 결정). 에디터는 F2로 바꿔 본다.
+        /// 화면 루트에 .light / .dark를 붙이고(USS), 코드로 쌓는 화면은 UiKit.Light로 색을 고른 뒤 다시 그린다
+        /// </summary>
+        public static bool Light { get; private set; }
+        System.Action _reshow;      // 모드가 바뀌면 지금 화면을 다시 그리는 방법
+#if UNITY_IOS && !UNITY_EDITOR
+        [DllImport("__Internal")] static extern int Rtmw_IsDarkMode();
+#endif
 
         void Awake()
         {
@@ -68,18 +80,62 @@ namespace Touching.Phone.UI
         void Start()
         {
             _host = _doc.rootVisualElement;
+            _host.AddToClassList("weiv-host");             // 가로 배경을 화면 전체에 (Theme.uss .weiv-host)
+            if (_theme != null) _host.styleSheets.Add(_theme);
             _host.style.flexGrow = 1;
             ApplyLayout();
+            Light = ReadLight();
+            ApplyTheme();
             Show(0);
             ApplyDev();
         }
 
         void Update()
         {
-            if (Screen.width != _lastW || Screen.height != _lastH) ApplyLayout();
+            if (Screen.width != _lastW || Screen.height != _lastH || Screen.safeArea != _lastSafe || Screen.orientation != _lastOrient) ApplyLayout();
             if (ToggleRequested()) { DevHud = !DevHud; ApplyDev(); UpdateCamera(); }
             FollowKeyboard();
+            CheckTheme();
         }
+
+        // ───────────── 다크 / 라이트 ─────────────
+
+#if !(UNITY_IOS && !UNITY_EDITOR)
+        static bool _editorLight;   // 에디터·안드로이드: F2로 바꿔 보기
+#endif
+
+        bool ReadLight()
+        {
+#if UNITY_IOS && !UNITY_EDITOR
+            return Rtmw_IsDarkMode() == 0;
+#else
+            return _editorLight;
+#endif
+        }
+
+        /// <summary>매 프레임 아이폰 설정을 확인 (값 하나 읽기라 가벼움 · 11/21 "1초 딜레이" → 0.5초 간격을 없앰). 에디터는 F2</summary>
+        void CheckTheme()
+        {
+#if ENABLE_INPUT_SYSTEM && UNITY_EDITOR
+            if (Keyboard.current != null && Keyboard.current.f2Key.wasPressedThisFrame) _editorLight = !_editorLight;
+#endif
+            bool light = ReadLight();
+            if (light == Light) return;
+            Light = light;
+            ApplyTheme();
+            _reshow?.Invoke();       // 코드로 쌓은 화면(05~07)만 색을 새로 골라 다시 그림. 01~04는 .light 클래스만으로 바로 바뀜
+        }
+
+        void ApplyTheme()
+        {
+            UiKit.IsLight = Light;
+            if (_host == null) return;
+            _host.EnableInClassList("light", Light);
+            _host.EnableInClassList("dark", !Light);
+            ApplyHostColor();
+        }
+
+
 
         /// <summary>
         /// 글자 칸을 눌러 키보드가 올라오면, 그 칸이 키보드 바로 위에 보이게 화면 전체를 올린다 (04 초대 코드처럼 아래쪽 칸).
@@ -109,15 +165,77 @@ namespace Touching.Phone.UI
         }
 
         /// <summary>세로·가로 스타일과 크기 맞추기</summary>
+        Rect _lastSafe;
+        ScreenOrientation _lastOrient;
+        VisualElement _tree;    // 지금 화면
+        bool _ignoreIsland;     // 가로에서 카메라 쪽을 비우지 않는 화면 (지금은 없음: 화면마다 다르면 넘어갈 때 크기가 튐)
+
         void ApplyLayout()
         {
-            _lastW = Screen.width; _lastH = Screen.height;
+            _lastW = Screen.width; _lastH = Screen.height; _lastSafe = Screen.safeArea; _lastOrient = Screen.orientation;
             bool portrait = Screen.height >= Screen.width;
-            _panel.scale = Mathf.Min(Screen.width, Screen.height) / DesignShortSide;
+            if (portrait) _panel.scale = Screen.width / DesignShortSide;
+            else if (_ignoreIsland) _panel.scale = Screen.height / DesignShortSide;   // 예전처럼 화면 폭 전체, 줄이지 않음
+            else
+            {
+                // 가로: 카메라(다이내믹 아일랜드)가 있는 쪽만 안전 영역 폭만큼 비우고, 나머지에 Figma 852pt가 들어가게 (11/21 폰: 노치 쪽이 잘림)
+                float inset = IslandInsetPx();
+                _panel.scale = Mathf.Min((Screen.width - inset) / DesignLongSide, Screen.height / DesignShortSide);
+            }
             if (_host == null) return;
             _host.EnableInClassList("portrait", portrait);
             _host.EnableInClassList("landscape", !portrait);
+            PlaceTree();
+            ApplyHostColor();
             _onLayout?.Invoke(portrait);
+        }
+
+        /// <summary>가로에서 카메라 쪽 안전 영역 폭 (화면 픽셀). iOS는 양쪽을 똑같이 주므로 큰 쪽 하나만 쓴다</summary>
+        static float IslandInsetPx()
+        {
+            var sa = Screen.safeArea;
+            return Mathf.Max(0f, Mathf.Max(sa.xMin, Screen.width - sa.xMax));
+        }
+
+        /// <summary>세로는 화면 가득, 가로는 852×393 디자인 칸을 카메라 반대쪽으로 비켜 가운데에</summary>
+        void PlaceTree()
+        {
+            if (_tree == null) return;
+            bool portrait = Screen.height >= Screen.width;
+            if (portrait)
+            {
+                _tree.style.left = 0; _tree.style.top = 0; _tree.style.right = 0; _tree.style.bottom = 0;
+                _tree.style.width = StyleKeyword.Auto; _tree.style.height = StyleKeyword.Auto;
+                return;
+            }
+            float s = _panel.scale;
+            if (_ignoreIsland || _mount != null)   // 거치 모드: 화면 전체가 검정이라 아일랜드를 피할 것이 없음 → 글자가 화면 정중앙에
+            {
+                _tree.style.left = 0; _tree.style.top = 0; _tree.style.right = 0; _tree.style.bottom = 0;
+                _tree.style.width = StyleKeyword.Auto; _tree.style.height = StyleKeyword.Auto;
+                return;
+            }
+            float W = Screen.width / s, H = Screen.height / s, inset = IslandInsetPx() / s;
+            // Unity LandscapeLeft = 세로에서 반시계로 돌림 → 폰 윗부분(카메라)이 왼쪽
+            bool islandLeft = Screen.orientation != ScreenOrientation.LandscapeRight;
+            float left = (islandLeft ? inset : 0f) + (W - inset - DesignLongSide) / 2f;
+            _tree.style.left = left; _tree.style.top = (H - DesignShortSide) / 2f;
+            _tree.style.right = StyleKeyword.Auto; _tree.style.bottom = StyleKeyword.Auto;
+            _tree.style.width = DesignLongSide; _tree.style.height = DesignShortSide;
+        }
+
+        /// <summary>디자인 칸 밖(가로의 카메라 쪽 띠)은 화면 바탕색으로 (안 그러면 뒤의 AR 카메라 화면이 보임)</summary>
+        void ApplyHostColor()
+        {
+            if (_host == null) return;
+            _host.EnableInClassList("mount", _mount != null);
+            // 거치 모드는 화면 전체 검정: 가로 배경 그림(.weiv-host.landscape.light 등)이 USS 우선순위로 이기므로 코드에서 직접 지움 (11/21 폰: 띠에 밝은 배경이 보임)
+            _host.style.backgroundImage = _mount != null ? new StyleBackground(StyleKeyword.None) : new StyleBackground(StyleKeyword.Null);
+            bool portrait = Screen.height >= Screen.width;
+            Color32 c = _mount != null ? new Color32(0, 0, 0, 255)
+                : Light ? (portrait ? new Color32(0xEC, 0xEE, 0xE8, 255) : new Color32(0xF8, 0xF5, 0xF8, 255))
+                : (portrait ? new Color32(0x05, 0x05, 0x05, 255) : new Color32(0x06, 0x08, 0x0E, 255));
+            _host.style.backgroundColor = (Color)c;
         }
 
         void ApplyDev()
@@ -147,6 +265,11 @@ namespace Touching.Phone.UI
         {
             if (_host == null || i < 0 || i >= Order.Length) return;
             _index = i;
+            // 모든 화면이 같은 크기·위치 (06만 빼면 05 → 06에서 화면이 커지며 튀었음, 11/21). 예외가 필요하면 여기 화면 이름을 넣는다
+            bool ignore = false;
+            if (ignore != _ignoreIsland) { _ignoreIsland = ignore; ApplyLayout(); }
+            // 모드가 바뀌면 다시 그릴 화면: 색을 코드로 정하는 05~07만 (01~04는 USS라 클래스만 바꾸면 됨, 01 등장 움직임도 다시 안 나옴)
+            _reshow = Order[i] == "Home" || Order[i] == "CameraPrep" || Order[i] == "DeviceCheck" ? () => Show(i) : (System.Action)null;
             _usesCamera = Order[i] == "CameraPrep" || Order[i] == "DeviceCheck";
             UpdateCamera();
             var vta = Resources.Load<VisualTreeAsset>("WeivUI/" + Order[i]);
@@ -160,10 +283,14 @@ namespace Touching.Phone.UI
         void ShowMount()
         {
             if (_host == null) return;
+            if (_ignoreIsland) { _ignoreIsland = false; ApplyLayout(); }
             _usesCamera = true; UpdateCamera();
+            _reshow = null;          // 거치 모드는 늘 검은 화면
             var m = new MountScreen(_theme, GetComponent<Touching.Phone.Net.PoseSender>(), () => Show(6));
             Mount(m.Root);
             _mount = m;
+            PlaceTree();
+            ApplyHostColor();
             m.Enter();
             _onLeave = () => { m.Leave(); _mount = null; };
         }
@@ -188,7 +315,9 @@ namespace Touching.Phone.UI
         void ShowPlaceholder(string title, int back)
         {
             if (_host == null) return;
+            if (_ignoreIsland) { _ignoreIsland = false; ApplyLayout(); }
             _usesCamera = false; UpdateCamera();
+            _reshow = null;          // 준비 중 화면은 USS만
             Mount(Placeholder(title + " · 준비 중", back, -1));
         }
 
@@ -201,8 +330,10 @@ namespace Touching.Phone.UI
             _host.Clear();
             _kbShift = 0;
             tree.style.position = Position.Absolute;
-            tree.StretchToParentSize();
+            _tree = tree;
             _host.Add(tree);
+            PlaceTree();
+            ApplyHostColor();
         }
 
         /// <summary>화면별 버튼 연결</summary>

@@ -129,3 +129,17 @@
 .landscape .login__footer { left: 444px; right: auto; top: 360.5px; justify-content: flex-start; }
 .landscape .login__footer-text { font-size: 8.58px; margin-right: 4px; }
 .landscape .login__footer-link { font-size: 8.58px; }
+
+/* ════════ 라이트 (Figma 184:1495 · 500:197153). 위 3D 무대는 다크와 같은 어두운 판 ════════ */
+.light .login__symbol { background-image: url("../../Images/logo_symbol_light.png"); }
+.light .login__wordmark { background-image: url("../../Images/logo_wordmark_light.png"); }
+.light .login__chip { background-color: rgba(255, 255, 255, 0.75); border-color: rgba(10, 10, 10, 0.06); }
+.light .login__hero { border-color: rgba(10, 10, 10, 0.08); }
+.light .login__hero .c-text { color: #F4F4F1; }        /* 무대 안 글자는 어두운 판 위라 그대로 흰색 */
+.light .login__btn--google { border-width: 1px; border-color: rgba(10, 10, 10, 0.08); }
+.light .login__btn--apple { background-color: #0A0A0A; border-color: #0A0A0A; }
+.light .login__btn--apple .login__btn-text { color: #FFFFFF; }
+.light .login__line { background-color: rgba(10, 10, 10, 0.07); }
+.light .login__btn--email { background-color: rgba(255, 255, 255, 0.72); border-color: rgba(10, 10, 10, 0.07); }
+.light .login__btn--email .login__btn-text { color: #0A0A0A; }
+.light .icon-mail { background-image: url("../../Images/icon_mail_dark.png"); }

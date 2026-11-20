@@ -10,7 +10,7 @@
     color: #F4F4F1;
     overflow: hidden;
 }
-.landscape .screen { background-color: #06080E; }
+.landscape .screen { background-color: rgba(0, 0, 0, 0); }   /* 가로: 배경은 화면 전체(.weiv-host)에 깔고 디자인 칸은 투명 (카메라 쪽 띠까지 이어지게) */
 
 /* 배경: 빛 번짐 + 점 무늬 (Figma 값 그대로 그린 그림) */
 .bg {
@@ -19,7 +19,11 @@
     -unity-background-scale-mode: scale-and-crop;
 }
 .portrait .bg { background-image: url("../../Images/bg_portrait.png"); }   /* 02~ 공통 (Login Background FX) */
-.landscape .bg { background-image: url("../../Images/bg_landscape.png"); }
+.landscape .bg { display: none; }
+/* 화면 맨 바깥 (PhoneScreens 루트). 가로에서는 Figma 852×393 칸을 카메라 반대쪽으로 비켜 놓으므로 배경을 여기 깐다 */
+.weiv-host.landscape { background-image: url("../../Images/bg_landscape.png"); -unity-background-scale-mode: scale-and-crop; }
+.weiv-host.landscape.light { background-image: url("../../Images/bg_landscape_light.png"); }
+.weiv-host.mount { background-image: none; }
 
 /* 큰 초록 버튼 (Start button: 357×58, 둥글기 29, 방사형 #BED683→#99B259→#738E2F, 그림자 0 8 22 rgba(187,212,125,.18)) */
 .btn-wrap { width: 357px; height: 58px; }
@@ -145,3 +149,37 @@ Label { margin: 0; padding: 0; white-space: nowrap; }
 /* 누르는 동안 (UiKit.Tap이 .pressed를 붙임. Unity Clickable의 :active 대신) */
 .pressed { opacity: 0.85; }
 .hot.pressed { opacity: 1; background-color: rgba(255, 255, 255, 0.06); }
+
+/* ════════ 라이트 모드 (아이폰 설정이 라이트일 때 화면 루트에 .light, Figma "· Light" 프레임 값) ════════ */
+.light .screen { background-color: #ECEEE8; color: #0A0A0A; }
+.light.landscape .screen { background-color: rgba(0, 0, 0, 0); }
+
+/* 큰 버튼: 검정 바탕 + 밝은 글자 + 초록 원 (01 Splash · Light "Start button") */
+.light .btn-primary { background-image: url("../../Images/btn_primary_light.png"); }
+.light .btn-primary__shadow { background-image: url("../../Images/btn_primary_light_shadow.png"); }
+.light .btn-primary__label { color: #F5F5F2; }
+.light .btn-primary__arrow { background-color: #BBD47D; }
+.light .icon-arrow-right { background-image: url("../../Images/icon_arrow_right_dark.png"); }
+
+/* 아직 안 만든 화면 자리 */
+.light .placeholder__desc { color: rgba(10, 10, 10, 0.6); }
+
+/* 라이트 공통 (Figma 02~04 · Light): 바탕 #F1EDEF, 글자 검정, 흐린 글자 검정 52%, 초록 글자 #6F8A2E */
+.light.portrait .bg { background-image: url("../../Images/bg_portrait_light.png"); }
+.light .c-text { color: #0A0A0A; }
+.light .c-dim { color: rgba(10, 10, 10, 0.52); }
+.light .c-green { color: #6F8A2E; }
+/* 유리 칸: 흰색 85%→60% + 아주 옅은 검은 테두리 */
+.light .glass { background-color: rgba(255, 255, 255, 0.72); border-color: rgba(10, 10, 10, 0.07); }
+.light .back-btn { background-color: rgba(255, 255, 255, 0.72); border-color: rgba(10, 10, 10, 0.07); }
+.light .back-btn__icon { background-image: url("../../Images/icon_back_dark.png"); }
+.light .progress { background-color: rgba(10, 10, 10, 0.08); }
+.light .progress--on { background-color: #0A0A0A; }
+/* 아래 큰 버튼: 검정 + 흰 글자 + 초록 원 + 검은 화살표 */
+.light .cta__btn { background-image: url("../../Images/btn_cta_light.png"); }
+.light .cta__shadow { background-image: url("../../Images/btn_cta_light_shadow.png"); }
+.light .cta__label { color: #FFFFFF; }
+.light .cta__chip { background-color: rgba(255, 255, 255, 0.15); }
+.light .cta__chip-text { color: #FFFFFF; }
+.light .cta__circle { background-color: #BCD77A; }
+.light .cta__arrow { background-image: url("../../Images/icon_arrow_cta_dark.png"); }

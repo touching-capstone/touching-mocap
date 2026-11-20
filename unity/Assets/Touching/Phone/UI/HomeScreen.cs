@@ -20,6 +20,8 @@ namespace Touching.Phone.UI
         public enum Go { Prep, Room, Settings, Chat, Lesson, Practice, Notes, Plan }
 
         const float LandScale = 0.9f;
+        /// <summary>가로 칸 너비: 칸 안 모든 줄(위 메뉴·카드·가로로 넘기는 칸)의 왼쪽·오른쪽 끝을 맞춤 = 361 × 0.9 (11/21 범관 "7처럼 가로 길이 맞추기")</summary>
+        const float ColW = 361f * LandScale;
 
         readonly Action<Go, string> _go;
         readonly ScrollView _main, _left, _right;
@@ -39,8 +41,8 @@ namespace Touching.Phone.UI
             foreach (var sv in new[] { _main, _left, _right }) SetupScroll(sv, ScrollViewMode.Vertical);
 
             _mainPage = Page(_main, 393, 1960, "home__page-main");
-            _leftPage = Page(_left, 396, 700, null);
-            _rightPage = Page(_right, 396, 847, null);
+            _leftPage = Page(_left, ColW, 700, null);
+            _rightPage = Page(_right, ColW, 847, null);
 
             _nav = BuildNav();
             _header = BuildHeader(name);
@@ -74,15 +76,15 @@ namespace Touching.Phone.UI
             else
             {
                 // Figma 가로: 위 메뉴 (20,12) · 왼쪽 칸 (20,76) · 오른쪽 칸 (436,76), 칸 안은 세로 배치의 0.9배
-                Put(_nav, _navSlot, 0, 0, LandScale);
+                Put(_nav, _navSlot, 0, 0, ColW / 357f);   // 위 메뉴도 칸 너비와 같게 (321.3 → 324.9)
                 Put(_header, _leftPage, 0, 0, LandScale);
                 Put(_profile, _leftPage, 0, 101.7f, LandScale);
-                Put(_practice, _leftPage, 0, 380f, LandScale);
+                Put(_practice, _leftPage, -16f * LandScale, 380f, LandScale);   // 첫 카드가 위 카드들과 같은 왼쪽 선에서 시작
                 Put(_lesson, _rightPage, 0, 0, LandScale);
                 Put(_plan, _rightPage, 0, 273.6f, LandScale);
-                Put(_notes, _rightPage, 0, 630f, LandScale);
-                _notesScroll.style.width = 430;      // ×0.9 = Figma 387
-                _practiceScroll.style.width = 430;
+                Put(_notes, _rightPage, -16f * LandScale, 630f, LandScale);
+                _notesScroll.style.width = ColW / LandScale + 16f;      // 칸 오른쪽 끝에서 잘림
+                _practiceScroll.style.width = ColW / LandScale + 16f;
             }
         }
 
@@ -102,6 +104,10 @@ namespace Touching.Phone.UI
             sv.verticalScrollerVisibility = ScrollerVisibility.Hidden;
             sv.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             sv.touchScrollBehavior = ScrollView.TouchScrollBehavior.Elastic;
+            // 넘치는 부분 자르기: 코드로 만든 PanelSettings에 Unity 기본 테마가 없어 ScrollView 기본 스타일이 빠져 있음
+            // (Console "No Theme Style Sheet" 경고, 11/21 가로 05에서 칸 아래가 안 잘림)
+            sv.style.overflow = Overflow.Hidden;
+            sv.contentViewport.style.overflow = Overflow.Hidden;
             // 옆으로 넘기는 칸 위에서 위아래로 밀면 바깥(화면 전체) 스크롤로 넘김 (11/21 폰: 카드 위에서 스크롤이 안 됨)
             if (mode == ScrollViewMode.Horizontal) sv.nestedInteractionKind = ScrollView.NestedInteractionKind.ForwardScrolling;
         }
@@ -135,7 +141,7 @@ namespace Touching.Phone.UI
             var s = Section(357, 48);
             var bar = Box(s, 0, 0, 357, 48, "glass"); Radius(bar, 24);
             var pill = Box(s, 4, 4, 85, 40); Radius(pill, 20); pill.style.backgroundColor = Ink2;
-            T(s, 40.5f, 15, "홈", "m", 13, Ink, -0.13f);
+            T(s, 40.5f, 15, "홈", "m", 13, OnInk2, -0.13f);
             T(s, 108.25f, 15, "입장 준비", "r", 13, Dim, -0.13f);
             T(s, 201.5f, 15, "레슨 룸", "r", 13, Dim, -0.13f);
             T(s, 296.25f, 15, "설정", "r", 13, Dim, -0.13f);
@@ -154,8 +160,8 @@ namespace Touching.Phone.UI
             T(s, 66, 3, "안녕하세요,", "r", 13, Dim, -0.13f);
             T(s, 66, 22, name + "님의 마이페이지", "b", 22, Ink2, -0.66f);
             var bell = Circle(s, 315, 4, 44, Color.clear); bell.AddToClassList("glass");
-            Img(s, 325, 14, 24, 24, "icon_bell");
-            var badge = Circle(s, 343, 10, 9, Pink); Border(badge, 2, Bg);
+            Img(s, 325, 14, 24, 24, Pick("icon_bell", "icon_bell_ink"));
+            var badge = Circle(s, 343, 10, 9, Pink); Border(badge, 2, IsLight ? Color.white : Bg);
             return s;
         }
 
@@ -167,27 +173,29 @@ namespace Touching.Phone.UI
 
             var chips = Row(s, 18, 18, 6);
             Chip(chips, role == "teacher" ? "강사" : "수강생", "b", 11.5f, Ink, Green, null, 26);
-            Chip(chips, "K-pop · 중급", "m", 11.5f, Ink2, White(0.05f), White(0.1f), 26);
-            Chip(chips, "데모 강사 반", "m", 11.5f, Ink2, White(0.05f), White(0.1f), 26);
-            Img(s, 321, 18, 22, 22, "icon_edit");
+            Chip(chips, "K-pop · 중급", "m", 11.5f, Ink2, ChipBg, ChipLine, 26);
+            Chip(chips, "데모 강사 반", "m", 11.5f, Ink2, ChipBg, ChipLine, 26);
+            Img(s, 321, 18, 22, 22, Pick("icon_edit", "icon_edit_ink"));
 
             T(s, 18, 58, "LEVEL", "m", 10, Dim, 1.4f, outfit: true);
             Dots(s, 18, 76, 36.4f, "07", Ink2, 0.12f);
             T(s, 116, 58, "이번 달 목표", "r", 12, Dim, -0.12f);
             T(s, 279, 58, "출석 11 / 16회", "r", 12, Dim, -0.12f);
-            var track = Box(s, 116, 82, 227, 8); Radius(track, 4); track.style.backgroundColor = White(0.1f);
+            var track = Box(s, 116, 82, 227, 8); Radius(track, 4); track.style.backgroundColor = Track;
             var fill = Box(s, 116, 82, 154.36f, 8); Radius(fill, 4); fill.style.backgroundColor = Green;
             T(s, 116, 100, "68%", "sb", 20, Ink2, -0.4f, outfit: true);
             T(s, 234, 105, "다음 레벨까지 320 XP", "r", 12, Dim, -0.12f);
 
             // 숫자 3칸 (y 162, 115×120)
-            var a = Box(s, 0, 162, 115, 120); Radius(a, 24); a.style.backgroundColor = Ink2;
+            var a = Box(s, 0, 162, 115, 120); Radius(a, 24); a.style.backgroundColor = Card;
             Stat(a, "연습 시간", new Color(0.04f, 0.04f, 0.04f, 0.55f), Black(0.078f), "icon_ur_ink", "34.5h", 23.8f, Ink, 0.1f, "이번 달 +4.2h", C(0x5E7A22));
             var b = Img(s, 123, 162, 115, 120, "card_stat_green");
             Stat(b, "정렬도", LeafA(0.65f), Black(0.078f), "icon_ur_dark", "92%", 28, Leaf, 0.1f, "지난주 대비 +7%", Leaf);
-            var c = Box(s, 246, 162, 115, 120, "glass"); Radius(c, 24);
-            Stat(c, "연속 연습", Dim, White(0.12f), "icon_ur_light", "12", 28, Green, 0.1f, "최고 기록 18일", Dim);
-            T(c, 63, 62, "일", "b", 13, Ink2, -0.13f);
+            // 연속 연습: 다크는 유리 칸, 라이트는 검은 카드 (글자는 둘 다 밝은 색)
+            var c = Box(s, 246, 162, 115, 120, IsLight ? null : "glass"); Radius(c, 24);
+            if (IsLight) c.style.backgroundColor = Ink;
+            Stat(c, "연속 연습", Paper(0.55f), White(0.12f), "icon_ur_light", "12", 28, Green, 0.1f, "최고 기록 18일", Paper(0.55f));
+            T(c, 63, 62, "일", "b", 13, Paper(), -0.13f);
             return s;
         }
 
@@ -224,14 +232,14 @@ namespace Touching.Phone.UI
 
             // 오늘 일정 (막대 y 212)
             var bar = Box(s, 0, 212, 361, 52); Radius(bar, 26); bar.style.backgroundColor = Ink2;
-            T(s, 20, 229, "Today", "sb", 13, Ink, -0.13f, outfit: true);
-            T(s, 84, 231, "18:00", "r", 10.5f, Black(0.45f), -0.105f, outfit: true);
+            T(s, 20, 229, "Today", "sb", 13, OnInk2, -0.13f, outfit: true);
+            T(s, 84, 231, "18:00", "r", 10.5f, IsLight ? White(0.45f) : Black(0.45f), -0.105f, outfit: true);
             var slot = Box(s, 124, 217, 168, 42); Radius(slot, 21); slot.style.backgroundColor = Green;
             CT(s, 124, 217, 168, 42, "19:00 – 19:45 레슨", "b", 13, Ink, -0.13f);
             var now = Box(s, 154, 208, 2, 60); Radius(now, 1); now.style.backgroundColor = Pink;
             Circle(s, 150, 204, 10, Pink);
-            Circle(s, 309, 217, 42, Ink);
-            Img(s, 319, 227, 22, 22, "icon_cal");
+            Circle(s, 309, 217, 42, OnInk2);
+            Img(s, 319, 227, 22, 22, Pick("icon_cal", "icon_cal_ink"));
             return s;
         }
 
@@ -242,19 +250,19 @@ namespace Touching.Phone.UI
             T(s, 2, 0, "이번 주 계획", "b", 19, Ink2, -0.38f);
             T(s, 266, 5, "2 / 4 완료", "m", 12.5f, Dim, -0.125f);
             var more = Circle(s, 323, -4, 36, Color.clear); more.AddToClassList("glass");
-            Img(s, 331, 4, 20, 20, "icon_plus");
+            Img(s, 331, 4, 20, 20, Pick("icon_plus", "icon_plus_ink"));
             var card = Box(s, 0, 42, 361, 322, "glass"); Radius(card, 28);
 
             string[] wd = { "월", "화", "수", "목", "금", "토", "일" };
             for (int i = 0; i < 7; i++)
             {
                 float x = 18 + 47.8f * i;
-                CT(s, x, 60, 36, 14, wd[i], "m", 11, i == 1 ? Green : Dim, -0.11f);
+                CT(s, x, 60, 36, 14, wd[i], "m", 11, i == 1 ? (IsLight ? C(0x6F8A2E) : Green) : Dim, -0.11f);
                 switch (i)
                 {
                     case 0:   // 월: 끝남
                         Circle(s, x, 80, 36, Ink2);
-                        Img(s, x + 9, 89, 18, 18, "icon_done");
+                        Img(s, x + 9, 89, 18, 18, Pick("icon_done", "icon_done_green"));
                         break;
                     case 1:   // 화: 오늘
                         var ring = Circle(s, x - 3, 77, 42, Color.clear); Border(ring, 1.5f, Green); ring.style.opacity = 0.6f;
@@ -262,24 +270,24 @@ namespace Touching.Phone.UI
                         CT(s, x, 80, 36, 36, "10", "b", 14, Ink, 0, outfit: true);
                         break;
                     case 3:   // 목: 레슨 있는 날
-                        var d = Circle(s, x, 80, 36, White(0.05f)); Border(d, 1.5f, Pink);
+                        var d = Circle(s, x, 80, 36, ChipBg); Border(d, 1.5f, Pink);
                         CT(s, x, 80, 36, 36, "12", "sb", 14, Ink2, 0, outfit: true);
                         Circle(s, x + 15, 120, 6, Pink);
                         break;
                     default:
-                        var g = Circle(s, x, 80, 36, White(0.05f)); Border(g, 1, White(0.1f));
-                        CT(s, x, 80, 36, 36, (9 + i).ToString(), "m", 14, i >= 5 ? Ink2Alpha(0.3f) : Ink2, 0, outfit: true);
+                        var g = Circle(s, x, 80, 36, ChipBg); Border(g, 1, ChipLine);
+                        CT(s, x, 80, 36, 36, (9 + i).ToString(), "m", 14, i >= 5 ? Faint : Ink2, 0, outfit: true);
                         break;
                 }
             }
-            var div = Box(s, 18, 138, 325, 1); div.style.backgroundColor = White(0.12f);
+            var div = Box(s, 18, 138, 325, 1); div.style.backgroundColor = Line;
 
             Task(s, 154, true, "기본 스텝 8카운트 3회 반복", "연습 자료 01 · 완료", null);
             Task(s, 204, true, "후렴 훅 동작 0.5배속 따라하기", "연습 자료 04 · 완료", null);
             var c1 = Task(s, 254, false, "2절 왼팔 라인 교정", "강사 코멘트 · 2절 8카운트", "+18°");
             if (c1 != null) c1.style.backgroundColor = Pink;
             var c2 = Task(s, 304, false, "레슨 전 카메라·마이크 점검", "오늘 19:00 전까지", "D-0");
-            if (c2 != null) { c2.style.backgroundColor = White(0.05f); Border(c2, 1, White(0.1f)); c2.Q<Label>().style.color = Ink2; }
+            if (c2 != null) { c2.style.backgroundColor = ChipBg; Border(c2, 1, ChipLine); c2.Q<Label>().style.color = Ink2; }
             return s;
         }
 
@@ -292,10 +300,10 @@ namespace Touching.Phone.UI
             }
             else
             {
-                var r = Circle(s, 18, y + 4, 24, Color.clear); Border(r, 1.5f, Ink2Alpha(0.35f));
+                var r = Circle(s, 18, y + 4, 24, Color.clear); Border(r, 1.5f, IsLight ? C(0x0A0A0A, 0.28f) : Ink2Alpha(0.35f));
             }
             T(s, 54, y, title, "m", 14.5f, done ? Dim : Ink2, -0.145f);
-            T(s, 54, y + 21, sub, "r", 11.5f, Ink2Alpha(0.3f), -0.115f);
+            T(s, 54, y + 21, sub, "r", 11.5f, Faint, -0.115f);
             if (chip == null) return null;
             var c = Box(s, 297, y + 4, 46, 26); Radius(c, 13);
             c.style.alignItems = Align.Center; c.style.justifyContent = Justify.Center;
@@ -309,8 +317,8 @@ namespace Touching.Phone.UI
         {
             var s = Section(393, 216);
             T(s, 18, 0, "레슨 노트", "b", 19, Ink2, -0.38f);
-            var add = Box(s, 296, 0, 79, 30); Radius(add, 15); add.style.backgroundColor = White(0.05f); Border(add, 1, White(0.1f));
-            Img(add, 12, 8, 14, 14, "icon_note");
+            var add = Box(s, 296, 0, 79, 30); Radius(add, 15); add.style.backgroundColor = ChipBg; Border(add, 1, ChipLine);
+            Img(add, 12, 8, 14, 14, Pick("icon_note", "icon_note_ink"));
             T(add, 31, 6, "새 노트", "m", 12, Ink2, -0.12f);
 
             scroll = new ScrollView();
@@ -328,7 +336,7 @@ namespace Touching.Phone.UI
             T(n1, 50, 135, "데모 강사 · 2절 8카운트", "m", 11.5f, LeafA(0.65f), -0.115f);
 
             // 2 내 메모 (흰색)
-            var n2 = Box(page, 278, 0, 250, 172); Radius(n2, 28); n2.style.backgroundColor = Ink2;
+            var n2 = Box(page, 278, 0, 250, 172); Radius(n2, 28); n2.style.backgroundColor = Card;
             NoteChips(n2, ("내 메모", Ink, Green, 58));
             Circle(n2, 206, 12, 32, Ink); Img(n2, 213, 19, 18, 18, "icon_ur_white");
             NoteBody(n2, "후렴 들어갈 때 시선은\n정면, 턱은 살짝 아래로", Ink);
@@ -372,7 +380,7 @@ namespace Touching.Phone.UI
             T(s, 18, 0, "수업 전 연습 자료", "b", 19, Ink2, -0.38f);
             Circle(s, 170, 2, 26, Green); CT(s, 170, 2, 26, 26, "5", "b", 11.5f, Ink, 0, outfit: true);
             T(s, 309, 5, "전체 보기", "m", 12.5f, Dim, -0.125f);
-            Img(s, 359, 6, 16, 16, "icon_chev");
+            Img(s, 359, 6, 16, 16, Pick("icon_chev", "icon_chev_ink"));
             Hot(s, 300, 0, 80, 26, Go.Practice, "연습 자료");
             T(s, 18, 30, "레슨 전에 기본 동작을 미리 따라 해 보세요", "r", 13, Dim, -0.13f);
 
@@ -441,7 +449,7 @@ namespace Touching.Phone.UI
         {
             if (_footer == null) return;
             var f = _footer;
-            Img(f, 0, 0, 393, 157, "footer_fade");
+            Img(f, 0, 0, 393, 157, Pick("footer_fade", "footer_fade_light"));
 
             // 큰 버튼 (03·04 화면과 같은 초록 버튼)
             var cta = Box(f, 16, 8, 361, 58, "cta");
@@ -449,29 +457,33 @@ namespace Touching.Phone.UI
             var sh = new VisualElement { pickingMode = PickingMode.Ignore }; sh.AddToClassList("cta__shadow"); cta.Add(sh);
             var btn = new VisualElement(); btn.AddToClassList("cta__btn"); cta.Add(btn);
             Click(btn, () => _go(Go.Prep, "입장 준비"));
-            T(btn, 26, 17, "레슨 입장 준비", "m", 16, Ink, -0.16f);
-            var chip = Box(btn, 197.8f, 13, 105.2f, 32); Radius(chip, 16); chip.style.backgroundColor = White(0.3f);
+            T(btn, 26, 17, "레슨 입장 준비", "m", 16, OnInk2Cta, -0.16f);
+            var chip = Box(btn, 197.8f, 13, 105.2f, 32); Radius(chip, 16); chip.style.backgroundColor = White(IsLight ? 0.15f : 0.3f);
             chip.style.alignItems = Align.Center; chip.style.justifyContent = Justify.Center;
-            chip.Add(Lbl("19:00 · D-0", "sb", 12, Ink, 0.24f, outfit: true));
+            chip.Add(Lbl("19:00 · D-0", "sb", 12, OnInk2Cta, 0.24f, outfit: true));
             var circle = Box(btn, 310, 7, 44, 44, "cta__circle");
             var arrow = new VisualElement { pickingMode = PickingMode.Ignore }; arrow.AddToClassList("cta__arrow"); circle.Add(arrow);
 
             // 아래 메뉴 (16,78 · 360×65)
-            var nav = Box(f, 16, 78, 360, 65, "glass"); Radius(nav, 32.5f); nav.style.backgroundColor = White(0.06f);
-            var pill = Box(f, 24, 86, 71, 49); Radius(pill, 24.4f); pill.style.backgroundColor = C(0xBBD47D);
-            Img(f, 43.2f, 103.2f, 14.1f, 14.1f, "nav_home");
-            T(f, 64, 101, "홈", "r", 12.31f, Ink, -0.15f);
-            Img(f, 132.2f, 103.2f, 13.7f, 14.1f, "nav_prep");
-            Img(f, 200.2f, 103.2f, 14.1f, 14.1f, "nav_chat");
+            var nav = Box(f, 16, 78, 360, 65, "glass"); Radius(nav, 32.5f); nav.style.backgroundColor = White(IsLight ? 0.62f : 0.06f);
+            if (IsLight) Border(nav, 1, Black(0.08f));
+            var pill = Box(f, 24, 86, 71, 49); Radius(pill, 24.4f); pill.style.backgroundColor = IsLight ? C(0x0E0F12) : C(0xBBD47D);
+            Img(f, 43.2f, 103.2f, 14.1f, 14.1f, Pick("nav_home", "nav_home_white"));
+            T(f, 64, 101, "홈", "r", 12.31f, IsLight ? Color.white : Ink, -0.15f);
+            Img(f, 132.2f, 103.2f, 13.7f, 14.1f, Pick("nav_prep", "nav_prep_ink55"));
+            Img(f, 200.2f, 103.2f, 14.1f, 14.1f, Pick("nav_chat", "nav_chat_ink55"));
             Img(f, 210f, 91f, 16.3f, 16.3f, "nav_badge");
             CT(f, 210f, 91f, 16.3f, 16.3f, "2", "r", 10.18f, Color.white, 0, outfit: true);
-            Img(f, 268.2f, 104.2f, 16f, 12.3f, "nav_lesson");
-            Img(f, 337f, 103f, 14.7f, 14.7f, "nav_settings");
+            Img(f, 268.2f, 104.2f, 16f, 12.3f, Pick("nav_lesson", "nav_lesson_ink55"));
+            Img(f, 337f, 103f, 14.7f, 14.7f, Pick("nav_settings", "nav_settings_ink55"));
             Hot(f, 93, 85, 69, 51, Go.Prep, "입장 준비");
             Hot(f, 162, 85, 69, 51, Go.Chat, "채팅");
             Hot(f, 231, 85, 69, 51, Go.Lesson, "레슨");
             Hot(f, 300, 85, 69, 51, Go.Settings, "설정");
         }
+
+        /// <summary>아래 큰 버튼 위 글자: 다크(초록 버튼) 검정, 라이트(검은 버튼) 흰색</summary>
+        static Color OnInk2Cta => IsLight ? Color.white : Ink;
 
         // ───────────── 이름 ─────────────
 

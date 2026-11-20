@@ -56,3 +56,10 @@
 /* 부품은 세로 모양 그대로 줄인다 (Figma 가로 = 이름 칸·휠 0.84배, 다음 버튼 0.78배는 Onboarding.uss) */
 .landscape .prof__field { left: 54px; top: 207px; scale: 0.84 0.84; }
 .landscape .prof__wheel { left: 450px; top: 80px; scale: 0.84 0.84; }
+
+/* ════════ 라이트 (Figma 184:1626) ════════ */
+.light .prof__note { color: rgba(10, 10, 10, 0.28); }
+.light .prof__field { background-color: rgba(255, 255, 255, 0.7); border-color: rgba(10, 10, 10, 0.07); }
+.light .name-field .unity-base-text-field__input, .light .name-field .unity-text-field__input { color: #0A0A0A; --unity-cursor-color: #6F8A2E; }
+.light .prof__wheel { background-color: rgba(255, 255, 255, 0.72); border-color: rgba(10, 10, 10, 0.07); }
+.light .wheel__band { border-color: #0A0A0A; background-color: rgba(10, 10, 10, 0.06); }

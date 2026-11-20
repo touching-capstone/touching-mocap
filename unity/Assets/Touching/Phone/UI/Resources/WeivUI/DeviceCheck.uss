@@ -13,6 +13,7 @@
 .i-icon-back { background-image: url("../../Images/icon_back.png"); }
 .i-stage-bg { background-image: url("../../Images/stage_bg.png"); }
 .i-stage-bg-tall { background-image: url("../../Images/stage_bg_tall.png"); }
+.i-stage-bg-wide { background-image: url("../../Images/stage_bg_wide.png"); }
 .i-card-consent { background-image: url("../../Images/card_consent.png"); }
 .i-btn-primary { background-image: url("../../Images/btn_primary.png"); }
 .i-btn-primary-shadow { background-image: url("../../Images/btn_primary_shadow.png"); }
@@ -23,3 +24,15 @@
 .i-nav-badge { background-image: url("../../Images/nav_badge.png"); }
 .i-nav-lesson { background-image: url("../../Images/nav_lesson.png"); }
 .i-nav-settings { background-image: url("../../Images/nav_settings.png"); }
+
+/* ════════ 라이트 (Figma 63:1814). 내 카메라 칸·녹화 동의 카드·레슨 룸 입장 버튼은 그대로 ════════ */
+.light.portrait .check .bg { background-image: url("../../Images/bg_prep_portrait_light.png"); }
+.light .check__status { background-color: rgba(255, 255, 255, 0.75); }
+.i-prep-fade-light { background-image: url("../../Images/prep_fade_light.png"); }
+.i-icon-back-dark { background-image: url("../../Images/icon_back_dark.png"); }
+.i-nav-home-ink45 { background-image: url("../../Images/nav_home_ink45.png"); }
+.i-nav-prep-white { background-image: url("../../Images/nav_prep_white.png"); }
+.i-nav-chat-ink55 { background-image: url("../../Images/nav_chat_ink55.png"); }
+.i-nav-lesson-ink55 { background-image: url("../../Images/nav_lesson_ink55.png"); }
+.i-nav-settings-ink55 { background-image: url("../../Images/nav_settings_ink55.png"); }
+

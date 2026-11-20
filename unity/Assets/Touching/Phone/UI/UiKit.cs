@@ -6,10 +6,13 @@ namespace Touching.Phone.UI
 {
     /// <summary>
     /// 코드로 쌓는 화면(05 홈 · 06 카메라·마이크 준비 …)이 같이 쓰는 그리기 도우미.
-    /// 좌표·크기는 Figma pt 그대로, 색은 WEIV 다크 팔레트. <c>using static Touching.Phone.UI.UiKit;</c>로 쓴다.
+    /// 좌표·크기는 Figma pt 그대로, 색은 아래 색 이름표(다크/라이트 두 벌). <c>using static Touching.Phone.UI.UiKit;</c>로 쓴다.
     /// </summary>
     public static class UiKit
     {
+        /// <summary>라이트 모드 (PhoneScreens가 아이폰 설정을 읽어 넣음). 색 이름표가 이 값을 보고 두 벌 중 하나를 고른다</summary>
+        public static bool IsLight;
+
         public static bool HasHangul(string s)
         {
             foreach (char c in s) if (c >= 0xAC00 && c <= 0xD7A3 || c >= 0x3131 && c <= 0x318E) return true;
@@ -17,11 +20,36 @@ namespace Touching.Phone.UI
         }
 
 
-        public static readonly Color Ink = C(0x0A0A0A), Ink2 = C(0xF4F4F1), Green = C(0xBCD77A), Pink = C(0xF46AAC), Bg = C(0x050505);
-        public static readonly Color Dim = Ink2Alpha(0.55f);
+        // ── 색 이름표 ──
+        // 늘 같은 색: Ink(검정, 초록 칸 위 글자 등) · Green · Pink · Leaf(초록 카드 위 진한 글자) · White(a) · Black(a)
+        // 모드 따라 바뀌는 색 (다크 → 라이트, Figma "· Light" 프레임 값):
+        //   Ink2 = 바탕 위 글자(#F4F4F1 → #0A0A0A). 다크에서 밝은 칸(위 메뉴 선택·일정 막대·월요일 원)도 Ink2라 라이트에선 검정 칸이 됨
+        //   Dim = 흐린 글자(흰 55% → 검정 52%), Faint = 더 흐린 글자(흰 30% → 검정 28%)
+        //   OnInk2 = Ink2 칸 위 글자·원(검정 → 흰색), Card = 흰 카드(#F4F4F1 → #FFFFFF)
+        //   ChipBg / ChipLine = 작은 칩·요일 원(흰 5%·10% → 흰 75%·검정 6%), Line = 구분선(흰 12% → 검정 7%), Track = 막대 바탕(흰 10% → 검정 8%)
+        //   Bg = 화면 바탕(#050505 → #F1EDEF)
+        public static readonly Color Ink = C(0x0A0A0A), Green = C(0xBCD77A), Pink = C(0xF46AAC);
         public static readonly Color Leaf = C(0x0B1200);                // 초록 카드 위 진한 글자
+        public static Color Ink2 => IsLight ? C(0x0A0A0A) : C(0xF4F4F1);
+        public static Color Dim => IsLight ? C(0x0A0A0A, 0.52f) : C(0xF4F4F1, 0.55f);
+        public static Color Faint => IsLight ? C(0x0A0A0A, 0.28f) : C(0xF4F4F1, 0.3f);
+        public static Color OnInk2 => IsLight ? Color.white : C(0x0A0A0A);
+        public static Color Card => IsLight ? Color.white : C(0xF4F4F1);
+        public static Color ChipBg => IsLight ? White(0.75f) : White(0.05f);
+        public static Color ChipLine => IsLight ? C(0x0A0A0A, 0.06f) : White(0.1f);
+        public static Color Line => IsLight ? C(0x0A0A0A, 0.07f) : White(0.12f);
+        public static Color Track => IsLight ? C(0x0A0A0A, 0.08f) : White(0.1f);
+        public static Color Bg => IsLight ? C(0xF1EDEF) : C(0x050505);
+        /// <summary>06·07 유리 칸 (흰 6% → 흰 62%) · 테두리 (흰 12% → 검정 8%)</summary>
+        public static Color GlassBg => IsLight ? White(0.62f) : White(0.06f);
+        public static Color GlassLine => IsLight ? new Color(0, 0, 0, 0.08f) : White(0.12f);
+        /// <summary>바탕 위 글자를 a만큼 흐리게 (다크 #F4F4F1, 라이트 #0A0A0A)</summary>
+        public static Color Ink2Alpha(float a) => IsLight ? C(0x0A0A0A, a) : C(0xF4F4F1, a);
+        /// <summary>늘 밝은 글자 (어두운 카드 위: 라이트 모드 "연속 연습" 칸 등)</summary>
+        public static Color Paper(float a = 1f) => C(0xF4F4F1, a);
+        /// <summary>모드 따라 그림 이름 고르기: 라이트면 lightName</summary>
+        public static string Pick(string dark, string lightName) => IsLight ? lightName : dark;
         public static Color LeafA(float a) => C(0x0B1200, a);
-        public static Color Ink2Alpha(float a) => C(0xF4F4F1, a);
         public static Color White(float a) => new Color(1, 1, 1, a);
         public static Color Black(float a) => new Color(0.04f, 0.04f, 0.04f, a);
         public static Color C(uint rgb, float a = 1f) => new Color(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f, a);

@@ -24,6 +24,9 @@ namespace Touching.Phone.UI
         // 내 카메라 칸: 세로 화면은 영상(센터 스테이지 3:4)이 꽉 차게 세로로 길게 (11/21 범관 결정, Figma 267 → 474),
         // 가로 화면은 영상도 가로(16:9)라 Figma 크기 그대로
         const float StageW = 356.35f, StageHLand = 267.26f, StageHPort = 354.31f * 4f / 3f + 2.04f;
+        // 가로: 위 메뉴·내 카메라·노트북 연결 세 칸을 같은 너비(왼쪽 칸 396)로 맞추고, 카메라 칸은 영상과 같은 16:9 (11/21 범관)
+        // 왼쪽 칸 너비 396 (오른쪽 칸 앞까지 다 씀, 11/21 "내 카메라가 너무 작아" → 312.7에서 넓힘) = 356.35 × 1.1113
+        const float LandScale = 396f / 356.35f, StageHWide = 354.31f * 9f / 16f + 2.04f;
         const float PortGrow = StageHPort - StageHLand;     // 세로에서 아래 칸들이 내려가는 만큼 (약 207)
         VisualElement _stageBg;
 
@@ -67,10 +70,10 @@ namespace Touching.Phone.UI
 
             // ── 위 메뉴 (세로 18,70 · 356×48): 입장 준비가 켜짐 ──
             _nav = Section(null, 356.35f, 48);
-            var bar = Box(_nav, 0, 0, 356.35f, 48, "glass"); Radius(bar, 23.8f); bar.style.backgroundColor = White(0.06f);
+            var bar = Box(_nav, 0, 0, 356.35f, 48, "glass"); Radius(bar, 23.8f); bar.style.backgroundColor = GlassBg; Border(bar, 1, GlassLine);
             var pill = Box(_nav, 92, 5, 85.01f, 37.42f); Radius(pill, 18.7f); pill.style.backgroundColor = Ink2;
             T(_nav, 42, 15.5f, "홈", "r", 11.84f, Dim, -0.14f);
-            T(_nav, 112.5f, 15.5f, "입장 준비", "r", 11.84f, C(0x050505), -0.14f);
+            T(_nav, 112.5f, 15.5f, "입장 준비", "r", 11.84f, IsLight ? C(0xF6ECF2) : C(0x050505), -0.14f);
             T(_nav, 203.5f, 15.5f, "레슨 룸", "r", 11.84f, Dim, -0.14f);
             T(_nav, 297, 15.5f, "설정", "r", 11.84f, Dim, -0.14f);
             Hot(_nav, 4, 4, 87, 40, home);
@@ -109,16 +112,16 @@ namespace Touching.Phone.UI
 
             // ── 카메라·마이크 (세로 18,479 · 356×234) ──
             _settings = Section(null, 356.35f, 234.17f);
-            var card = Box(_settings, 0, 0, 356.35f, 234.17f, "glass"); Radius(card, 26.47f); card.style.backgroundColor = White(0.06f);
+            var card = Box(_settings, 0, 0, 356.35f, 234.17f, "glass"); Radius(card, 26.47f); card.style.backgroundColor = GlassBg; Border(card, 1, GlassLine);
             T(_settings, 20, 31.5f, "카메라", "r", 14.2f, Ink2, -0.17f);
             T(_settings, 20, 55, "3D 자세 추정", "r", 11.36f, Dim, -0.136f);
             new PrepSwitch(_settings, 260, 29, !RtmwCoreMLRunner.CameraOff, on => { _runner?.SetCameraOn(on); PoseSender.Paused = !on; });
-            Line(_settings, 20, 82, 317.66f, White(0.1f));
+            Line(_settings, 20, 82, 317.66f, IsLight ? C(0x0E0F12, 0.1f) : White(0.1f));
             T(_settings, 20, 106.5f, "마이크", "r", 14.2f, Ink2, -0.17f);
             T(_settings, 20, 130, "통화 · 카운트", "r", 11.36f, Dim, -0.136f);
             for (int i = 0; i < 20; i++) _mic[i] = Circle(_settings, 99 + 8.105f * i, 202, 5.05f, Green);
             new PrepSwitch(_settings, 260, 103, PhoneMic.Enabled, PhoneMic.SetEnabled);
-            Line(_settings, 20, 157, 317.66f, White(0.1f));
+            Line(_settings, 20, 157, 317.66f, IsLight ? C(0x0E0F12, 0.1f) : White(0.1f));
             T(_settings, 20, 171, "입력 레벨", "r", 11.36f, Dim, -0.136f);
             _db = T(_settings, 180, 171, "", "r", 12.22f, Ink2, 0, outfit: true);
             _db.style.width = 152; _db.style.unityTextAlign = TextAnchor.UpperRight;
@@ -132,15 +135,15 @@ namespace Touching.Phone.UI
             {
                 PlayerPrefs.SetInt(ConsentPref, on ? 1 : 0);
                 PlayerPrefs.Save();
-            }, onTrack: new Color(1, 1, 1, 0.92f), offTrack: new Color(0, 0, 0, 0.22f), onKnob: C(0xE9067F), offText: Color.white);
+            }, onTrack: new Color(1, 1, 1, 0.92f), offTrack: new Color(0, 0, 0, 0.22f), onKnob: C(0xE9067F), offText: IsLight ? C(0x0E0F12) : Color.white);
 
             // ── 노트북 연결 (세로 18,842 · 356×73, Figma "호스트 승인") ──
             _host = Section(null, 356.35f, 73);
-            var hc = Box(_host, 0, 0, 356.35f, 73, "glass"); Radius(hc, 26.47f); hc.style.backgroundColor = White(0.06f);
+            var hc = Box(_host, 0, 0, 356.35f, 73, "glass"); Radius(hc, 26.47f); hc.style.backgroundColor = GlassBg; Border(hc, 1, GlassLine);
             T(_host, 20, 19.5f, "노트북 연결", "r", 12.31f, Ink2Alpha(0.95f), -0.148f);
             _hostSub = T(_host, 20, 41, "", "r", 11.36f, Dim, -0.136f);
             var hchip = Box(_host, 0, 21, -1, 30.54f); hchip.style.right = 18.85f; hchip.style.left = StyleKeyword.Auto;
-            Radius(hchip, 15.27f); hchip.style.backgroundColor = White(0.06f); Border(hchip, 1, White(0.12f));
+            Radius(hchip, 15.27f); hchip.style.backgroundColor = GlassBg; Border(hchip, 1, GlassLine);
             hchip.style.flexDirection = FlexDirection.Row; hchip.style.alignItems = Align.Center;
             hchip.style.paddingLeft = 12; hchip.style.paddingRight = 13;
             _hostDot = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -166,17 +169,17 @@ namespace Touching.Phone.UI
         void BuildFooter(Action home, Action prep, Action<string> placeholder)
         {
             var f = _footer;
-            Img(f, 0, 0, 393, 157, "prep_fade");
-            var nav = Box(f, 16, 78, 360, 65, "glass"); Radius(nav, 32.58f); nav.style.backgroundColor = White(0.06f);
-            Img(f, 42.2f, 103.2f, 14.1f, 14.1f, "nav_home_light");
-            var pill = Box(f, 90, 86, 83, 49); Radius(pill, 24.44f); pill.style.backgroundColor = C(0xBBD47D);
-            Img(f, 108.2f, 103.2f, 13.7f, 14.1f, "nav_prep_dark");
-            T(f, 132, 101, "입장", "r", 12.31f, Ink, -0.15f);
-            Img(f, 206.2f, 103.2f, 14.1f, 14.1f, "nav_chat");
+            Img(f, 0, 0, 393, 157, Pick("prep_fade", "prep_fade_light"));
+            var nav = Box(f, 16, 78, 360, 65, "glass"); Radius(nav, 32.58f); nav.style.backgroundColor = GlassBg; Border(nav, 1, GlassLine);
+            Img(f, 42.2f, 103.2f, 14.1f, 14.1f, Pick("nav_home_light", "nav_home_ink45"));
+            var pill = Box(f, 90, 86, 83, 49); Radius(pill, 24.44f); pill.style.backgroundColor = IsLight ? C(0x0E0F12) : C(0xBBD47D);
+            Img(f, 108.2f, 103.2f, 13.7f, 14.1f, Pick("nav_prep_dark", "nav_prep_white"));
+            T(f, 132, 101, "입장", "r", 12.31f, IsLight ? Color.white : Ink, -0.15f);
+            Img(f, 206.2f, 103.2f, 14.1f, 14.1f, Pick("nav_chat", "nav_chat_ink55"));
             Img(f, 216f, 91f, 16.29f, 16.29f, "nav_badge");
             CT(f, 216f, 91f, 16.29f, 16.29f, "2", "r", 10.18f, Color.white, 0, outfit: true);
-            Img(f, 271.2f, 104.2f, 16f, 12.3f, "nav_lesson");
-            Img(f, 336f, 102f, 14.7f, 14.7f, "nav_settings");
+            Img(f, 271.2f, 104.2f, 16f, 12.3f, Pick("nav_lesson", "nav_lesson_ink55"));
+            Img(f, 336f, 102f, 14.7f, 14.7f, Pick("nav_settings", "nav_settings_ink55"));
             Hot(f, 23, 85, 69, 51, home);
             Hot(f, 93, 85, 69, 51, prep);
             Hot(f, 162, 85, 69, 51, () => placeholder("채팅"));
@@ -188,11 +191,12 @@ namespace Touching.Phone.UI
 
         public void Arrange(bool portrait)
         {
-            float sh = portrait ? StageHPort : StageHLand;
+            float sh = portrait ? StageHPort : StageHWide;
             _stage.style.height = sh;
             _stageBg.style.height = sh;
-            _stageBg.EnableInClassList("i-stage-bg", !portrait);          // 둥근 모서리가 늘어나지 않게 세로판 그림을 따로 씀
+            _stageBg.EnableInClassList("i-stage-bg", false);               // 둥근 모서리가 늘어나지 않게 세로(3:4)·가로(16:9) 그림을 따로 씀
             _stageBg.EnableInClassList("i-stage-bg-tall", portrait);
+            _stageBg.EnableInClassList("i-stage-bg-wide", !portrait);
             _stageInner.style.height = sh - 2.04f;
             _demo.style.top = (sh - 2.04f - 265.22f) / 2;
             Show(_status, portrait); Show(_footer, portrait); Show(_main, portrait); Show(_right, !portrait);
@@ -209,11 +213,12 @@ namespace Touching.Phone.UI
             }
             else
             {
-                // Figma 가로: 위 메뉴 (20,12) ×0.8775 · 제목 (440,12) ×0.8125 · 왼쪽 칸 무대 ×0.7553, 연결 ×1.1113 · 오른쪽 칸 ×0.8531
-                Put(_nav, 20, 12, 0.8775f, _screen);
+                // Figma 가로: 제목 (440,12) ×0.8125 · 오른쪽 칸 ×0.8531
+                // 왼쪽 칸은 Figma(무대 ×0.7553 · 연결 ×1.1113) 대신 메뉴와 같은 너비로 (11/21 범관)
+                Put(_nav, 20, 12, LandScale, _screen);
                 Put(_header, 440, 12, 0.8125f, _screen);
-                Put(_stage, 83.42f, 76, 0.7553f, _screen);
-                Put(_host, 20, 287.88f, 1.1113f, _screen);
+                Put(_stage, 20, 72, LandScale, _screen);                                  // 메뉴(12~65) 아래
+                Put(_host, 20, 72 + StageHWide * LandScale + 8, LandScale, _screen);      // 카메라 아래 8 → 바닥 약 385
                 Put(_settings, 44.1f, 0, 0.8531f, _rightPage);
                 Put(_consent, 46f, 207.45f, 0.8531f, _rightPage);
                 Put(_cta, 44.1f, 305f, 0.8531f, _rightPage);
@@ -228,6 +233,10 @@ namespace Touching.Phone.UI
             sv.verticalScrollerVisibility = ScrollerVisibility.Hidden;
             sv.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             sv.touchScrollBehavior = ScrollView.TouchScrollBehavior.Elastic;
+            // 넘치는 부분 자르기: 코드로 만든 PanelSettings에 Unity 기본 테마가 없어 ScrollView 기본 스타일이 빠져 있음
+            // (Console "No Theme Style Sheet" 경고, 11/21 가로 05에서 칸 아래가 안 잘림)
+            sv.style.overflow = Overflow.Hidden;
+            sv.contentViewport.style.overflow = Overflow.Hidden;
         }
 
         static VisualElement Page(ScrollView sv, float w, float h)

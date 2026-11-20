@@ -44,3 +44,9 @@
     left: 450px; right: auto; top: 177px; bottom: auto;
     align-items: flex-start;
 }
+
+/* ── 라이트 (Figma 57:371 · 500:197126): 밝은 배경 + 검은 로고 (초록 점은 그대로, 더 넓게 번짐) ── */
+.light.portrait .splash .bg { background-image: url("../../Images/bg_splash_portrait_light.png"); }
+.light .splash__symbol { background-image: url("../../Images/logo_symbol_light.png"); }
+.light .splash__wordmark { background-image: url("../../Images/logo_wordmark_light.png"); }
+
