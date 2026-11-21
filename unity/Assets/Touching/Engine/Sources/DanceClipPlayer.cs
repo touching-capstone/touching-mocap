@@ -16,6 +16,7 @@ using Touching.Remote;
 using Touching.Retarget;
 using Touching.Triangulate;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Touching.Sources
 {
@@ -30,7 +31,9 @@ namespace Touching.Sources
         public bool play = true;
         public bool loop = true;
         [Range(0.1f, 2f)] public float speed = 1f;
-        [Tooltip("화면 왼쪽 위에 상태를 보여 준다")]
+        [Tooltip("키보드: Space = 멈춤·재생, ← → = 2초 이동")]
+        public bool keys = true;
+        [Tooltip("화면 왼쪽 아래에 상태를 보여 준다")]
         public bool showOnScreen = true;
 
         [Header("상태 (읽기 전용)")]
@@ -113,6 +116,16 @@ namespace Touching.Sources
         void Update()
         {
             if (clip == null) return;
+            if (keys)
+            {
+                var kb = Keyboard.current;
+                if (kb != null)
+                {
+                    if (kb.spaceKey.wasPressedThisFrame) play = !play;                       // 멈춤 · 다시 재생
+                    if (kb.leftArrowKey.wasPressedThisFrame) Seek(time - 2f);                // 2초 뒤로
+                    if (kb.rightArrowKey.wasPressedThisFrame) Seek(time + 2f);               // 2초 앞으로
+                }
+            }
             float dur = Duration;
             if (play)
             {
@@ -145,7 +158,8 @@ namespace Touching.Sources
         {
             if (!showOnScreen) return;
             string line = clip == null ? status
-                : string.Format("영상에서 뽑은 춤 (카메라 1대 추정) · {0} · {1:0.0} / {2:0.0}초", loadedName, time, Duration);
+                : string.Format("영상에서 뽑은 춤 (카메라 1대 추정) · {0} · {1:0.0} / {2:0.0}초{3}", loadedName, time, Duration,
+                    play ? "" : " · 멈춤 (Space)");
             GUI.Label(new Rect(12, Screen.height - 30, Screen.width - 24, 24), line);
         }
 
