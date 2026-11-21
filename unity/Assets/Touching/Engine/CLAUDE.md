@@ -31,6 +31,7 @@
   - `PhoneMocap.cs` — 수신 → 묶기 → 삼각측량(133점) → `MocapJoints.To17` → One Euro → `PoseFrame` → `RemoteAvatar.Push`. 보정 파일을 안 정하면 `data/` 아래 가장 최근 것, 캐릭터를 안 정하면 `FakePoseSource`가 움직이던 것을 물려받고 그 가짜 동작은 끈다
   - 시험: `python3 tools/fake_phone.py --cams 1,2,3 --scene` (정답을 아는 가짜 장면, `tools/fake_scene.py`). 가짜 장면에서 정답 카메라로 3D 오차 평균 0.6cm, 직접 보정한 카메라로 4cm (11/15)
   - 아직 없음: 손·발·손가락(0007), 뼈 길이 고정, mocap.py와 비교(#38). 카메라 위치 계산은 Unity 안이 아니라 파이썬 도구로 한다
+- `Sources/DanceClipPlayer.cs` — **영상에서 뽑은 춤 재생 (#162, 결정 0016)**. `tools/video_to_3d.py <영상>`이 만든 CSV(`data/video3d/`)를 읽어 `PoseFrame`으로 내보낸다(`RemoteAvatar.Push`, `OnPose` — `PhoneMocap`과 같은 출구). `Load(path)` · `Seek(초)` · `play` · `speed`. 같은 캐릭터를 움직이던 `PhoneMocap`·`FakePoseSource`는 끈다. 시험: 메뉴 `Touching > 엔진 > 영상 춤 틀기 (Play 시작)` (장면에 저장되지 않음)
 - `Remote/RemoteAvatar.cs` + `Remote/RemoteAvatar.prefab` — **상대 캐릭터 (C에게 넘김, #66)**. `avatar.TryPush(bytes, length)`(PoseCodec 222바이트 그대로) 또는 `avatar.Push(PoseFrame)`. 늦게 온 프레임은 Seq로 버리고, 화면 프레임마다 최신 1개만 적용, 다른 스레드에서 불러도 됨. 1초 안 오면 `IsConnected = false`. `character`(Humanoid + `BodycheckRetargeter`)가 없으면 막대 인형
 - `Remote/FakePoseSource.cs` — 가짜 상대 (PoseCodec 바이트로 보냄, 잃어버림·늦게 도착·못 잡은 관절 섞기). `Sandbox_B`에서 시험. `OnPacket(data, length)`로 깨끗한 222바이트를 밖으로 꺼낼 수 있고(LiveKit 송신 시험용), `target` 없이도 돈다
 - `TestAssets/Test_Ybot.fbx` — **시험용 캐릭터** (Mixamo, 비공개 저장소 안에서만). D 캐릭터(11/20)가 오면 바꾸고, 전시 빌드 전에 빠져 있어야 한다
