@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Threading;
 using Touching.Core;
 using Touching.Phone.Pose;
@@ -13,7 +14,7 @@ namespace Touching.Phone.Net
 {
     /// <summary>
     /// #32: RTMW 133점을 노트북으로 UDP 전송 (Frame2D, 결정 0004) + 노트북 시계 맞추기 (ClockSync Ping/Pong).
-    /// 지금은 노트북 주소·확인 번호를 개발자 화면에서 직접 입력한다. QR(#119)이 이 입력을 대신한다.
+    /// 노트북 주소·확인 번호는 개발자 화면에서 직접 넣거나, "QR 읽기"로 노트북 화면의 QR을 비추면 채워지고 바로 시작한다 (#119).
     ///
     /// #170 연결 인사 (HELLO, 결정 0012): 보내기를 시작하면 먼저 인사(확인 번호 + 희망 카메라 번호)를 보내고,
     /// 노트북이 승인해야 시계 맞추기·관절 전송을 시작한다. 받은 세션 번호를 Frame2D.Session에 넣는다.
@@ -108,6 +109,55 @@ namespace Touching.Phone.Net
         /// <summary>거절됐을 때 화면에 보여 줄 말 (Core의 Hello.Message, 가짜 폰과 같은 말)</summary>
         public string RejectMessage => Hello.Message((HelloResult)_rejected);
         public string ConfirmCode => _code ?? "";
+
+        // #119 QR 읽기 (Swift RtmwQr: 카메라 화면에서 Vision으로 찾음)
+#if UNITY_IOS && !UNITY_EDITOR
+        [DllImport("__Internal")] static extern void Rtmw_QrScan(int on);
+        [DllImport("__Internal")] static extern int Rtmw_QrTake(byte[] buf, int cap, out int other);
+#endif
+        readonly byte[] _qrBuf = new byte[512];
+        bool _scanning;
+        string _qrMsg = "";
+        /// <summary>QR을 찾는 중인지 (개발자 화면 표시용)</summary>
+        public bool Scanning => _scanning;
+
+        /// <summary>QR 찾기 켜기·끄기. 찾으면 주소·확인 번호(·카메라 번호)를 채우고 바로 보내기 시작</summary>
+        public void ScanQr(bool on)
+        {
+            _scanning = on;
+            _qrMsg = on ? "노트북 화면의 QR을 카메라로 비춰 주세요" : "";
+#if UNITY_IOS && !UNITY_EDITOR
+            Rtmw_QrScan(on ? 1 : 0);
+#else
+            if (on) { _qrMsg = "QR 읽기는 아이폰에서만 돼요"; _scanning = false; }
+#endif
+        }
+
+        /// <summary>QR 글자로 연결 (Swift가 찾은 것, 또는 시험용으로 직접 넣은 것). 성공하면 true</summary>
+        public bool ConnectFromQr(string text)
+        {
+            if (!QrLink.TryParse(text, out var host, out var code, out int cam, out var err)) { _qrMsg = err; return false; }
+            Stop();
+            _host = host; _code = code;
+            if (cam > 0) _cam = cam;
+            _qrMsg = $"QR 읽음 · {host}" + (code.Length > 0 ? " · 확인 번호 있음" : " · 확인 번호 없음");
+            Debug.Log($"[PoseSender] QR → {host} · 카메라 {_cam} · 확인 번호 {(code.Length > 0 ? "있음" : "없음")}");
+            Begin();
+            return true;
+        }
+
+        void PollQr()
+        {
+#if UNITY_IOS && !UNITY_EDITOR
+            int n = Rtmw_QrTake(_qrBuf, _qrBuf.Length, out int other);
+            if (n > 0)
+            {
+                _scanning = false;                       // Swift도 찾으면 스스로 꺼진다
+                if (!ConnectFromQr(System.Text.Encoding.UTF8.GetString(_qrBuf, 0, n))) ScanQr(true);   // 틀린 QR이면 계속 찾기
+            }
+            else if (other > 0) _qrMsg = "다른 QR이 보여요. 노트북 화면의 WEIV QR을 비춰 주세요";
+#endif
+        }
         /// <summary>폰 시계(촬영 시각, 초) → 노트북 시계. 아직 못 맞췄으면 그대로 (Frame2D.Time과 같은 규칙)</summary>
         public double ToLaptopTime(double phoneTime) => _clock.Synced ? _clock.ToServer(phoneTime) : phoneTime;
 
@@ -120,7 +170,7 @@ namespace Touching.Phone.Net
 
         void Start() => _camera = FindAnyObjectByType<ARCameraManager>();
 
-        void OnDestroy() => Stop();
+        void OnDestroy() { Stop(); if (_scanning) ScanQr(false); }
 
         static double Now() => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
@@ -166,6 +216,7 @@ namespace Touching.Phone.Net
         // 메인 스레드: 렌즈 정보 읽어 두기 + 보낸 fps 계산만 한다. 전송은 SendLoop가 한다
         void Update()
         {
+            if (_scanning) PollQr();
             if (!_running) return;
             const int W = 1920, H = 1440;
             if (RtmwCoreMLRunner.Source != _lensSource)
@@ -381,13 +432,18 @@ namespace Touching.Phone.Net
                 if (GUI.Button(new Rect(x + (c - 1) * (w / 3), y + 148, w / 3 - 8, 70), name, s)) _cam = c;
             }
             GUI.enabled = true;
-            if (GUI.Button(new Rect(x, y + 228, w, 70), _running ? "■ 보내기 멈춤" : "▶ 노트북으로 보내기 시작", btn))
+            var qrBtn = new GUIStyle(btn);
+            if (_scanning) qrBtn.normal.textColor = Color.cyan;
+            if (GUI.Button(new Rect(x, y + 228, w * 0.36f, 70), _scanning ? "■ QR 멈춤" : "QR 읽기", qrBtn))
+                ScanQr(!_scanning);
+            if (GUI.Button(new Rect(x + w * 0.36f + 8, y + 228, w * 0.64f - 8, 70), _running ? "■ 보내기 멈춤" : "▶ 노트북으로 보내기 시작", btn))
             {
                 if (_running) Stop(); else Begin();
             }
 
             var link = Link;
-            string status = !_running ? (_lastError.Length > 0 ? "오류: " + _lastError : $"멈춤 · 포트 {Port}") :
+            string status = _scanning || (!_running && _qrMsg.Length > 0) ? _qrMsg :
+                !_running ? (_lastError.Length > 0 ? "오류: " + _lastError : $"멈춤 · 포트 {Port}") :
                 link == LinkState.Hello ? "노트북에 인사하는 중…" :
                 link == LinkState.NotFound ? "노트북을 찾지 못함 · 주소·와이파이 확인 (계속 찾는 중)" :
                 link == LinkState.Rejected ? "거절: " + RejectMessage :

@@ -426,6 +426,8 @@ func run(model: MLModel, pixels: CVPixelBuffer, timestamp: Double, rot: Int) {  
     }
     // #102 노트북으로 보낼 영상 (JPEG, 켰을 때만, 15fps): 같은 센터 스테이지 칸 (RtmwVideo.swift)
     RtmwVideo.shared.submit(pixels, rot: rot, crop: cs, outW: ow, outH: oh, timestamp: timestamp)
+    // #119 QR로 노트북 찾기 (켰을 때만, 1초 4번, 다른 작업 줄): 같은 카메라 화면
+    RtmwQr.shared.offer(pixels)
 }
 
 private var failCount = 0
