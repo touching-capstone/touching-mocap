@@ -20,6 +20,12 @@ namespace Touching.Phone.Editor
         const string BuildPath = "../Builds/ios_bench";
         /// <summary>IosBuildFix와 같은 키 (EditorPrefs, 이 컴퓨터에만 저장)</summary>
         public const string TeamKey = "Touching.AppleTeamId";
+        /// <summary>
+        /// 이 컴퓨터에서 쓸 번들 ID (EditorPrefs). 같은 com.touching.app을 여러 Mac(무료 계정)이 쓰면 서로 등록을 빼앗아
+        /// "cannot be registered to your development team"이 난다 → Mac마다 뒤에 이름을 붙인다 (예: com.touching.app.bumkwan).
+        /// Xcode Signing에서 한 번 바꿔 빌드하면 다음 빌드부터 자동 (SyncSigningFromLastXcode가 읽고 IosBuildFix가 넣음). ProjectSettings는 그대로
+        /// </summary>
+        public const string BundleKey = "Touching.BundleId";
 
         [MenuItem("Touching/A 실험/1. AR 카메라 확인 씬 준비")]
         public static void Prepare()
@@ -59,16 +65,12 @@ namespace Touching.Phone.Editor
         [MenuItem("Touching/A 실험/2. iOS 빌드 (Sandbox_A → Builds/ios_bench)")]
         public static void BuildIos()
         {
-            // 서명 Team ID: 이 컴퓨터 EditorPrefs → 없으면 Player Settings → 없으면 지난 Xcode 빌드에서 찾기
+            // 서명 Team·번들 ID: 지난 Xcode 프로젝트에서 내가 고른 값을 먼저 따른다 (Xcode에서 한 번 바꾸면 다음 빌드부터 그대로)
+            // → 없으면 이 컴퓨터 EditorPrefs → 없으면 Player Settings. ProjectSettings(팀 공용)는 건드리지 않는다
+            SyncSigningFromLastXcode();
             if (string.IsNullOrEmpty(EditorPrefs.GetString(TeamKey, "")))
             {
                 string team = PlayerSettings.iOS.appleDeveloperTeamID;
-                string pbx = System.IO.Path.Combine(BuildPath, "Unity-iPhone.xcodeproj/project.pbxproj");
-                if (string.IsNullOrEmpty(team) && System.IO.File.Exists(pbx))
-                {
-                    var m = System.Text.RegularExpressions.Regex.Match(System.IO.File.ReadAllText(pbx), @"DEVELOPMENT_TEAM = ([A-Z0-9]{10});");
-                    if (m.Success) team = m.Groups[1].Value;
-                }
                 if (string.IsNullOrEmpty(team))
                 {
                     EditorUtility.DisplayDialog("iOS 빌드", "Apple Team ID가 없어요. Xcode Signing에서 Team을 한 번 고르고 빌드한 뒤 다시 실행해 주세요.", "확인");
@@ -86,6 +88,38 @@ namespace Touching.Phone.Editor
             };
             var report = BuildPipeline.BuildPlayer(opts);
             Debug.Log($"[ProbeSetup] iOS 빌드: {report.summary.result} · 오류 {report.summary.totalErrors}개 · {System.IO.Path.GetFullPath(BuildPath)}");
+        }
+
+        /// <summary>
+        /// 지난 Xcode 프로젝트(Builds/ios_bench)에서 내가 고른 서명 Team과 앱 번들 ID를 읽어 이 컴퓨터에 기억한다 (매 빌드 전).
+        /// 예: 유료 개발자 팀으로 바꾸거나 번들 ID를 바꿀 때 Xcode Signing에서 한 번만 바꾸면 된다.
+        /// </summary>
+        static void SyncSigningFromLastXcode()
+        {
+            string pbx = System.IO.Path.Combine(BuildPath, "Unity-iPhone.xcodeproj/project.pbxproj");
+            if (!System.IO.File.Exists(pbx)) return;
+            string text = System.IO.File.ReadAllText(pbx);
+
+            var team = System.Text.RegularExpressions.Regex.Match(text, @"DEVELOPMENT_TEAM = ""?([A-Z0-9]{10})""?;");
+            if (team.Success && team.Groups[1].Value != EditorPrefs.GetString(TeamKey, ""))
+            {
+                EditorPrefs.SetString(TeamKey, team.Groups[1].Value);
+                UnityEngine.Debug.Log($"[ProbeSetup] 서명 Team 기억: {team.Groups[1].Value} (지난 Xcode 프로젝트에서)");
+            }
+
+            // 앱 번들 ID = com.unity3d.* (테스트·프레임워크 대상)가 아닌 것
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(
+                         text, @"PRODUCT_BUNDLE_IDENTIFIER = ""?([A-Za-z0-9.\-]+)""?;"))
+            {
+                string id = m.Groups[1].Value;
+                if (id.StartsWith("com.unity3d")) continue;
+                if (id != EditorPrefs.GetString(BundleKey, ""))
+                {
+                    EditorPrefs.SetString(BundleKey, id);
+                    UnityEngine.Debug.Log($"[ProbeSetup] 번들 ID 기억: {id} (지난 Xcode 프로젝트에서)");
+                }
+                return;
+            }
         }
 
         static void EnableArKit()
