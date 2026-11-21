@@ -6,7 +6,9 @@
 //   3) 카메라 1 정면 · 2 왼쪽 뒤 · 3 오른쪽 뒤 — 기다리는 중 / 연결됨(fps, 사람 잡힘) / 끊김
 //
 // 받기는 B의 수신기(Engine/Sources/PhoneReceiverView, #32)가 한다. 이 화면은 그 상태를 읽기만 한다.
-// 확인 번호를 실제로 검사하는 것은 인사(HELLO) 패킷(결정 0011, B 초안)이 들어오면 연결한다 → ConfirmCode · CodeChanged 사용.
+// 확인 번호 검사 (#160, 인사 HELLO 결정 0012): "인사 필수"(requireHello)를 켜면 이 확인 번호로 인사한 폰만 받는다.
+//   기본은 꺼짐 = 지금처럼 인사 없이 다 받는다 (A 폰 앱이 인사를 보내게 되는 날 켠다).
+//   확인 번호는 노트북에 저장한다 (PlayerPrefs) → 앱을 다시 켜도 같은 번호라 폰에 다시 입력하지 않아도 된다.
 // 화면 모양은 임시(IMGUI). D 와이어프레임(#67)이 오면 Desktop 화면으로 옮긴다.
 
 using System;
@@ -31,6 +33,10 @@ namespace Touching.App.Connect
         [SerializeField] bool showOnScreen = true;
         [Tooltip("수신기의 자세한 글씨(fps·시계·지연)도 같이 보여 준다 (개발용)")]
         [SerializeField] bool showDetail;
+        [Tooltip("인사 필수: 켜면 화면의 확인 번호로 인사(HELLO)한 폰만 받는다. 끄면 인사 없이 다 받는다 (예전 폰 앱 · 가짜 폰 --code 없이)")]
+        [SerializeField] bool requireHello;
+
+        const string CodeKey = "Touching.App.ConfirmCode";
 
         /// <summary>지금 확인 번호 (4자리). 인사(HELLO) 검사에 쓴다</summary>
         public string ConfirmCode { get; private set; }
@@ -43,6 +49,8 @@ namespace Touching.App.Connect
 
         PhoneReceiverView _view;
         PhoneCamStatus _s;
+        int _rejectSeen;
+        float _lastRejectTime = -999f;
         float _nextRefresh;
         readonly string[] _camLine = new string[Cameras.Length];
         readonly Color[] _camColor = new Color[Cameras.Length];
@@ -53,7 +61,36 @@ namespace Touching.App.Connect
         {
             _view = GetComponent<PhoneReceiverView>();
             _view.showOnScreen = false;          // 이 화면이 대신 그린다
-            NewCode();
+            string saved = PlayerPrefs.GetString(CodeKey, "");
+            if (IsCode(saved)) ConfirmCode = saved;
+            else NewCode();
+        }
+
+        void Start() => ApplyCode();   // 수신기가 켜진 뒤 (Awake 순서와 상관없이)
+
+        /// <summary>인사 필수 (Inspector 스위치와 같다). 바꾸면 바로 수신기에 반영</summary>
+        public bool RequireHello
+        {
+            get => requireHello;
+            set { requireHello = value; ApplyCode(); }
+        }
+
+        /// <summary>틀린 인사(확인 번호 틀림 · 카메라 번호 겹침 등)가 최근 몇 초 안에 있었나 → 화면 안내용</summary>
+        public bool RecentlyRejected(float withinSec = 10f) => Time.unscaledTime - _lastRejectTime < withinSec;
+
+        static bool IsCode(string c) => c != null && c.Length == 4 && int.TryParse(c, out _);
+
+        /// <summary>지금 확인 번호를 수신기에 넣는다 (인사 필수가 꺼져 있으면 빈 번호 = 인사 없이 받기)</summary>
+        void ApplyCode()
+        {
+            if (_view == null) return;
+            if (!_view.SetConfirmCode(requireHello ? ConfirmCode : ""))
+                Debug.LogWarning("[폰 연결] 확인 번호를 수신기에 넣지 못했어요: " + ConfirmCode);
+        }
+
+        void OnValidate()
+        {
+            if (Application.isPlaying && _view != null) ApplyCode();   // Play 중에 Inspector 스위치를 바꿔도 반영
         }
 
         void OnEnable()
@@ -68,6 +105,9 @@ namespace Touching.App.Connect
             var bytes = new byte[4];
             using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(bytes);
             ConfirmCode = (BitConverter.ToUInt32(bytes, 0) % 10000).ToString("D4");
+            PlayerPrefs.SetString(CodeKey, ConfirmCode);
+            PlayerPrefs.Save();
+            ApplyCode();   // 이미 붙은 폰은 그대로, 새로 붙는 폰만 새 번호
             CodeChanged?.Invoke(ConfirmCode);
         }
 
@@ -119,6 +159,11 @@ namespace Touching.App.Connect
             if (LaptopAddress.Length == 0) LaptopAddress = FindLaptopAddress();   // 와이파이를 늦게 켠 경우
 
             var r = _view != null ? _view.Receiver : null;
+            if (r != null && r.HelloRejected != _rejectSeen)
+            {
+                if (r.HelloRejected > _rejectSeen) _lastRejectTime = Time.unscaledTime;
+                _rejectSeen = r.HelloRejected;   // 수신기를 다시 켜면 0부터
+            }
             for (int i = 0; i < Cameras.Length; i++)
             {
                 int cam = Cameras[i].cam;
@@ -153,7 +198,7 @@ namespace Touching.App.Connect
             }
 
             const float w = 520;
-            float h = showDetail ? 520 : 330;
+            float h = showDetail ? 560 : 370;
             GUILayout.BeginArea(new Rect((Screen.width - w) * 0.5f, Screen.height - h - 10, w, h));
             GUILayout.BeginVertical(DevGui.Panel);
 
@@ -191,7 +236,10 @@ namespace Touching.App.Connect
                 GUILayout.EndHorizontal();
             }
 
+            if (RecentlyRejected()) GUILayout.Label("붙지 못한 폰이 있어요. 폰에 입력한 확인 번호와 카메라 번호를 확인하세요", _row);
             GUILayout.Space(4);
+            bool hello = GUILayout.Toggle(requireHello, " 인사 필수 (확인 번호가 맞는 폰만)");
+            if (hello != requireHello) RequireHello = hello;
             showDetail = GUILayout.Toggle(showDetail, " 자세히 (fps · 시계 · 지연)");
             if (showDetail && _view != null) GUILayout.Label(_view.detail, _row);
 

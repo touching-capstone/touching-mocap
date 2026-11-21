@@ -59,11 +59,21 @@ namespace Touching.Phone.Net
         // 렌즈 정보: ARCameraManager는 메인 스레드에서만 읽을 수 있어서 Update에서 읽어 두고 스레드가 쓴다
         readonly object _lensLock = new object();
         float _fx, _fy, _cx, _cy;
+        // 렌즈 값을 한 번 읽기 전에는 관절을 보내지 않는다 (PR #146 리뷰: fx = 0이면 노트북이 0으로 나눠 3D가 깨짐)
+        RtmwCoreMLRunner.CamSource _lensSource;   // 렌즈 값을 읽은 카메라. 카메라를 바꾸면 값을 비우고 새로 읽을 때까지 기다림 (#136)
+        int _noLens;                              // 렌즈 값이 없어서 안 보낸 결과 수 (화면 표시용)
 
         // 1초마다 갱신하는 보낸 fps (화면 표시용)
         int _sentAtSecond; float _secondStart, _sendFps;
 
         const int PollMicros = 2000;            // 새 결과·Pong을 확인하는 간격 (2ms → 전송이 늦어지는 건 최대 2ms)
+
+        // #102 VideoSender가 같은 노트북 주소·카메라 번호·시계를 쓴다 (전송 스레드에서 불러도 됨)
+        public string Host => (_host ?? "").Trim();
+        public int Cam => _cam;
+        public bool ClockSynced => _clock.Synced;
+        /// <summary>폰 시계(촬영 시각, 초) → 노트북 시계. 아직 못 맞췄으면 그대로 (Frame2D.Time과 같은 규칙)</summary>
+        public double ToLaptopTime(double phoneTime) => _clock.Synced ? _clock.ToServer(phoneTime) : phoneTime;
 
         void Awake()
         {
@@ -87,7 +97,7 @@ namespace Touching.Phone.Net
                 _sock = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp) { Blocking = false };
                 _sock.Bind(new IPEndPoint(IPAddress.Any, 0));
                 _clock.Reset();
-                _sent = _pongs = _errors = 0; _lastError = "";
+                _sent = _pongs = _errors = _noLens = 0; _lastError = "";
                 _sentAtSecond = 0; _secondStart = Time.unscaledTime;
                 _running = true;
                 _thread = new Thread(SendLoop) { IsBackground = true, Name = "Touching.PoseSender", Priority = System.Threading.ThreadPriority.AboveNormal };
@@ -114,7 +124,18 @@ namespace Touching.Phone.Net
         {
             if (!_running) return;
             const int W = 1920, H = 1440;
-            if (_camera != null && _camera.TryGetIntrinsics(out var k) && k.resolution.x > 0)
+            if (RtmwCoreMLRunner.Source != _lensSource)
+            {
+                _lensSource = RtmwCoreMLRunner.Source;
+                lock (_lensLock) { _fx = 0; _fy = 0; _cx = 0; _cy = 0; }   // 다른 렌즈의 값이 섞이지 않게
+            }
+            if (RtmwCoreMLRunner.UsingAv)
+            {
+                // #136 AV 카메라: 렌즈 값은 Swift가 그림마다 받은 값 (이미 1920×1440 기준). 멈춘 AR 카메라 값은 쓰지 않는다
+                if (RtmwCoreMLRunner.TryGetAvIntrinsics(out var afx, out var afy, out var acx, out var acy))
+                    lock (_lensLock) { _fx = afx; _fy = afy; _cx = acx; _cy = acy; }
+            }
+            else if (_camera != null && _camera.TryGetIntrinsics(out var k) && k.resolution.x > 0)
             {
                 float sx = (float)W / k.resolution.x, sy = (float)H / k.resolution.y;
                 lock (_lensLock)
@@ -154,9 +175,15 @@ namespace Touching.Phone.Net
                 if (seq > 0 && seq != lastSeq)     // 밀려서 여러 개가 지나갔어도 가장 최근 것 하나만 보낸다
                 {
                     lastSeq = seq;
-                    Fill(pts, times[0]);
-                    Frame2DCodec.Encode(_frame, _out);
-                    if (SendBytes(sock, _out, Frame2DCodec.Size)) Interlocked.Increment(ref _sent);
+                    bool lens;
+                    lock (_lensLock) lens = _fx > 0 && _fy > 0;
+                    if (!lens) Interlocked.Increment(ref _noLens);   // 렌즈 값을 아직 못 읽음 → 이번 결과는 버림 (Ping은 계속)
+                    else
+                    {
+                        Fill(pts, times[0]);
+                        Frame2DCodec.Encode(_frame, _out);
+                        if (SendBytes(sock, _out, Frame2DCodec.Size)) Interlocked.Increment(ref _sent);
+                    }
                 }
 
                 try
@@ -250,7 +277,8 @@ namespace Touching.Phone.Net
             string status = !_running ? (_lastError.Length > 0 ? "오류: " + _lastError : $"멈춤 · 포트 {Port}") :
                 $"보냄 {_sent}개 · {_sendFps:F0}fps · " +
                 (_clock.Synced ? $"시계 맞춤 ±{_clock.ErrorMs:F1}ms · 왕복 {_clock.Rtt * 1000:F0}ms" : $"시계 맞추는 중 (답 {_pongs})") +
-                (_errors > 0 ? $" · 오류 {_errors} {_lastError}" : "");
+                (_errors > 0 ? $" · 오류 {_errors} {_lastError}" : "") +
+                (_noLens > 0 ? $" · 렌즈 값 기다리며 안 보냄 {_noLens}" : "");
             GUI.Label(new Rect(x, y + 230, w, 60), status, label);
         }
     }
