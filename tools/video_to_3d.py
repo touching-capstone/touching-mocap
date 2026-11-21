@@ -251,6 +251,12 @@ def run_mediapipe(src: Path, every: int, max_sec: float, smooth_win: int, min_sc
         xyz[:, k] = W[:, m] * [1.0, -1.0, -1.0]
         sc[:, k] = V[:, m]
     xyz = smooth(xyz, smooth_win)
+    # 골반·어깨의 좌우 깊이 차이는 폭이 좁아서(20~35cm) 조금만 떨려도 몸통이 좌우로 휙휙 돈다
+    # (골반 방향이 프레임마다 최대 9°씩 흔들림) → 그 차이만 더 길게(0.3초) 평균한다
+    for l, r, win in ((L_HIP, R_HIP, 9), (L_SH, R_SH, 7)):
+        mid_z = (xyz[:, l, 2] + xyz[:, r, 2]) * 0.5
+        half = smooth(xyz[:, l, 2] - xyz[:, r, 2], win) * 0.5
+        xyz[:, l, 2], xyz[:, r, 2] = mid_z + half, mid_z - half
 
     # 좌우·위아래 이동: 화면에서 골반이 움직인 픽셀 × (미터 ÷ 픽셀). 비율은 몸통 길이로 구한다
     hip_px = (I[:, 23] + I[:, 24]) * 0.5

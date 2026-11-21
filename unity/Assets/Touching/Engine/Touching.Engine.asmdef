@@ -2,7 +2,8 @@
     "name": "Touching.Engine",
     "rootNamespace": "Touching",
     "references": [
-        "Touching.Core"
+        "Touching.Core",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
