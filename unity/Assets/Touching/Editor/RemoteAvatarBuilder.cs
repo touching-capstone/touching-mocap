@@ -99,6 +99,17 @@ namespace Touching.EditorTools
             };
         }
 
+        // 캐릭터 잡고 돌려 보기(#69)를 지금 Play 중인 장면의 카메라에 붙인다. Play를 멈추면 사라진다
+        [MenuItem("Touching/엔진/캐릭터 돌려 보기 켜기 (Play 중)", priority = 103)]
+        public static void AddOrbitView()
+        {
+            if (!EditorApplication.isPlaying) { Debug.LogWarning("[Touching] Play 중에 눌러 주세요 (장면 파일을 바꾸지 않으려고 Play 중에만 붙입니다)."); return; }
+            var cam = Camera.main;
+            if (cam == null) { Debug.LogWarning("[Touching] Main Camera가 없습니다."); return; }
+            if (cam.GetComponent<Touching.View.OrbitView>() == null) cam.gameObject.AddComponent<Touching.View.OrbitView>();
+            Debug.Log("[Touching] 돌려 보기: Game 화면에서 드래그 = 회전 · 휠/두 손가락 스크롤/오른쪽 드래그/↑↓ = 확대 · 더블 클릭 또는 R = 처음 각도");
+        }
+
         static void SpawnDanceClipPlayer()
         {
             foreach (var old in Object.FindObjectsByType<Touching.Sources.DanceClipPlayer>(FindObjectsSortMode.None))
@@ -106,6 +117,7 @@ namespace Touching.EditorTools
             var go = new GameObject("영상 춤 (DanceClipPlayer)");
             go.AddComponent<Touching.Sources.DanceClipPlayer>();
             Selection.activeGameObject = go;
+            AddOrbitView();
             Debug.Log("[Touching] 영상 춤: data/video3d/ 의 가장 최근 춤을 틉니다. 다른 파일은 Inspector의 Clip File에 넣고 "
                 + "컴포넌트 ⋮ > '춤 파일 다시 읽기'. 만들기: .venv/bin/python tools/video_to_3d.py <영상>");
         }
