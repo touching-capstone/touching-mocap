@@ -3,7 +3,7 @@
 //
 // 데이터는 모두 기존 코드에서 읽는다
 //   - 노트북 주소 · 확인 번호 · 카메라 상태: PhoneConnectPanel (#116, B 수신기 위)
-//   - 카메라 칸의 막대 인형: 폰이 보낸 2D 관절 (영상은 결정 0009 확정 뒤)
+//   - 카메라 칸의 막대 인형: 폰이 보낸 2D 관절, 수신기 TryPeek로 보기만 (영상은 결정 0009 확정 뒤)
 //   - 내 3D 캐릭터: myCharacterCamera 가 찍는 RenderTexture ("내 캐릭터" = 지금 FakePoseSource, W4 PhoneMocap)
 
 using System;
@@ -29,15 +29,17 @@ namespace Touching.App.UI
         static readonly int[] Cams = { 1, 2, 3 };
 
         VisualElement _connect, _preview;
-        Label _address, _code, _previewStatus, _charHint;
+        Label _address, _code, _previewStatus, _charHint, _connectHint;
         Button _next, _enter;
         readonly CamUi[] _cards = new CamUi[3];
         readonly CamUi[] _pvs = new CamUi[3];
         VisualElement _charRender;
         RenderTexture _rt;
         readonly Frame2D _frame = new Frame2D();
-        float _nextRefresh, _nextEngineCheck;
-        bool _canTake = true;
+        readonly uint[] _lastSeq = new uint[3];
+        readonly bool[] _hasSeq = new bool[3];
+        float _nextRefresh;
+        const string ConnectHintText = "카메라 세 대의 상태가 모두 ‘연결됨’으로 바뀌면 다음 단계로 이동할 수 있어요.";
 
         struct CamUi
         {
@@ -64,6 +66,7 @@ namespace Touching.App.UI
             _code = root.Q<Label>("confirm-code");
             _previewStatus = root.Q<Label>("preview-status");
             _charHint = root.Q<Label>("char-hint");
+            _connectHint = root.Q<Label>("connect-hint");
             _charRender = root.Q("char-render");
             _next = root.Q<Button>("next");
             _enter = root.Q<Button>("enter-lesson");
@@ -127,9 +130,8 @@ namespace Touching.App.UI
         {
             if (connect == null) return;
 
-            // 막대 인형은 매 프레임 (부드럽게), 글씨는 1초에 4번
-            if (Time.unscaledTime >= _nextEngineCheck) { _canTake = CanReadFrames(); _nextEngineCheck = Time.unscaledTime + 1f; }
-            bool canTake = _canTake;
+            // 막대 인형은 새 프레임이 올 때마다 (부드럽게), 글씨는 1초에 4번
+            var receiver = connect.Receiver;
             int live = 0, withPerson = 0;
             for (int i = 0; i < 3; i++)
             {
@@ -138,13 +140,19 @@ namespace Touching.App.UI
                 if (on) live++;
                 if (st == PhoneConnectPanel.CamState.Connected) withPerson++;
 
-                if (on && canTake && connect.Receiver != null && connect.Receiver.TryTake(Cams[i], _frame))
+                // TryPeek = 보기만 (#143): 3D 엔진(PhoneMocap)이 TryTake로 가져갈 프레임을 지우지 않는다
+                if (on && receiver != null && receiver.TryPeek(Cams[i], _frame))
                 {
-                    _cards[i].Skeleton.Set(_frame);
-                    _pvs[i].Skeleton.Set(_frame);
+                    if (!_hasSeq[i] || _frame.Seq != _lastSeq[i])   // 같은 프레임은 다시 그리지 않는다
+                    {
+                        _lastSeq[i] = _frame.Seq; _hasSeq[i] = true;
+                        _cards[i].Skeleton.Set(_frame);
+                        _pvs[i].Skeleton.Set(_frame);
+                    }
                 }
                 else if (!on)
                 {
+                    _hasSeq[i] = false;
                     _cards[i].Skeleton.ClearPose();
                     _pvs[i].Skeleton.ClearPose();
                 }
@@ -156,6 +164,10 @@ namespace Touching.App.UI
             _nextRefresh = Time.unscaledTime + 0.25f;
 
             _address.text = connect.LaptopAddress.Length > 0 ? connect.LaptopAddress : "와이파이 확인";
+            if (_connectHint != null)
+                _connectHint.text = !connect.RecentlyRejected() ? ConnectHintText
+                    : live == 3 ? "다른 폰이 틀린 확인 번호로 붙으려고 했어요. 지금 연결된 카메라는 그대로예요."
+                    : "붙지 못한 폰이 있어요. 폰에 입력한 확인 번호와 카메라 번호(1 정면 · 2 왼쪽 뒤 · 3 오른쪽 뒤)를 확인해 주세요.";
             bool allLive = live == 3;
             _next.SetEnabled(allLive || allowWithoutPhones);
             _enter.SetEnabled(allLive || allowWithoutPhones);
@@ -190,17 +202,6 @@ namespace Touching.App.UI
             p.LiveText.text = on ? "LIVE" : PhoneConnectPanel.Label(st);
             p.Info.text = on ? $"{(height > 0 ? height + "p" : "")} · {fps:F0}fps" : "—";
             p.Hint.style.display = p.Skeleton.HasPose ? DisplayStyle.None : DisplayStyle.Flex;
-        }
-
-        /// <summary>
-        /// 수신기는 프레임을 "가져가면 지우는" 방식(TryTake)뿐이라, 3D 엔진(PhoneMocap)이 돌 때 화면이 가져가면 엔진이 프레임을 놓친다.
-        /// 엔진이 켜져 있으면 막대 인형을 그리지 않는다 (B에게 지우지 않고 보는 TryPeek 요청).
-        /// </summary>
-        static bool CanReadFrames()
-        {
-            foreach (var mb in FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
-                if (mb.isActiveAndEnabled && mb.GetType().Name == "PhoneMocap") return false;
-            return true;
         }
 
         void SetupCharacterRender()
