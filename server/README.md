@@ -21,9 +21,26 @@
 | `POST /api/livekit/token` `{"room":"touching-dev","identity":"instructor"}` | LiveKit 입장권 발급 → `{"serverUrl","token","room","identity"}`. 이름은 영문·숫자·`-`·`_` 1~64자 (아니면 400) |
 | `GET /actuator/health` | 서버가 살아 있는지 |
 
+### 로그인 · 레슨 방 (#48, 결정 0016)
+로그인하면 받는 **출입증(token)**을 다음 요청마다 `Authorization: Bearer <출입증>`으로 보낸다. 실패하면 응답 `message`에 한국어 이유.
+
+| 요청 | 하는 일 |
+|---|---|
+| `POST /api/auth/signup` `{"username","password"}` | 가입 → 201. 아이디 영문 소문자·숫자·`_` 3~20자, 비밀번호 8~64자 (400) · 이미 있는 아이디 (409) |
+| `POST /api/auth/login` `{"username","password"}` | 로그인 → `{"token","username","expiresAt"}` (30일 유지). 틀리면 401 |
+| `GET /api/auth/me` | 지금 로그인한 아이디 (출입증 확인용) |
+| `POST /api/auth/logout` | 이 출입증 끝내기 → 204 |
+| `POST /api/rooms` | 레슨 방 만들기 → `{"code":"482913"}` (6자리) |
+| `GET /api/rooms/mine` | 내가 만든 방 (최근 순) |
+| `POST /api/rooms/{code}/join` `{"displayName":"민채"}` | 입장 → `{"serverUrl","token","room","code","identity","displayName","role"}`. 방을 만든 계정이면 `role`=`instructor`, 아니면 `student`. 없는 방 404 |
+
+- 계정·방은 `server/data/` (H2 파일 DB, git 제외). **지우면 계정이 모두 사라진다**
+- 한 계정으로 노트북 여러 대가 동시에 로그인해도 된다 (전시: 강사용·학생용 계정을 미리 로그인)
+- 8080을 다른 프로그램이 쓰고 있으면: `.\server\gradlew.bat -p server bootRun --args=--server.port=8081`
+
 - `serverUrl`은 앱이 이 서버에 접속한 주소 + `:7880` (LiveKit을 같은 노트북에서 켤 때). 다르면 `application-local.yml`의 `livekit.public-url`
 - 키·시크릿 기본값은 로컬 개발 서버의 공개 값(`devkey`/`secret`). 진짜 키는 `application-local.example.yml`을 복사한 `application-local.yml`(git 제외)이나 환경 변수 `LIVEKIT_API_KEY`·`LIVEKIT_API_SECRET`로만
-- 지금은 같은 Wi-Fi 안 누구나 토큰을 받을 수 있다 (개발·전시용). 로그인(#48)이 생기면 로그인한 사람만
+- `/api/livekit/token`은 로그인 없이 누구나 받는 **개발용**(Sandbox_C 시험). 실제 앱 흐름은 아래 "로그인 · 레슨 방"의 입장
 - Unity: Sandbox_C 연결 테스트 화면 오른쪽 아래 "앱 서버에서 토큰 받기" 패널
 
 ## 로컬 LiveKit 서버 (개발용, 0원)
