@@ -89,6 +89,19 @@ namespace Touching.Triangulate
         float fpsWindow;
         string loadedFile = "";
 
+        static RemoteAvatar nextTarget;
+
+        /// <summary>
+        /// 코드로 붙일 때 쓴다: 움직일 캐릭터를 정한 채로 켠다. 그냥 AddComponent 하면 켜지는 순간 캐릭터를 스스로 골라서
+        /// (다른 캐릭터의 가짜 동작을 끄는 등) 엉뚱한 캐릭터를 잡을 수 있다. go에 PhoneReceiverView가 있으면 그 수신기를 쓴다.
+        /// </summary>
+        public static PhoneMocap AddTo(GameObject go, RemoteAvatar target)
+        {
+            nextTarget = target;
+            try { return go.AddComponent<PhoneMocap>(); }
+            finally { nextTarget = null; }
+        }
+
         void OnEnable()
         {
             view = GetComponent<PhoneReceiverView>();
@@ -100,6 +113,7 @@ namespace Touching.Triangulate
             blend.Reset();
             hasPrev = false;
             LoadCameras();
+            if (target == null && nextTarget != null) target = nextTarget;   // AddTo로 붙인 경우
             // 캐릭터를 안 정했으면: 가짜 동작(FakePoseSource)이 움직이던 캐릭터 = "내 캐릭터"를 물려받는다. 없으면 장면에서 찾는다
             if (target == null)
                 foreach (var fake in FindObjectsByType<FakePoseSource>(FindObjectsSortMode.None))

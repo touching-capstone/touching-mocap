@@ -59,6 +59,8 @@ namespace Touching.Retarget
         public bool groundFeet = true;
         [Tooltip("거울처럼 좌우를 뒤집는다 (내 오른손 = 화면 오른쪽)")]
         public bool mirror = false;
+        [Tooltip("캐릭터를 옆으로 옮겨 놓는다 (월드 미터, x·z만 씀). Play 중에 바꿔도 된다 — 나란히 보기에서 두 캐릭터를 벌릴 때 (LessonStage)")]
+        public Vector3 placeOffset = Vector3.zero;
 
         [Header("디버그")]
         public bool drawJoints = true;
@@ -361,7 +363,7 @@ namespace Touching.Retarget
             rFoot.rotation = yaw * restRFootRot;
 
             // 위치: 좌우·앞뒤 이동은 다리 길이 비율로 환산, 높이는 접지로 결정
-            Vector3 pos = restHipsPos;
+            Vector3 pos = restHipsPos + new Vector3(placeOffset.x, 0f, placeOffset.z);
             if (rootMotion)
             {
                 Vector3 m = (p[ROOT] - root0) * (rigLegLen / dataLegLen);
