@@ -45,6 +45,7 @@
 | 3D 복원 (캡2) | FMPose3D 계열 + 시간축 확장 | 실시간, 관절별 불확실성 → "확인 불가" 근거 |
 | 보정 | 제약 최적화 | 데이터 없이 떨림·뼈 길이 변화·불가능한 자세 제거 |
 | 영상통화 | WebRTC (LiveKit 등) | 직접 구현하지 않고 기존 서비스 활용 |
+| 영상 → 3D (예습용, 실시간 아님) | MediaPipe Pose Landmarker heavy → 미리 변환한 CSV를 재생 (`tools/video_to_3d.py`, 결정 0016, 시험 중) | 이미 찍은 춤 영상 하나에서 3D 춤. 같은 영상에서 RTMW3D보다 깊이가 사람답고 8배 빠르다. 카메라 1대 추정이라 폰 3대보다 덜 정확 → 화면에 표시한다 |
 | 비교 기준선 | RTMW3D, MediaPipe | 개선을 숫자로 증명 (MediaPipe 프로토타입은 git 태그 `prototype-mediapipe`) |
 
 ## 장비 구성
