@@ -55,7 +55,12 @@ namespace Touching.View
         void OnEnable()
         {
             FindTarget();
-            // 지금 카메라가 보던 위치를 처음 각도로 삼는다
+            Recenter();
+        }
+
+        /// <summary>지금 카메라가 있는 위치를 "처음 각도"로 삼는다 (카메라를 직접 옮긴 뒤에 부른다)</summary>
+        public void Recenter()
+        {
             Vector3 f = FocusPoint();
             Vector3 off = transform.position - f;
             distance = Mathf.Clamp(off.magnitude, minDistance, maxDistance);
@@ -68,7 +73,21 @@ namespace Touching.View
         void FindTarget()
         {
             if (target != null) return;
-            var avatar = FindFirstObjectByType<RemoteAvatar>();
+            Follow(FindFirstObjectByType<RemoteAvatar>());
+        }
+
+        /// <summary>이 캐릭터 앞(캐릭터가 바라보는 -Z 쪽) distance 미터에 카메라를 놓고, 거기를 처음 각도로 삼아 따라간다</summary>
+        public void Frame(RemoteAvatar avatar, float distance = 4.5f, float height = 1.2f)
+        {
+            Follow(avatar);
+            Vector3 p = target != null ? target.position : Vector3.zero;   // 골반 기준: 캐릭터 몸은 프리팹 위치에서 벗어나 있을 수 있다
+            transform.SetPositionAndRotation(new Vector3(p.x, height, p.z - distance), Quaternion.Euler(5f, 0f, 0f));
+            Recenter();
+        }
+
+        /// <summary>이 캐릭터를 따라간다 (골반이 있으면 골반). 캐릭터가 여럿인 화면에서 칸마다 따로 정할 때 쓴다</summary>
+        public void Follow(RemoteAvatar avatar)
+        {
             if (avatar == null) return;
             target = avatar.transform;
             if (avatar.character != null)
