@@ -84,7 +84,7 @@
                 <ui:Label text="사람 안 잡힘" class="chip chip--lg" />
                 <ui:Label text="연결 끊김" class="chip chip--lg" />
             </ui:VisualElement>
-            <ui:Label text="카메라 세 대의 상태가 모두 ‘연결됨’으로 바뀌면 다음 단계로 이동할 수 있어요." class="hint" />
+            <ui:Label name="connect-hint" text="카메라 세 대의 상태가 모두 ‘연결됨’으로 바뀌면 다음 단계로 이동할 수 있어요." class="hint" />
 
             <ui:Button name="next" class="primary-action">
                 <ui:Label text="다음" class="primary-action__label" />
