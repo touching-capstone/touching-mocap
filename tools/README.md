@@ -8,5 +8,6 @@
 | `fake_scene.py` | 정답을 아는 가짜 장면(3D 사람 + 카메라 3대). `fake_phone.py --scene`이 쓴다. `cameras <파일>`로 정답 카메라 파일을 쓴다 |
 | `recording.py` | 폰 수신 녹화 파일(`.tmr`, #117) 읽기: `info`(요약) · `csv` · `npz`(numpy 필요) · `send`(UDP로 다시 보내기). 나머지는 설치할 것 없음 |
 | `bodycheck_to_unity.py` | bodycheck 앱 JSON → Unity 클립 변환 |
+| `video_to_3d.py` | 춤 영상 하나 → 3D 관절 CSV (기본 MediaPipe, `--model rtmw3d`도 됨, #162). `.venv/bin/python tools/video_to_3d.py <영상.mp4>` → `data/video3d/`. Unity 메뉴 `Touching > 엔진 > 영상 춤 틀기 (Play 시작)`으로 재생. 준비: `pip install mediapipe` |
 
 필요: `pip install websockets numpy` (`fake_phone.py`·`fake_scene.py`·`recording.py`는 필요 없음). `calibrate.py`는 `pip install numpy opencv-python-headless scipy`
