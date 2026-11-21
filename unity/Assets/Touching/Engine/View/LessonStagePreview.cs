@@ -1,0 +1,86 @@
+// 3D 무대(LessonStage) 시험 화면: 3D 칸 하나를 화면에 그리고, 위에 단추를 둔다.
+// C의 레슨 화면이 생기기 전에 B가 무대를 확인하는 용도이고, C가 무대를 어떻게 쓰는지 보여 주는 예시이기도 하다.
+// 메뉴 Touching > 엔진 > 3D 무대 시험 (Play 시작) 이 붙인다. 진짜 화면은 App(C)의 UI가 대신한다 (단추 모양은 디자인 대상이 아니다).
+using Touching.Remote;
+using UnityEngine;
+
+namespace Touching.View
+{
+    public class LessonStagePreview : MonoBehaviour
+    {
+        public LessonStage stage;
+        [Tooltip("상대가 없을 때 상대 캐릭터를 가짜 동작으로 움직인다 (화면 확인용)")]
+        public bool fakePeer = true;
+
+        const float Bar = 44f;   // 위 단추 줄 높이(픽셀)
+        static readonly Color Back = new Color32(0x06, 0x08, 0x0E, 0xFF);
+        static readonly Color Line = new Color(1f, 1f, 1f, 0.12f);
+        int lastW, lastH;
+        GUIStyle button, label;
+
+        void Start()
+        {
+            if (stage == null) stage = FindFirstObjectByType<LessonStage>();
+            if (stage == null) { enabled = false; return; }
+            if (fakePeer && stage.peerAvatar != null)
+            {
+                var fake = new GameObject("가짜 상대 (LessonStagePreview)").AddComponent<FakePoseSource>();
+                fake.transform.SetParent(transform, false);
+                fake.dropRate = 0f; fake.lateRate = 0f; fake.heldRate = 0f;
+                fake.target = stage.peerAvatar;
+            }
+        }
+
+        void Update()
+        {
+            if (stage == null || (Screen.width == lastW && Screen.height == lastH)) return;
+            lastW = Screen.width; lastH = Screen.height;
+            stage.Resize(Screen.width, Mathf.Max(16, Screen.height - (int)Bar));
+            stage.SetViewport(new Rect(0f, 0f, 1f, 1f - Bar / Mathf.Max(Screen.height, 1)));   // 왼쪽 아래가 (0,0)
+        }
+
+        void OnGUI()
+        {
+            if (stage == null) return;
+            if (button == null)
+            {
+                button = new GUIStyle(GUI.skin.button) { fontSize = 13 };
+                label = new GUIStyle(GUI.skin.label) { fontSize = 13, alignment = TextAnchor.MiddleRight };
+            }
+            float w = Screen.width, h = Screen.height;
+            Fill(new Rect(0, 0, w, h), Back);
+            if (stage.Texture != null) GUI.DrawTexture(new Rect(0, Bar, w, h - Bar), stage.Texture, ScaleMode.StretchToFill, false);
+            Fill(new Rect(0, Bar - 1f, w, 1f), Line);
+
+            float x = 10f;
+            if (Button(ref x, 124, "진짜 3D (폰 3대)", stage.Current == LessonStage.Source.Mocap)) stage.UseMocap();
+            if (Button(ref x, 70, "영상 춤", stage.Current == LessonStage.Source.Dance)) stage.UseDance();
+            x += 12f;
+            if (Button(ref x, 56, "겹쳐", stage.view == LessonStage.View.Overlay)) stage.SetView(LessonStage.View.Overlay);
+            if (Button(ref x, 64, "나란히", stage.view == LessonStage.View.SideBySide)) stage.SetView(LessonStage.View.SideBySide);
+            if (Button(ref x, 92, "내 동작만", stage.view == LessonStage.View.MineOnly)) stage.SetView(LessonStage.View.MineOnly);
+            x += 12f;
+            if (Button(ref x, 96, stage.teacher ? "역할: 강사" : "역할: 수강생", false)) stage.SetRole(!stage.teacher);
+            if (Button(ref x, 80, "처음 각도", false)) stage.Orbit.ResetView();
+            GUI.Label(new Rect(x, 6, w - x - 12, Bar - 12), stage.status, label);
+        }
+
+        bool Button(ref float x, float width, string text, bool on)
+        {
+            var old = GUI.color;
+            if (on) GUI.color = new Color(0.79f, 0.89f, 0.54f);
+            bool hit = GUI.Button(new Rect(x, 7, width, Bar - 14), text, button);
+            GUI.color = old;
+            x += width + 6f;
+            return hit;
+        }
+
+        static void Fill(Rect r, Color c)
+        {
+            var old = GUI.color;
+            GUI.color = c;
+            GUI.DrawTexture(r, Texture2D.whiteTexture);
+            GUI.color = old;
+        }
+    }
+}
