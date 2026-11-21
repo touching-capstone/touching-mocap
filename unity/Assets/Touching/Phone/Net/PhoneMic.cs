@@ -4,11 +4,11 @@ using UnityEngine;
 namespace Touching.Phone.Net
 {
     /// <summary>
-    /// 폰 마이크 (결정 0015: 영상통화 음성을 정면 폰 마이크로). 녹음은 Swift(RtmwAudio.swift)가 하고 여기는 켜고 끄기·읽기만.
-    /// - 마이크가 필요한 화면(06 카메라·마이크 준비 · 07 장비 확인 · 거치 모드)이 <see cref="Use"/>로 알린다.
+    /// 폰 마이크 — 06·07 화면의 입력 레벨 표시용. 12/4까지 레슨 음성은 노트북 마이크 (결정 0015 보류, 12/4 뒤 선택). 녹음은 Swift(RtmwAudio.swift)가 하고 여기는 켜고 끄기·읽기만.
+    /// - 마이크가 필요한 화면(06 카메라·마이크 준비 · 07 장비 확인)이 <see cref="Use"/>로 알린다.
     ///   그 화면에 있고 + 스위치가 On일 때만 녹음 (홈 등에서는 iOS 마이크 표시(주황 점)가 안 켜지게)
     /// - 처음 켤 때 iOS가 마이크 권한을 묻는다
-    /// - 노트북으로 보내기(TCP 9872)는 B와 형식을 맞춘 뒤 (#150). Swift가 20ms씩 잘라 두는 것은 <see cref="Next"/>로 읽는다
+    /// - 노트북으로 보내지 않는다. 0015를 고르면 쓸 수 있게 Swift가 20ms씩 잘라 두는 것은 <see cref="Next"/>로 읽는다
     /// </summary>
     public static class PhoneMic
     {

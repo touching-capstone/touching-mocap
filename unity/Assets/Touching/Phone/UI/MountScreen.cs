@@ -28,7 +28,7 @@ namespace Touching.Phone.UI
         ARCameraBackground _arBg;
         bool _arBgWas;
         float _lastTap = -10f;
-        bool _active, _micUsed;
+        bool _active;
 
         public VisualElement Root { get; }
 
@@ -87,9 +87,7 @@ namespace Touching.Phone.UI
             Application.targetFrameRate = MountFps;
             _arBg = UnityEngine.Object.FindAnyObjectByType<ARCameraBackground>();
             if (_arBg != null) { _arBgWas = _arBg.enabled; _arBg.enabled = false; }
-            // 결정 0015: 레슨 중 음성은 1번(정면) 폰 마이크만 (보내기는 #150 형식 확정 후)
-            _micUsed = _sender != null && _sender.Cam == 1;
-            if (_micUsed) PhoneMic.Use(true);
+            // 마이크는 켜지 않는다: 12/4까지 레슨 음성은 노트북 마이크 (결정 0015 보류, #156 리뷰)
         }
 
         /// <summary>나갈 때: 되돌리기 (다른 화면으로 가면 PhoneScreens가 부름)</summary>
@@ -102,7 +100,6 @@ namespace Touching.Phone.UI
 #endif
             Application.targetFrameRate = _prevFps;
             if (_arBg != null) _arBg.enabled = _arBgWas;
-            if (_micUsed) { PhoneMic.Use(false); _micUsed = false; }
         }
     }
 }
