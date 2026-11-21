@@ -75,5 +75,39 @@ namespace Touching.EditorTools
             EditorSceneManager.SaveScene(scene);
             Debug.Log("[Touching] Sandbox_B 준비 완료 → Play 하면 가짜 상대가 움직입니다.");
         }
+
+        // 영상에서 뽑은 춤(#162)을 지금 열린 장면의 캐릭터로 튼다.
+        // Play를 시작한 뒤에 오브젝트를 만든다 → 장면 파일에 남지 않고, Play를 멈추면 사라진다
+        const string DancePref = "Touching.PlayDanceClip";
+
+        [MenuItem("Touching/엔진/영상 춤 틀기 (Play 시작)", priority = 102)]
+        public static void PlayDanceClip()
+        {
+            if (EditorApplication.isPlaying) { SpawnDanceClipPlayer(); return; }
+            SessionState.SetBool(DancePref, true);
+            EditorApplication.isPlaying = true;
+        }
+
+        [InitializeOnLoadMethod]
+        static void HookDanceClip()
+        {
+            EditorApplication.playModeStateChanged += state =>
+            {
+                if (state != PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(DancePref, false)) return;
+                SessionState.SetBool(DancePref, false);
+                SpawnDanceClipPlayer();
+            };
+        }
+
+        static void SpawnDanceClipPlayer()
+        {
+            foreach (var old in Object.FindObjectsByType<Touching.Sources.DanceClipPlayer>(FindObjectsSortMode.None))
+                Object.Destroy(old.gameObject);
+            var go = new GameObject("영상 춤 (DanceClipPlayer)");
+            go.AddComponent<Touching.Sources.DanceClipPlayer>();
+            Selection.activeGameObject = go;
+            Debug.Log("[Touching] 영상 춤: data/video3d/ 의 가장 최근 춤을 틉니다. 다른 파일은 Inspector의 Clip File에 넣고 "
+                + "컴포넌트 ⋮ > '춤 파일 다시 읽기'. 만들기: .venv/bin/python tools/video_to_3d.py <영상>");
+        }
     }
 }
