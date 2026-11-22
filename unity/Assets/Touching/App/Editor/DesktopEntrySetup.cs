@@ -1,14 +1,17 @@
-// Desktop.unity (노트북 앱 본 씬, 주인 C) 에 입장 준비 화면(#142)을 코드로 놓는다 — 손으로 배치하지 않는다.
-//   - UI (입장 준비): UIDocument + EntryScreens  (모양: App/UI/Entry/EntryScreens.uxml, Theme/WeivTheme.uss)
+// Desktop.unity (노트북 앱 본 씬, 주인 C) 에 입장 준비 화면(#142) + 레슨 룸(#41)을 코드로 놓는다 — 손으로 배치하지 않는다.
+//   - UI: UIDocument + EntryScreens(① 연결 ② 미리보기) + LessonRoomScreen(③ 레슨 룸) + LessonLiveKit(방 연결)
+//         (모양: App/UI/Entry/EntryScreens.uxml, Theme/WeivTheme.uss)
 //   - PhoneConnect: B 수신기(PhoneReceiverView) + 연결 로직(PhoneConnectPanel, #116)
-//   - 내 캐릭터 + 3D 칸용 카메라: 화면 밖(x=+100)에 두고 RenderTexture 로 3D 칸에 보여 준다
-//     지금은 FakePoseSource 가 움직이고, W4에 B의 PhoneMocap 이 이 캐릭터를 물려받는다
+//   - 3D 무대: B의 LessonStage 프리팹 (#168) 하나. 화면 밖(x=+100)에 두고 그림을 미리보기 · 레슨 룸 칸에 넣는다
+//     (예전의 "내 캐릭터 + 카메라 + FakePoseSource"는 지운다 — 무대 안에 내 캐릭터 · 상대 캐릭터 · 카메라가 있다)
 // 메뉴를 다시 누르면 같은 이름의 오브젝트를 지우고 새로 만든다.
 
 using Touching.App.Connect;
+using Touching.App.Lesson;
 using Touching.App.UI;
 using Touching.Remote;
 using Touching.Sources;
+using Touching.View;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -21,16 +24,18 @@ namespace Touching.App.Editor
         const string Scene = "Assets/Touching/Scenes/Desktop.unity";
         const string Uxml = "Assets/Touching/App/UI/Entry/EntryScreens.uxml";
         const string PanelSettingsPath = "Assets/Touching/App/UI/WeivPanelSettings.asset";
-        const string AvatarPrefab = "Assets/Touching/Engine/Remote/RemoteAvatar.prefab";   // B (#66)
+        const string AvatarPrefab = "Assets/Touching/Engine/Remote/RemoteAvatar.prefab";   // B (#66), 3D 무대가 없을 때만
+        const string StagePrefab = "Assets/Touching/Engine/View/LessonStage.prefab";       // B (#168)
 
         const string NameUi = "UI (입장 준비 #142)";
         const string NameConnect = "PhoneConnect (#116)";
         const string NameChar = "내 캐릭터 (3D 칸)";
         const string NameCharCam = "내 캐릭터 카메라 (3D 칸)";
         const string NameFake = "FakePoseSource (임시 내 자세)";
+        const string NameStage = "3D 무대 (LessonStage)";
         static readonly Vector3 CharPos = new Vector3(100f, 0f, 0f);   // 메인 화면에 안 보이게 멀리
 
-        [MenuItem("Touching/개발 (C)/Desktop 씬에 입장 준비 화면 만들기 (#142)", priority = 230)]
+        [MenuItem("Touching/개발 (C)/Desktop 씬에 입장 준비 · 레슨 룸 만들기 (#142 · #41)", priority = 230)]
         public static void Setup()
         {
             if (EditorApplication.isPlaying) { EditorUtility.DisplayDialog("#142", "Play 를 먼저 끄세요.", "확인"); return; }
@@ -41,7 +46,7 @@ namespace Touching.App.Editor
             var panel = EnsurePanelSettings();
 
             var scene = EditorSceneManager.OpenScene(Scene);
-            foreach (var n in new[] { NameUi, NameConnect, NameChar, NameCharCam, NameFake })
+            foreach (var n in new[] { NameUi, NameConnect, NameChar, NameCharCam, NameFake, NameStage })
             {
                 var old = GameObject.Find(n);
                 if (old != null) Object.DestroyImmediate(old);
@@ -52,9 +57,21 @@ namespace Touching.App.Editor
             conn.AddComponent<PhoneReceiverView>();
             var panelLogic = conn.AddComponent<PhoneConnectPanel>();
 
-            // 내 캐릭터 + 3D 칸 카메라
+            // 3D 무대 (B). 리타게터가 시작 위치를 기억하므로 Play 전에 자리를 정한다
+            LessonStage stage = null;
+            var stagePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(StagePrefab);
+            if (stagePrefab != null)
+            {
+                var st = (GameObject)PrefabUtility.InstantiatePrefab(stagePrefab, scene);
+                st.name = NameStage;
+                st.transform.position = CharPos;
+                stage = st.GetComponent<LessonStage>();
+            }
+            else Debug.LogWarning($"[Desktop] 3D 무대 프리팹이 없어 예전 방식(내 캐릭터 + 카메라)으로 만듭니다: {StagePrefab}");
+
+            // 예전 방식: 내 캐릭터 + 3D 칸 카메라 (3D 무대가 없을 때만)
             Camera charCam = null;
-            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(AvatarPrefab);
+            var prefab = stage == null ? AssetDatabase.LoadAssetAtPath<GameObject>(AvatarPrefab) : null;
             if (prefab != null)
             {
                 var ch = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
@@ -73,7 +90,7 @@ namespace Touching.App.Editor
                 // 캐릭터는 -Z 를 바라본다 → -Z 쪽에서 전신이 보이게
                 camGo.transform.SetPositionAndRotation(CharPos + new Vector3(0f, 1.0f, -4.6f), Quaternion.Euler(2f, 0f, 0f));
             }
-            else Debug.LogWarning($"[Desktop] 캐릭터 프리팹이 없어 3D 칸은 비워 둡니다: {AvatarPrefab}");
+            else if (stage == null) Debug.LogWarning($"[Desktop] 캐릭터 프리팹이 없어 3D 칸은 비워 둡니다: {AvatarPrefab}");
 
             // 화면
             var ui = new GameObject(NameUi);
@@ -88,11 +105,23 @@ namespace Touching.App.Editor
             var so = new SerializedObject(entry);
             so.FindProperty("connect").objectReferenceValue = panelLogic;
             so.FindProperty("myCharacterCamera").objectReferenceValue = charCam;
+            // 11/23 촬영: 폰이 없는 노트북(영상 춤)도 레슨 룸에 들어가야 해서 켠다. 전시 전에 끈다
+            so.FindProperty("allowWithoutPhones").boolValue = true;
             so.ApplyModifiedPropertiesWithoutUndo();
+
+            // 레슨 룸 (#41)
+            var link = ui.AddComponent<LessonLiveKit>();
+            if (stage != null) { link.myAvatar = stage.myAvatar; link.peerAvatar = stage.peerAvatar; }
+            var lesson = ui.AddComponent<LessonRoomScreen>();
+            var lso = new SerializedObject(lesson);
+            lso.FindProperty("entry").objectReferenceValue = entry;
+            lso.FindProperty("stage").objectReferenceValue = stage;
+            lso.FindProperty("link").objectReferenceValue = link;
+            lso.ApplyModifiedPropertiesWithoutUndo();
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
-            Debug.Log("[Desktop] 입장 준비 화면 준비 완료 → Play. 폰 없이: python tools/fake_phone.py --cams 1,2,3");
+            Debug.Log("[Desktop] 입장 준비 · 레슨 룸 준비 완료 → Play. 폰 없이: python tools/fake_phone.py --cams 1,2,3");
         }
 
         /// <summary>노트북 앱 화면 크기 규칙: 디자인 1440×900 기준으로 늘리고 줄인다 (높이 맞춤)</summary>
