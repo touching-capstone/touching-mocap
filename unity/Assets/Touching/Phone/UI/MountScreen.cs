@@ -68,7 +68,11 @@ namespace Touching.Phone.UI
         {
             bool running = _sender != null && _sender.Running;
             string cam = _sender != null ? $"카메라 {_sender.Cam}번" : "";
+            var link = _sender != null ? _sender.Link : PoseSender.LinkState.Off;
             _state.text = !running ? "노트북에 연결하지 않음" :
+                link == PoseSender.LinkState.Rejected ? "노트북이 거절함 · " + _sender.RejectMessage :
+                link == PoseSender.LinkState.NotFound ? "노트북을 찾지 못함 · 계속 찾는 중" :
+                link == PoseSender.LinkState.Hello ? $"노트북에 인사하는 중 · {cam}" :
                 !_sender.ClockSynced ? $"노트북 연결 중 · {cam}" :
                 PoseSender.Paused ? $"노트북 연결됨 · {cam} · 카메라 Off" :
                 $"노트북으로 보내는 중 · {cam}";

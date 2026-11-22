@@ -16,7 +16,7 @@ namespace Touching.Phone.Pose
     public static class HudLayout
     {
         public const float Margin = 30, Gap = 12;
-        public const float UnitsButtonH = 100, BannerH = 90, SenderH = 300, VideoH = 80, StatusH = 350;
+        public const float UnitsButtonH = 100, BannerH = 90, SenderH = 380, VideoH = 80, StatusH = 350;
 
         static bool Landscape => Screen.width > Screen.height;
         // 안전 영역을 GUI 좌표(위가 0)로. Screen.safeArea는 아래가 0이라 뒤집는다
