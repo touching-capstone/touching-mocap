@@ -1,0 +1,80 @@
+/* 05 Home · My page (Figma 세로 184:906 · 가로 500:46297). 내용은 HomeScreen.cs가 코드로 쌓고, 여기는 틀·그림만 */
+
+/* 배경: 세로는 긴 배경 그림이 스크롤과 같이 움직임(.home__page-main), 가로는 화면 고정 */
+.portrait .home .bg { display: none; }
+.home__page-main { background-image: url("../../Images/bg_home_portrait.png"); -unity-background-scale-mode: stretch-to-fill; }
+
+/* 세로: 화면 전체 스크롤 */
+.home__scroll-main { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+/* 위쪽 상태 표시줄 자리 (54, 반투명 검정) */
+.home__status { position: absolute; left: 0; top: 0; right: 0; height: 54px; background-color: rgba(5, 5, 5, 0.72); }
+/* 아래 고정 (393×157) */
+.home__footer { position: absolute; left: 0; bottom: 0; width: 393px; height: 157px; }
+
+/* 가로: 위 메뉴 + 두 칸 (각 396×293) */
+.home__nav-slot { position: absolute; left: 20px; top: 12px; width: 324.9px; height: 43.7px; }
+.home__col { position: absolute; top: 76px; width: 324.9px; height: 293px; }   /* 칸 너비 = 카드 너비 (361×0.9), HomeScreen.ColW */
+.home__col--left { left: 20px; }
+.home__col--right { left: 436px; }
+
+/* 그림 (.glass · .hot · .img는 Theme.uss) */
+.i-arc-dark { background-image: url("../../Images/arc_dark.png"); }
+.i-arc-white { background-image: url("../../Images/arc_white.png"); }
+.i-avatar-green { background-image: url("../../Images/avatar_green.png"); }
+.i-card-next-lesson { background-image: url("../../Images/card_next_lesson.png"); }
+.i-card-next-lesson-shadow { background-image: url("../../Images/card_next_lesson_shadow.png"); }
+.i-card-note-green { background-image: url("../../Images/card_note_green.png"); }
+.i-card-note-pink { background-image: url("../../Images/card_note_pink.png"); }
+.i-card-practice-1 { background-image: url("../../Images/card_practice_1.png"); }
+.i-card-practice-2 { background-image: url("../../Images/card_practice_2.png"); }
+.i-card-practice-3 { background-image: url("../../Images/card_practice_3.png"); }
+.i-card-practice-4 { background-image: url("../../Images/card_practice_4.png"); }
+.i-card-practice-5 { background-image: url("../../Images/card_practice_5.png"); }
+.i-card-stat-green { background-image: url("../../Images/card_stat_green.png"); }
+.i-footer-fade { background-image: url("../../Images/footer_fade.png"); }
+.i-icon-bell { background-image: url("../../Images/icon_bell.png"); }
+.i-icon-cal { background-image: url("../../Images/icon_cal.png"); }
+.i-icon-check-ink { background-image: url("../../Images/icon_check_ink.png"); }
+.i-icon-chev { background-image: url("../../Images/icon_chev.png"); }
+.i-icon-dl { background-image: url("../../Images/icon_dl.png"); }
+.i-icon-doc { background-image: url("../../Images/icon_doc.png"); }
+.i-icon-done { background-image: url("../../Images/icon_done.png"); }
+.i-icon-edit { background-image: url("../../Images/icon_edit.png"); }
+.i-icon-note { background-image: url("../../Images/icon_note.png"); }
+.i-icon-play-green { background-image: url("../../Images/icon_play_green.png"); }
+.i-icon-play-ink { background-image: url("../../Images/icon_play_ink.png"); }
+.i-icon-plus { background-image: url("../../Images/icon_plus.png"); }
+.i-icon-ur-dark { background-image: url("../../Images/icon_ur_dark.png"); }
+.i-icon-ur-green { background-image: url("../../Images/icon_ur_green.png"); }
+.i-icon-ur-ink { background-image: url("../../Images/icon_ur_ink.png"); }
+.i-icon-ur-light { background-image: url("../../Images/icon_ur_light.png"); }
+.i-icon-ur-white { background-image: url("../../Images/icon_ur_white.png"); }
+.i-icon-v-dark { background-image: url("../../Images/icon_v_dark.png"); }
+.i-icon-v-white { background-image: url("../../Images/icon_v_white.png"); }
+.i-nav-badge { background-image: url("../../Images/nav_badge.png"); }
+.i-nav-chat { background-image: url("../../Images/nav_chat.png"); }
+.i-nav-home { background-image: url("../../Images/nav_home.png"); }
+.i-nav-lesson { background-image: url("../../Images/nav_lesson.png"); }
+.i-nav-prep { background-image: url("../../Images/nav_prep.png"); }
+.i-nav-settings { background-image: url("../../Images/nav_settings.png"); }
+.i-skel-1 { background-image: url("../../Images/skel_1.png"); }
+.i-skel-2 { background-image: url("../../Images/skel_2.png"); }
+.i-skel-3 { background-image: url("../../Images/skel_3.png"); }
+.i-skel-4 { background-image: url("../../Images/skel_4.png"); }
+
+/* ════════ 라이트 (Figma 184:1766). 글자·칸 색은 HomeScreen.cs가 UiKit 색 이름표로 고름 ════════ */
+.light .home__page-main { background-image: url("../../Images/bg_home_portrait_light.png"); }
+.light .home__status { background-color: rgba(241, 237, 239, 0.72); }
+.i-icon-bell-ink { background-image: url("../../Images/icon_bell_ink.png"); }
+.i-icon-edit-ink { background-image: url("../../Images/icon_edit_ink.png"); }
+.i-icon-plus-ink { background-image: url("../../Images/icon_plus_ink.png"); }
+.i-icon-note-ink { background-image: url("../../Images/icon_note_ink.png"); }
+.i-icon-chev-ink { background-image: url("../../Images/icon_chev_ink.png"); }
+.i-icon-cal-ink { background-image: url("../../Images/icon_cal_ink.png"); }
+.i-icon-done-green { background-image: url("../../Images/icon_done_green.png"); }
+.i-nav-home-white { background-image: url("../../Images/nav_home_white.png"); }
+.i-nav-prep-ink55 { background-image: url("../../Images/nav_prep_ink55.png"); }
+.i-nav-chat-ink55 { background-image: url("../../Images/nav_chat_ink55.png"); }
+.i-nav-lesson-ink55 { background-image: url("../../Images/nav_lesson_ink55.png"); }
+.i-nav-settings-ink55 { background-image: url("../../Images/nav_settings_ink55.png"); }
+.i-footer-fade-light { background-image: url("../../Images/footer_fade_light.png"); }

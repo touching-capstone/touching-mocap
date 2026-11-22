@@ -117,6 +117,14 @@ namespace Touching.View
             distance = Mathf.Clamp(distance * Mathf.Pow(1f - zoomStep, steps), minDistance, maxDistance);
         }
 
+        /// <summary>카메라 거리를 몇 배로 바꾼다 ("처음 각도"의 거리도 같이). 화면에 담을 것이 넓어질 때 (나란히 보기)</summary>
+        public void ScaleDistance(float factor)
+        {
+            if (factor <= 0f) return;
+            distance = Mathf.Clamp(distance * factor, minDistance, maxDistance);
+            distance0 = Mathf.Clamp(distance0 * factor, minDistance, maxDistance);
+        }
+
         /// <summary>처음 각도·거리로 돌아간다</summary>
         public void ResetView()
         {
