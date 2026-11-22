@@ -484,3 +484,210 @@
 .primary-action:hover:enabled {
     background-color: #C7E482;
 }
+
+/* ── ③ 레슨 룸 (#41 촬영용 1차, Figma Page 3 확정 뒤 다시 맞춤) ──── */
+.lesson-head {
+    flex-direction: row;
+    align-items: flex-end;
+}
+
+.lesson-head__chip {
+    margin-left: 14px;
+    margin-bottom: 6px;
+}
+
+.lesson-body {
+    flex-grow: 1;
+    flex-direction: row;
+    margin-top: 18px;
+}
+
+.stage-card {
+    flex-grow: 1;
+    padding: 16px 18px;
+    border-radius: 28px;
+    background-color: var(--viewport);
+}
+
+.stage-card__bar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    height: 36px;
+}
+
+.stage-card__viewport {
+    flex-grow: 1;
+    margin-top: 12px;
+    border-radius: 22px;
+    background-color: #101523;
+    overflow: hidden;
+}
+
+.stage-card__status {
+    position: absolute;
+    left: 18px;
+    bottom: 16px;
+    padding: 6px 12px;
+    border-radius: 14px;
+    background-color: rgba(6, 8, 14, 0.7);
+    font-size: 13px;
+    color: var(--text-soft);
+}
+
+.stage-card__foot {
+    margin-top: 10px;
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.legend {
+    position: absolute;
+    left: 18px;
+    top: 16px;
+    flex-direction: row;
+    align-items: center;
+    padding: 6px 12px;
+    border-radius: 14px;
+    background-color: rgba(6, 8, 14, 0.7);
+}
+
+.legend__dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 5px;
+    margin-right: 6px;
+}
+
+.legend__dot--student { background-color: #C9E38A; }
+.legend__dot--teacher { background-color: #F26CB4; }
+.legend__dot--peer { background-color: #9E9E9E; margin-left: 14px; }
+
+.legend__text {
+    font-size: 12px;
+    color: var(--text-soft);
+}
+
+/* 여러 개 중 하나 고르는 단추 묶음 (겹쳐·나란히·내 동작만 / 강사·수강생 / 폰 3대·영상 춤) */
+.seg {
+    flex-direction: row;
+    padding: 3px;
+    border-radius: 18px;
+    background-color: var(--chip);
+}
+
+.seg--wide {
+    margin-top: 6px;
+}
+
+.seg__item {
+    flex-grow: 1;
+    height: 30px;
+    margin: 0;
+    padding: 0 14px;
+    border-width: 0;
+    border-radius: 15px;
+    background-color: rgba(0, 0, 0, 0);
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+.seg__item--on {
+    background-color: var(--accent);
+    color: var(--accent-ink);
+    -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf");
+}
+
+.lesson-side {
+    width: 360px;
+    margin-left: 20px;
+}
+
+.join-card {
+    padding: 16px 20px;
+}
+
+.field {
+    margin: 6px 0 0 0;
+}
+
+.field > #unity-text-input {
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: var(--card-border);
+    background-color: var(--viewport);
+    color: var(--text-strong);
+    font-size: 14px;
+}
+
+.toggle-row {
+    flex-direction: row;
+    margin-top: 10px;
+}
+
+.toggle {
+    margin: 0 18px 0 0;
+}
+
+.toggle Label {
+    min-width: 0;
+    margin-right: 6px;
+    font-size: 13px;
+    color: var(--text-soft);
+}
+
+.join-button {
+    height: 42px;
+    margin: 12px 0 0 0;
+    border-width: 0;
+    border-radius: 21px;
+    background-color: var(--accent);
+    font-size: 15px;
+    color: var(--accent-ink);
+    -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf");
+}
+
+.join-button--leave {
+    background-color: var(--chip);
+    color: var(--text-strong);
+}
+
+.join-button:disabled {
+    opacity: 0.4;
+}
+
+.join-card__message {
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--text-muted);
+    white-space: normal;
+}
+
+.video-card {
+    flex-grow: 1;
+    margin-top: 14px;
+    padding: 14px 16px;
+}
+
+.video-card__name {
+    font-size: 13px;
+    color: var(--text-soft);
+}
+
+.video-card__view {
+    flex-grow: 1;
+    margin-top: 8px;
+}
+
+.video-card__mine {
+    position: absolute;
+    right: 24px;
+    bottom: 22px;
+    width: 112px;
+    height: 84px;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: var(--card-border);
+}
