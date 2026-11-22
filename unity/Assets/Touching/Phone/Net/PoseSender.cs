@@ -63,6 +63,13 @@ namespace Touching.Phone.Net
         RtmwCoreMLRunner.CamSource _lensSource;   // 렌즈 값을 읽은 카메라. 카메라를 바꾸면 값을 비우고 새로 읽을 때까지 기다림 (#136)
         int _noLens;                              // 렌즈 값이 없어서 안 보낸 결과 수 (화면 표시용)
 
+        /// <summary>
+        /// 06 카메라·마이크 준비 화면의 "카메라 Off": true면 관절을 노트북으로 보내지 않는다.
+        /// 관절 계산과 시계 맞추기(Ping)는 그대로 → 다시 켜면 바로 이어서 보냄. 앱을 새로 켜면 항상 On
+        /// </summary>
+        public static volatile bool Paused;
+        int _paused;                              // 카메라 Off라서 안 보낸 결과 수 (화면 표시용)
+
         // 1초마다 갱신하는 보낸 fps (화면 표시용)
         int _sentAtSecond; float _secondStart, _sendFps;
 
@@ -72,6 +79,8 @@ namespace Touching.Phone.Net
         public string Host => (_host ?? "").Trim();
         public int Cam => _cam;
         public bool ClockSynced => _clock.Synced;
+        /// <summary>노트북으로 보내기를 시작했는지 (07 장비 확인의 연결 상태 표시용)</summary>
+        public bool Running => _running;
         /// <summary>폰 시계(촬영 시각, 초) → 노트북 시계. 아직 못 맞췄으면 그대로 (Frame2D.Time과 같은 규칙)</summary>
         public double ToLaptopTime(double phoneTime) => _clock.Synced ? _clock.ToServer(phoneTime) : phoneTime;
 
@@ -97,7 +106,7 @@ namespace Touching.Phone.Net
                 _sock = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp) { Blocking = false };
                 _sock.Bind(new IPEndPoint(IPAddress.Any, 0));
                 _clock.Reset();
-                _sent = _pongs = _errors = _noLens = 0; _lastError = "";
+                _sent = _pongs = _errors = _noLens = _paused = 0; _lastError = "";
                 _sentAtSecond = 0; _secondStart = Time.unscaledTime;
                 _running = true;
                 _thread = new Thread(SendLoop) { IsBackground = true, Name = "Touching.PoseSender", Priority = System.Threading.ThreadPriority.AboveNormal };
@@ -177,7 +186,8 @@ namespace Touching.Phone.Net
                     lastSeq = seq;
                     bool lens;
                     lock (_lensLock) lens = _fx > 0 && _fy > 0;
-                    if (!lens) Interlocked.Increment(ref _noLens);   // 렌즈 값을 아직 못 읽음 → 이번 결과는 버림 (Ping은 계속)
+                    if (Paused) Interlocked.Increment(ref _paused);   // 06 화면에서 카메라 Off → 보내지 않음 (계산·Ping은 계속)
+                    else if (!lens) Interlocked.Increment(ref _noLens);   // 렌즈 값을 아직 못 읽음 → 이번 결과는 버림 (Ping은 계속)
                     else
                     {
                         Fill(pts, times[0]);
@@ -246,6 +256,7 @@ namespace Touching.Phone.Net
 
         void OnGUI()
         {
+            if (!Touching.Phone.UI.PhoneScreens.DevHud) return;   // 디자인 화면일 땐 시험용 화면을 숨김 (세 손가락 톡으로 전환)
             var area = HudLayout.Sender;
             float x = area.x, y = area.y, w = area.width;
             var label = new GUIStyle(GUI.skin.label) { fontSize = 34 };
@@ -278,7 +289,8 @@ namespace Touching.Phone.Net
                 $"보냄 {_sent}개 · {_sendFps:F0}fps · " +
                 (_clock.Synced ? $"시계 맞춤 ±{_clock.ErrorMs:F1}ms · 왕복 {_clock.Rtt * 1000:F0}ms" : $"시계 맞추는 중 (답 {_pongs})") +
                 (_errors > 0 ? $" · 오류 {_errors} {_lastError}" : "") +
-                (_noLens > 0 ? $" · 렌즈 값 기다리며 안 보냄 {_noLens}" : "");
+                (_noLens > 0 ? $" · 렌즈 값 기다리며 안 보냄 {_noLens}" : "") +
+                (Paused ? $" · 카메라 Off(06 화면)라 안 보냄 {_paused}" : "");
             GUI.Label(new Rect(x, y + 230, w, 60), status, label);
         }
     }

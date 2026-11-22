@@ -213,6 +213,7 @@ namespace Touching.Phone.Pose
 
         void OnGUI()
         {
+            if (!Touching.Phone.UI.PhoneScreens.DevHud) return;   // 디자인 화면일 땐 시험용 화면을 숨김 (세 손가락 톡으로 전환)
             if (_runner == null || Event.current.type != EventType.Repaint) return;
             GUI.depth = 1;                                   // 버튼(깊이 0)보다 뒤에 그림
             if (RtmwCoreMLRunner.UsingAv && !_runner.CenterStageView) DrawPreview();   // #136 AR 배경 대신
