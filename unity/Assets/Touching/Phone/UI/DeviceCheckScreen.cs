@@ -347,7 +347,8 @@ namespace Touching.Phone.UI
         void Host()
         {
             bool running = _sender != null && _sender.Running;
-            bool synced = running && _sender.ClockSynced;
+            var link = _sender != null ? _sender.Link : PoseSender.LinkState.Off;
+            bool synced = link == PoseSender.LinkState.Joined && _sender.ClockSynced;
             string cam = _sender != null ? $"카메라 {_sender.Cam}번" : "";
             string paused = RtmwCoreMLRunner.CameraOff ? " · 카메라 꺼짐" : "";
             if (!running)
@@ -355,10 +356,21 @@ namespace Touching.Phone.UI
                 _hostChip.text = "대기"; _hostChip.style.color = Dim; _hostDot.style.backgroundColor = Dim;
                 _hostSub.text = "노트북에 아직 연결하지 않음";
             }
+            else if (link == PoseSender.LinkState.Rejected)
+            {
+                // 결정 0012 인사 거절 (확인 번호·카메라 번호). 번호를 고쳐서 다시 시작해야 함
+                _hostChip.text = "거절"; _hostChip.style.color = C(0xFF4D6D); _hostDot.style.backgroundColor = C(0xFF4D6D);
+                _hostSub.text = _sender.RejectMessage;
+            }
+            else if (link == PoseSender.LinkState.NotFound)
+            {
+                _hostChip.text = "못 찾음"; _hostChip.style.color = Ink2; _hostDot.style.backgroundColor = C(0xFF9F43);
+                _hostSub.text = "노트북을 찾지 못함 · 같은 와이파이인지, 노트북 앱이 켜져 있는지 확인";
+            }
             else if (!synced)
             {
                 _hostChip.text = "연결 중"; _hostChip.style.color = Ink2; _hostDot.style.backgroundColor = C(0xFFE14A);
-                _hostSub.text = $"노트북 응답 기다리는 중 · {cam}{paused}";
+                _hostSub.text = (link == PoseSender.LinkState.Hello ? "노트북에 인사하는 중 · " : "시계 맞추는 중 · ") + cam + paused;
             }
             else
             {

@@ -82,6 +82,8 @@ namespace Touching.Phone.Net
             int lastSeq = -1;
             while (_on)
             {
+                // 결정 0012: 영상은 인사(HELLO)가 승인된 노트북에만 보낸다 (#170)
+                if (_pose != null && !_pose.Joined) { _state = "노트북 승인 기다리는 중 (관절 보내기 먼저)"; Thread.Sleep(50); continue; }
                 Socket s = null;
                 try
                 {
@@ -91,7 +93,7 @@ namespace Touching.Phone.Net
                     if (!ar.AsyncWaitHandle.WaitOne(1000)) throw new SocketException((int)SocketError.TimedOut);
                     s.EndConnect(ar);
                     _state = "연결됨";
-                    while (_on)
+                    while (_on && (_pose == null || _pose.Joined))   // 승인이 풀리면(노트북 다시 켜짐) 끊고 다시 기다림
                     {
                         int n = 0;
 #if UNITY_IOS && !UNITY_EDITOR
