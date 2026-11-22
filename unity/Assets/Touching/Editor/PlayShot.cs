@@ -6,6 +6,7 @@
 //       -shotScene Sandbox_B -shotAction stage-dance -shotAt 1,4 -logFile data/shots/unity.log
 //   -shotScene   Assets/Touching/Scenes/ 아래 씬 이름 (기본 Sandbox_B). 씬은 저장하지 않는다
 //   -shotAction  none | stage (3D 무대) | stage-dance (3D 무대 + 영상 춤) | dance (영상 춤만)
+//                | e2e-replay (끝까지 연결 시험 + 폰 3대 녹화 재생 + 2칸, Sandbox_C에서)
 //   -shotAt      Play 시작 뒤 찍을 시각(초), 쉼표로 여러 개 (기본 2)
 //   -shotView    (3D 무대) side = 나란히 · mine = 내 동작만 · 없으면 겹쳐      -shotRole teacher = 강사 색
 // 결과: data/shots/<action>_<초>s_*.png (git 제외), Play 중 에러는 data/shots/errors.txt
@@ -30,7 +31,7 @@ namespace Touching.EditorTools
         static readonly List<float> times = new List<float>();
         static readonly List<string> errors = new List<string>();
         static int next;
-        static bool started;
+        static bool started, e2eStarted;
         static double startedAt;
 
         public static void Run()
@@ -78,7 +79,22 @@ namespace Touching.EditorTools
                 started = true;
                 if (action == "stage" || action == "stage-dance") RemoteAvatarBuilder.PlayLessonStage();
                 else if (action == "dance") RemoteAvatarBuilder.PlayDanceClip();
+                else if (action == "e2e-replay") RemoteAvatarBuilder.AddEndToEndTest();
                 return;
+            }
+            if (action == "e2e-replay" && !e2eStarted && Time.timeSinceLevelLoad > 0.5f)
+            {
+                e2eStarted = true;
+                var test = UnityEngine.Object.FindFirstObjectByType<Touching.View.EndToEndTest>();
+                if (test != null) { test.UseReplay(); test.ToggleSplit(); }
+            }
+            if (action == "e2e-replay" && e2eStarted && next < times.Count && Time.timeSinceLevelLoad >= times[next])
+            {
+                var test = UnityEngine.Object.FindFirstObjectByType<Touching.View.EndToEndTest>();
+                var mocap = UnityEngine.Object.FindFirstObjectByType<Touching.Triangulate.PhoneMocap>();
+                Debug.Log("[PlayShot] 끝까지 연결: " + (test != null ? test.source : "없음") + " | " + (mocap != null
+                    ? mocap.status + " · 카메라 " + mocap.cameras + "대 · 몸 점 " + mocap.bodyPoints + " · 오차 " + mocap.errorPx.ToString("0.0") + "px · " + mocap.fps.ToString("0") + "fps"
+                    : "PhoneMocap 없음"));
             }
             var stage = UnityEngine.Object.FindFirstObjectByType<Touching.View.LessonStage>();
             if (stage != null && action == "stage-dance" && stage.Current != Touching.View.LessonStage.Source.Dance && Time.timeSinceLevelLoad > 0.3f)
