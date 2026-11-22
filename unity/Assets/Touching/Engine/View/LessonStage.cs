@@ -37,7 +37,9 @@ namespace Touching.View
         [Header("보기")]
         public View view = View.Overlay;
         [Tooltip("나란히 보기에서 두 캐릭터 사이 거리(m)")]
-        public float sideGap = 1.3f;
+        public float sideGap = 1.8f;
+        [Tooltip("나란히 보기로 바꿀 때 카메라가 물러나는 비율 (두 캐릭터가 팔을 벌려도 칸에 들어오게)")]
+        public float sideZoomOut = 1.35f;
         [Tooltip("겹쳐 · 나란히 보기에서 두 캐릭터를 제자리에 둔다 (걸어서 움직인 만큼은 반영하지 않음). 나와 상대의 좌표 원점이 달라도 자세를 겹쳐 비교할 수 있다. 내 동작만 보기는 실제 이동을 그대로 보여 준다")]
         public bool keepInPlace = true;
         public Camera viewCamera;
@@ -90,6 +92,7 @@ namespace Touching.View
         Renderer[] myRenderers, peerRenderers;
         MaterialPropertyBlock block;
         bool peerShown = true;
+        bool started, zoomedForSide;
 
         void Awake()
         {
@@ -125,6 +128,8 @@ namespace Touching.View
                 viewCamera.transform.SetPositionAndRotation(new Vector3(f.x, 1.2f, f.z - startDistance), Quaternion.Euler(5f, 0f, 0f));
                 orbit.Recenter();
             }
+            started = true;
+            SyncZoom();
             if (startWith == Source.Mocap) UseMocap();
             else if (startWith == Source.Dance) UseDance();
         }
@@ -188,6 +193,17 @@ namespace Touching.View
             bool move = !(keepInPlace && v != View.MineOnly);
             Place(myAvatar, -half, move);
             Place(peerAvatar, half, move);
+            SyncZoom();
+        }
+
+        // 나란히 보기에 들어갈 때 한 번 물러나고, 나올 때 한 번 다가간다 (SetView를 여러 번 불러도 한 번만)
+        void SyncZoom()
+        {
+            if (!started || orbit == null) return;
+            bool side = view == View.SideBySide;
+            if (side == zoomedForSide) return;
+            zoomedForSide = side;
+            orbit.ScaleDistance(side ? sideZoomOut : 1f / Mathf.Max(sideZoomOut, 0.01f));
         }
 
         static void Place(RemoteAvatar avatar, float x, bool rootMotion)
