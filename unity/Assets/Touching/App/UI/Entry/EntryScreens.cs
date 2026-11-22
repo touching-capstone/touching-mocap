@@ -1,10 +1,11 @@
-// 입장 준비 화면 컨트롤러 (#142): ① 휴대폰 카메라 연결 → ② 입장 전 미리보기 → (레슨 룸 입장)
+// 입장 준비 화면 컨트롤러 (#142): ① 휴대폰 카메라 연결 → ② 입장 전 미리보기 → ③ 레슨 룸 (#41, LessonRoomScreen)
 // 디자인: Figma "weiv app" Page 4 (D 민지). 모양은 EntryScreens.uxml + Theme/WeivTheme.uss, 여기는 값 채우기·화면 넘기기만.
 //
 // 데이터는 모두 기존 코드에서 읽는다
 //   - 노트북 주소 · 확인 번호 · 카메라 상태: PhoneConnectPanel (#116, B 수신기 위)
 //   - 카메라 칸의 막대 인형: 폰이 보낸 2D 관절, 수신기 TryPeek로 보기만 (영상은 결정 0009 확정 뒤)
-//   - 내 3D 캐릭터: myCharacterCamera 가 찍는 RenderTexture ("내 캐릭터" = 지금 FakePoseSource, W4 PhoneMocap)
+//   - 내 3D 캐릭터: B의 3D 무대(LessonStage)를 LessonRoomScreen이 "char-render" 칸에 넣는다 (#41).
+//     예전 방식(myCharacterCamera가 찍는 RenderTexture)은 카메라를 넣었을 때만 쓴다
 
 using System;
 using Touching.App.Connect;
@@ -18,17 +19,21 @@ namespace Touching.App.UI
     public class EntryScreens : MonoBehaviour
     {
         [SerializeField] PhoneConnectPanel connect;
-        [Tooltip("내 3D 캐릭터만 찍는 카메라. 비우면 3D 칸은 빈 칸")]
+        [Tooltip("예전 방식: 내 3D 캐릭터만 찍는 카메라. 3D 무대(LessonStage)를 쓰면 비운다")]
         [SerializeField] Camera myCharacterCamera;
         [Tooltip("개발용: 폰 없이도 '다음'·'레슨 룸 입장'을 누를 수 있게")]
         [SerializeField] bool allowWithoutPhones;
 
-        /// <summary>"레슨 룸 입장"을 눌렀을 때 (레슨 화면이 생기면 거기서 받는다)</summary>
+        /// <summary>"레슨 룸 입장"을 눌렀을 때</summary>
         public event Action EnterLessonRequested;
+        /// <summary>화면이 바뀔 때: "connect" · "preview" · "lesson"</summary>
+        public event Action<string> ScreenShown;
+        /// <summary>지금 보이는 화면: "connect" · "preview" · "lesson"</summary>
+        public string Current { get; private set; } = "connect";
 
         static readonly int[] Cams = { 1, 2, 3 };
 
-        VisualElement _connect, _preview;
+        VisualElement _connect, _preview, _lesson;
         Label _address, _code, _previewStatus, _charHint, _connectHint;
         Button _next, _enter;
         readonly CamUi[] _cards = new CamUi[3];
@@ -62,6 +67,7 @@ namespace Touching.App.UI
 
             _connect = root.Q("screen-connect");
             _preview = root.Q("screen-preview");
+            _lesson = root.Q("screen-lesson");
             _address = root.Q<Label>("laptop-address");
             _code = root.Q<Label>("confirm-code");
             _previewStatus = root.Q<Label>("preview-status");
@@ -82,9 +88,11 @@ namespace Touching.App.UI
             root.Q<Button>("nav-entry").clicked += () => Show(_connect);
             _enter.clicked += () =>
             {
-                Debug.Log("[입장 준비] 레슨 룸 입장 → 레슨 화면은 다음 단계에서 연결");
+                Show(_lesson);
                 EnterLessonRequested?.Invoke();
             };
+            var back = root.Q<Button>("nav-entry-from-lesson");
+            if (back != null) back.clicked += () => Show(_preview);
 
             SetupCharacterRender();
             Show(_connect);
@@ -119,6 +127,9 @@ namespace Touching.App.UI
         {
             _connect.EnableInClassList("screen--hidden", screen != _connect);
             _preview.EnableInClassList("screen--hidden", screen != _preview);
+            _lesson?.EnableInClassList("screen--hidden", screen != _lesson);
+            Current = screen == _lesson ? "lesson" : screen == _preview ? "preview" : "connect";
+            ScreenShown?.Invoke(Current);
         }
 
         void OnCodeChanged(string code)
@@ -206,7 +217,7 @@ namespace Touching.App.UI
 
         void SetupCharacterRender()
         {
-            if (myCharacterCamera == null || _charRender == null) return;
+            if (myCharacterCamera == null || _charRender == null) return;   // 3D 무대를 쓰면 LessonRoomScreen이 칸을 채운다
             _rt = new RenderTexture(788, 840, 24) { name = "MyCharacterPreview" };   // 칸(394×420)의 2배
             myCharacterCamera.targetTexture = _rt;
             _charRender.style.backgroundImage = Background.FromRenderTexture(_rt);
