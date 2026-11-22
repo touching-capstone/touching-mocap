@@ -114,7 +114,10 @@ namespace Touching.Remote
         void Update()
         {
             if (gotSinceUpdate) { gotSinceUpdate = false; lastRecvTime = Time.unscaledTime; }
+            bool was = connected;
             connected = Time.unscaledTime - lastRecvTime <= timeoutSec;
+            // 끊겼다 다시 오면 좌표 원점이 다를 수 있다(상대 앱 재시작 · 입력 바꿈) → 놓인 자리에서 다시 시작
+            if (connected && !was && character != null) character.Recenter();
 
             bool apply;
             lock (gate)

@@ -102,7 +102,9 @@ namespace Touching.Retarget
         readonly Vector3[] target = new Vector3[N];
         readonly Vector3[] smooth = new Vector3[N];
         bool hasSmooth;
-        Vector3 root0;
+        Vector3 root0, lastRoot;
+        bool recenter;
+        const float JumpSqr = 1f;   // 한 프레임에 1m 넘게 움직이면 사람이 아니라 입력이 바뀐 것
         float dataLegLen = 1f, clipTime;
         int frameIndex;
         bool ready;
@@ -214,7 +216,7 @@ namespace Touching.Retarget
         {
             if (!ready) return;
             if (live) { StepLive(); return; }
-            if (clip == null) return;
+            if (clip == null) { HoldPlace(); return; }
             if (play) Advance(Time.deltaTime * speed);
             Step();
         }
@@ -230,14 +232,21 @@ namespace Touching.Retarget
             liveFrame.lidar = null;
             for (int j = 0; j < N; j++) liveHeld[j] = held != null && held[j];
             ReadSingle(liveFrame, target);
-            if (!live)
+            if (!live || recenter)
             {
                 live = true;
+                recenter = false;
                 hasSmooth = false;
                 liveCount = 0;
                 legSum = 0f;
                 root0 = target[ROOT];
             }
+            else if ((target[ROOT] - lastRoot).sqrMagnitude > JumpSqr)
+            {
+                // 입력이 바뀌었다(가짜 동작 → 영상 춤 → 폰 3대, 상대가 입력을 바꿈 등): 좌표 원점이 달라 캐릭터가 멀리 튄다 → 지금 자리에서 이어 간다
+                root0 += target[ROOT] - lastRoot;
+            }
+            lastRoot = target[ROOT];
             // 다리 길이(이동량 환산용)는 처음 60프레임 평균으로 고정
             if (liveCount < 60)
             {
@@ -247,6 +256,17 @@ namespace Touching.Retarget
                 liveCount++;
                 dataLegLen = Mathf.Max(0.1f, legSum / liveCount);
             }
+        }
+
+        /// <summary>다음에 들어오는 자세를 "시작 자리"로 삼는다 (입력을 바꾸거나 연결이 다시 됐을 때. 캐릭터가 놓인 자리로 돌아온다)</summary>
+        public void Recenter() => recenter = true;
+
+        // 자세가 아직 안 들어온 캐릭터도 놓인 자리(placeOffset)는 지킨다
+        void HoldPlace()
+        {
+            if (hips == null) return;
+            Vector3 p = hips.position;
+            hips.position = new Vector3(restHipsPos.x + placeOffset.x, p.y, restHipsPos.z + placeOffset.z);
         }
 
         /// <summary>실시간 모드를 끝내고 클립 재생으로 돌아간다.</summary>
