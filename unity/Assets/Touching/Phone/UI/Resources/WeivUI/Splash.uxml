@@ -1,0 +1,22 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <!-- 01 Splash (Figma weiv-app 29:2 세로 · 500:809 가로). "시작하기" → 02 Login -->
+    <Style src="Theme.uss" />
+    <Style src="Splash.uss" />
+    <ui:VisualElement name="screen" class="screen splash">
+        <ui:VisualElement class="bg" picking-mode="Ignore" />
+        <ui:VisualElement class="splash__halo" picking-mode="Ignore" />
+        <ui:VisualElement class="splash__symbol" picking-mode="Ignore" />
+        <ui:VisualElement class="splash__wordmark" picking-mode="Ignore" />
+        <ui:VisualElement class="splash__action">
+            <ui:VisualElement class="btn-wrap">
+                <ui:VisualElement class="btn-primary__shadow" picking-mode="Ignore" />
+                <ui:VisualElement name="start" class="btn-primary">
+                    <ui:Label text="시작하기" class="btn-primary__label" picking-mode="Ignore" />
+                    <ui:VisualElement class="btn-primary__arrow" picking-mode="Ignore">
+                        <ui:VisualElement class="icon-arrow-right" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

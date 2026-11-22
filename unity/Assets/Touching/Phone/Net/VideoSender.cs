@@ -98,7 +98,7 @@ namespace Touching.Phone.Net
                         n = Rtmw_VideoGetLatest(_jpeg, _jpeg.Length, _info);
 #endif
                         int seq = (int)_info[1];
-                        if (n <= 0 || seq == lastSeq) { Thread.Sleep(2); continue; }
+                        if (n <= 0 || seq == lastSeq || PoseSender.Paused) { Thread.Sleep(2); continue; }   // 06 카메라 Off면 영상도 안 보냄
                         lastSeq = seq;
                         double t = _pose != null ? _pose.ToLaptopTime(_info[0]) : _info[0];
                         WriteHeader(n, t, cam);
@@ -150,6 +150,7 @@ namespace Touching.Phone.Net
 
         void OnGUI()
         {
+            if (!Touching.Phone.UI.PhoneScreens.DevHud) return;   // 디자인 화면일 땐 시험용 화면을 숨김 (세 손가락 톡으로 전환)
             var area = HudLayout.Video;
             var btn = new GUIStyle(GUI.skin.button) { fontSize = 30 };
             btn.normal.textColor = _on ? Color.cyan : Color.white;

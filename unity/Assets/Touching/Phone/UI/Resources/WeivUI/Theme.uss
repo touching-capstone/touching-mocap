@@ -1,0 +1,185 @@
+/* WEIV 폰 앱 공통 스타일 (Figma weiv-app · Page 1 모바일 세로 / Page 5 모바일 가로, 다크).
+   단위 px = Figma pt (PhoneScreens가 화면 너비(세로)·높이(가로)를 393에 맞춰 키운다).
+   화면 루트에 .portrait 또는 .landscape가 붙는다 → 같은 화면을 두 벌 배치로 */
+
+.screen {
+    position: absolute;
+    left: 0; top: 0; right: 0; bottom: 0;
+    background-color: #050505;
+    -unity-font: url("../../Fonts/NotoSansKR-Regular.ttf");
+    color: #F4F4F1;
+    overflow: hidden;
+}
+.landscape .screen { background-color: rgba(0, 0, 0, 0); }   /* 가로: 배경은 화면 전체(.weiv-host)에 깔고 디자인 칸은 투명 (카메라 쪽 띠까지 이어지게) */
+
+/* 배경: 빛 번짐 + 점 무늬 (Figma 값 그대로 그린 그림) */
+.bg {
+    position: absolute;
+    left: 0; top: 0; right: 0; bottom: 0;
+    -unity-background-scale-mode: scale-and-crop;
+}
+.portrait .bg { background-image: url("../../Images/bg_portrait.png"); }   /* 02~ 공통 (Login Background FX) */
+.landscape .bg { display: none; }
+/* 화면 맨 바깥 (PhoneScreens 루트). 가로에서는 Figma 852×393 칸을 카메라 반대쪽으로 비켜 놓으므로 배경을 여기 깐다 */
+.weiv-host.landscape { background-image: url("../../Images/bg_landscape.png"); -unity-background-scale-mode: scale-and-crop; }
+.weiv-host.landscape.light { background-image: url("../../Images/bg_landscape_light.png"); }
+.weiv-host.mount { background-image: none; }
+
+/* 큰 초록 버튼 (Start button: 357×58, 둥글기 29, 방사형 #BED683→#99B259→#738E2F, 그림자 0 8 22 rgba(187,212,125,.18)) */
+.btn-wrap { width: 357px; height: 58px; }
+.btn-primary__shadow {
+    position: absolute;
+    left: -33px; top: -33px; right: -33px; bottom: -33px;
+    background-image: url("../../Images/btn_primary_shadow.png");
+    -unity-background-scale-mode: stretch-to-fill;
+}
+.btn-primary {
+    position: absolute;
+    left: 0; top: 0; right: 0; bottom: 0;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-left: 26px;
+    padding-right: 7px;
+    background-image: url("../../Images/btn_primary.png");
+    -unity-background-scale-mode: stretch-to-fill;
+}
+.btn-primary:active { opacity: 0.85; }
+.btn-primary__label {
+    -unity-font: url("../../Fonts/NotoSansKR-Medium.ttf");
+    font-size: 14.88px;
+    letter-spacing: -0.18px;
+    color: #0A0A0A;
+    padding: 0; margin: 0;
+}
+.btn-primary__arrow {
+    width: 44px; height: 44px;
+    border-radius: 22px;
+    background-color: rgba(10, 10, 10, 0.85);
+    align-items: center;
+    justify-content: center;
+}
+.icon-arrow-right {
+    width: 20px; height: 20px;
+    background-image: url("../../Images/icon_arrow_right.png");
+}
+
+/* 가로: 버튼이 0.9425배 (Landscape Start button 336.47×54.67) */
+.landscape .btn-wrap { width: 336.47px; height: 54.67px; }
+.landscape .btn-primary { padding-left: 24.5px; padding-right: 6.6px; }
+.landscape .btn-primary__label { font-size: 14.02px; letter-spacing: -0.17px; }
+.landscape .btn-primary__arrow { width: 41.47px; height: 41.47px; border-radius: 20.74px; }
+.landscape .icon-arrow-right { width: 18.85px; height: 18.85px; }
+
+/* 아직 안 만든 화면 자리 */
+.placeholder { align-items: center; justify-content: center; }
+.placeholder__title { -unity-font: url("../../Fonts/NotoSansKR-Bold.ttf"); font-size: 22px; margin-bottom: 8px; }
+.placeholder__desc { font-size: 13px; color: rgba(244, 244, 241, 0.6); margin-bottom: 28px; -unity-text-align: middle-center; }
+
+/* 글자 기본: 여백 없음 (Figma 글상자 위치 그대로) */
+Label { margin: 0; padding: 0; white-space: nowrap; }
+
+/* 글꼴 (Figma: 한글 Noto Sans KR, 숫자·영문 일부 Outfit) */
+.f-noto-r { -unity-font: url("../../Fonts/NotoSansKR-Regular.ttf"); }
+.f-noto-m { -unity-font: url("../../Fonts/NotoSansKR-Medium.ttf"); }
+.f-noto-b { -unity-font: url("../../Fonts/NotoSansKR-Bold.ttf"); }
+.f-outfit-r { -unity-font: url("../../Fonts/Outfit-Regular.ttf"); }
+.f-outfit-m { -unity-font: url("../../Fonts/Outfit-Medium.ttf"); }
+.f-outfit-sb { -unity-font: url("../../Fonts/Outfit-SemiBold.ttf"); }
+.f-outfit-b { -unity-font: url("../../Fonts/Outfit-Bold.ttf"); }
+
+/* 색 */
+.c-text { color: #F4F4F1; }
+.c-dim { color: rgba(244, 244, 241, 0.55); }
+.c-dim65 { color: rgba(244, 244, 241, 0.65); }
+.c-green { color: #BCD77A; }
+.c-ink { color: #0A0A0A; }
+
+.abs { position: absolute; }
+
+/* ── 공통 부품 (03~ 화면) ── */
+/* 뒤로 (유리 원 44, 테두리 .12, 아이콘 24) */
+.back-btn {
+    position: absolute; width: 44px; height: 44px; border-radius: 22px;
+    border-width: 1px; border-color: rgba(255, 255, 255, 0.12);
+    background-color: rgba(255, 255, 255, 0.055);
+    align-items: center; justify-content: center;
+    transform-origin: left top;
+}
+.back-btn:active { opacity: 0.7; }
+.back-btn__icon { width: 24px; height: 24px; background-image: url("../../Images/icon_back.png"); }
+
+/* 위쪽 제목 줄 */
+.topbar__title { position: absolute; font-size: 17px; letter-spacing: -0.16px; }
+.topbar__step { position: absolute; font-size: 13px; letter-spacing: 0.52px; }
+
+/* 단계 막대 3칸 */
+.progress { position: absolute; height: 5px; border-radius: 3px; background-color: rgba(255, 255, 255, 0.1); }
+.progress--on { background-color: #BCD77A; }
+
+/* 아래 큰 버튼 "다음" (361×58, 밝은 초록 방사형 + 그림자, 단계 칩, 검은 원 화살표) */
+.cta { position: absolute; width: 361px; height: 58px; transform-origin: left top; }
+.cta__shadow {
+    position: absolute; left: -33px; top: -33px; right: -33px; bottom: -33px;
+    background-image: url("../../Images/btn_cta_shadow.png");
+    -unity-background-scale-mode: stretch-to-fill;
+}
+.cta__btn {
+    position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+    background-image: url("../../Images/btn_cta.png");
+    -unity-background-scale-mode: stretch-to-fill;
+}
+.cta__btn:active { opacity: 0.85; }
+.cta__label { position: absolute; left: 26px; top: 17px; font-size: 16px; letter-spacing: -0.16px; color: #0A0A0A; }
+.cta__chip { position: absolute; left: 241px; top: 13px; width: 62px; height: 32px; border-radius: 16px; background-color: rgba(255, 255, 255, 0.3); align-items: center; justify-content: center; }
+.cta__chip-text { font-size: 12px; letter-spacing: 0.24px; color: #0A0A0A; }
+.cta__circle { position: absolute; left: 310px; top: 7px; width: 44px; height: 44px; border-radius: 22px; background-color: #0A0A0A; align-items: center; justify-content: center; }
+.cta__arrow { width: 24px; height: 24px; background-image: url("../../Images/icon_arrow_cta.png"); }
+.cta--off .cta__btn { opacity: 0.45; }
+
+/* ── 코드로 쌓는 화면(05~) 공통 ── */
+/* 유리 상자 (Figma: 흰색 7.5%→3.5% + 테두리 12%) */
+.glass { background-color: rgba(255, 255, 255, 0.055); border-width: 1px; border-color: rgba(255, 255, 255, 0.12); }
+.hot { background-color: rgba(0, 0, 0, 0); }
+.hot:active { background-color: rgba(255, 255, 255, 0.06); }
+
+/* 그림 상자 (그림 이름 클래스는 각 화면 .uss) */
+.img { -unity-background-scale-mode: stretch-to-fill; }
+
+/* 누르는 동안 (UiKit.Tap이 .pressed를 붙임. Unity Clickable의 :active 대신) */
+.pressed { opacity: 0.85; }
+.hot.pressed { opacity: 1; background-color: rgba(255, 255, 255, 0.06); }
+
+/* ════════ 라이트 모드 (아이폰 설정이 라이트일 때 화면 루트에 .light, Figma "· Light" 프레임 값) ════════ */
+.light .screen { background-color: #ECEEE8; color: #0A0A0A; }
+.light.landscape .screen { background-color: rgba(0, 0, 0, 0); }
+
+/* 큰 버튼: 검정 바탕 + 밝은 글자 + 초록 원 (01 Splash · Light "Start button") */
+.light .btn-primary { background-image: url("../../Images/btn_primary_light.png"); }
+.light .btn-primary__shadow { background-image: url("../../Images/btn_primary_light_shadow.png"); }
+.light .btn-primary__label { color: #F5F5F2; }
+.light .btn-primary__arrow { background-color: #BBD47D; }
+.light .icon-arrow-right { background-image: url("../../Images/icon_arrow_right_dark.png"); }
+
+/* 아직 안 만든 화면 자리 */
+.light .placeholder__desc { color: rgba(10, 10, 10, 0.6); }
+
+/* 라이트 공통 (Figma 02~04 · Light): 바탕 #F1EDEF, 글자 검정, 흐린 글자 검정 52%, 초록 글자 #6F8A2E */
+.light.portrait .bg { background-image: url("../../Images/bg_portrait_light.png"); }
+.light .c-text { color: #0A0A0A; }
+.light .c-dim { color: rgba(10, 10, 10, 0.52); }
+.light .c-green { color: #6F8A2E; }
+/* 유리 칸: 흰색 85%→60% + 아주 옅은 검은 테두리 */
+.light .glass { background-color: rgba(255, 255, 255, 0.72); border-color: rgba(10, 10, 10, 0.07); }
+.light .back-btn { background-color: rgba(255, 255, 255, 0.72); border-color: rgba(10, 10, 10, 0.07); }
+.light .back-btn__icon { background-image: url("../../Images/icon_back_dark.png"); }
+.light .progress { background-color: rgba(10, 10, 10, 0.08); }
+.light .progress--on { background-color: #0A0A0A; }
+/* 아래 큰 버튼: 검정 + 흰 글자 + 초록 원 + 검은 화살표 */
+.light .cta__btn { background-image: url("../../Images/btn_cta_light.png"); }
+.light .cta__shadow { background-image: url("../../Images/btn_cta_light_shadow.png"); }
+.light .cta__label { color: #FFFFFF; }
+.light .cta__chip { background-color: rgba(255, 255, 255, 0.15); }
+.light .cta__chip-text { color: #FFFFFF; }
+.light .cta__circle { background-color: #BCD77A; }
+.light .cta__arrow { background-image: url("../../Images/icon_arrow_cta_dark.png"); }
