@@ -82,6 +82,8 @@ namespace Touching.Phone.Net
             int lastSeq = -1;
             while (_on)
             {
+                // 결정 0012: 영상은 인사(HELLO)가 승인된 노트북에만 보낸다 (#170)
+                if (_pose != null && !_pose.Joined) { _state = "노트북 승인 기다리는 중 (관절 보내기 먼저)"; Thread.Sleep(50); continue; }
                 Socket s = null;
                 try
                 {
@@ -91,14 +93,14 @@ namespace Touching.Phone.Net
                     if (!ar.AsyncWaitHandle.WaitOne(1000)) throw new SocketException((int)SocketError.TimedOut);
                     s.EndConnect(ar);
                     _state = "연결됨";
-                    while (_on)
+                    while (_on && (_pose == null || _pose.Joined))   // 승인이 풀리면(노트북 다시 켜짐) 끊고 다시 기다림
                     {
                         int n = 0;
 #if UNITY_IOS && !UNITY_EDITOR
                         n = Rtmw_VideoGetLatest(_jpeg, _jpeg.Length, _info);
 #endif
                         int seq = (int)_info[1];
-                        if (n <= 0 || seq == lastSeq) { Thread.Sleep(2); continue; }
+                        if (n <= 0 || seq == lastSeq || PoseSender.Paused) { Thread.Sleep(2); continue; }   // 06 카메라 Off면 영상도 안 보냄
                         lastSeq = seq;
                         double t = _pose != null ? _pose.ToLaptopTime(_info[0]) : _info[0];
                         WriteHeader(n, t, cam);
@@ -150,6 +152,7 @@ namespace Touching.Phone.Net
 
         void OnGUI()
         {
+            if (!Touching.Phone.UI.PhoneScreens.DevHud) return;   // 디자인 화면일 땐 시험용 화면을 숨김 (세 손가락 톡으로 전환)
             var area = HudLayout.Video;
             var btn = new GUIStyle(GUI.skin.button) { fontSize = 30 };
             btn.normal.textColor = _on ? Color.cyan : Color.white;

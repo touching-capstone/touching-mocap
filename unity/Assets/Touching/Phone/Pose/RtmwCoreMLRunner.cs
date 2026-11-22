@@ -68,6 +68,24 @@ namespace Touching.Phone.Pose
         public bool CenterStageView { get; private set; }
 
         /// <summary>센터 스테이지 영상의 Metal 텍스처 주소. info = 가로, 세로, 방향, 그린 µs, 장 번호. 없으면 IntPtr.Zero</summary>
+        /// <summary>
+        /// 07 장비 확인 화면이 "내 카메라" 칸에 센터 스테이지 영상을 쓰는 동안 true.
+        /// 개발자 화면의 "센터 스테이지 보기"와 둘 중 하나라도 켜져 있으면 영상을 만든다 (꺼야 GPU를 안 씀)
+        /// </summary>
+        public void RequestCenterStageTexture(bool on)
+        {
+            _csForUi = on;
+            ApplyCenterStageView();
+        }
+        bool _csForUi;
+
+        void ApplyCenterStageView()
+        {
+#if UNITY_IOS && !UNITY_EDITOR
+            Rtmw_SetCenterStageView(CenterStageView || _csForUi ? 1 : 0);
+#endif
+        }
+
         public static IntPtr CenterStageTexture(int[] info)
         {
 #if UNITY_IOS && !UNITY_EDITOR
@@ -123,6 +141,50 @@ namespace Touching.Phone.Pose
 #endif
         }
 
+        /// <summary>06·07 화면의 "카메라 Off": 카메라 자체를 끈다 (앱을 새로 켜면 항상 On)</summary>
+        public static bool CameraOff { get; private set; }
+
+        /// <summary>
+        /// 카메라 켜기·끄기 (06·07 스위치). 끄면 카메라·관절 계산·센터 스테이지·영상이 모두 멈춘다 (iOS 초록 점도 꺼짐).
+        /// 켜면 고른 카메라(ARKit 1× / AV)로 다시 시작. 노트북 전송은 PoseSender.Paused로 함께 멈춘다
+        /// </summary>
+        public void SetCameraOn(bool on)
+        {
+            if (CameraOff == !on) return;
+            CameraOff = !on;
+            Net.PoseSender.Paused = !on;
+            ApplyCamera();
+        }
+
+        /// <summary>
+        /// 지금 화면이 카메라·관절 계산을 쓰는가 (PhoneScreens가 정함: 06·07·거치 모드 또는 개발자 화면).
+        /// 01~05에서는 아무도 안 쓰므로 꺼서 발열을 줄인다 (11/21 폰 발열). 사용자 스위치(CameraOff)와 따로
+        /// </summary>
+        public void SetCameraNeeded(bool needed)
+        {
+            _needed = needed;
+            ApplyCamera();
+        }
+        bool _needed = true, _camRunning = true;
+
+        /// <summary>쓰는 화면이고 + 사용자가 끄지 않았을 때만 카메라·관절 계산을 돌린다</summary>
+        void ApplyCamera()
+        {
+            bool run = _needed && !CameraOff;
+            if (run == _camRunning) return;
+            _camRunning = run;
+#if UNITY_IOS && !UNITY_EDITOR
+            if (!run)
+            {
+                Rtmw_StopAuto(); _auto = false;
+                if (UsingAv) Rtmw_CamStop();
+                else if (_session != null) _session.enabled = false;   // ARKit 세션을 멈추면 카메라도 꺼짐
+            }
+            else if (UsingAv) StartCoroutine(SwitchSource(Source));      // AV 카메라 다시 열기
+            else if (_session != null) { _session.enabled = true; _auto = false; }   // 새 화면이 오면 OnFrame이 자동 넣기를 다시 켬
+#endif
+        }
+
         System.Collections.IEnumerator SwitchSource(CamSource to)
         {
             _switching = true;
@@ -130,7 +192,7 @@ namespace Touching.Phone.Pose
             Rtmw_CamStop();                                  // 끝날 때까지 기다림 (AV → AV 렌즈 바꿀 때도)
             if (to == CamSource.ArKit1x)
             {
-                if (_session != null) _session.enabled = true;   // AR 세션 다시 켬 → 새 화면이 오면 OnFrame이 자동 넣기를 다시 켬
+                if (_session != null) _session.enabled = _camRunning;   // AR 세션 다시 켬 (카메라를 쓰는 화면일 때만) → 새 화면이 오면 OnFrame이 자동 넣기를 다시 켬
                 _auto = false;
             }
             else
@@ -138,7 +200,7 @@ namespace Touching.Phone.Pose
                 Rtmw_StopAuto(); _auto = false;
                 if (_session != null) _session.enabled = false;  // ARKit이 카메라를 놓게
                 yield return new WaitForSeconds(0.3f);
-                Rtmw_CamStart(to == CamSource.Av05x ? 1 : 0, _avAutoFocus ? 1 : 0);
+                if (_camRunning) Rtmw_CamStart(to == CamSource.Av05x ? 1 : 0, _avAutoFocus ? 1 : 0);   // 그사이 꺼졌으면 안 켬
             }
 #endif
             Source = to;
@@ -219,6 +281,7 @@ namespace Touching.Phone.Pose
             if (GetComponent<PoseOverlay>() == null) gameObject.AddComponent<PoseOverlay>();   // 4단계: 점·뼈대·전신 표시
             if (GetComponent<Net.PoseSender>() == null) gameObject.AddComponent<Net.PoseSender>();   // #32: 노트북으로 전송
             if (GetComponent<Net.VideoSender>() == null) gameObject.AddComponent<Net.VideoSender>(); // #102: 영상 보내기 (시험)
+            if (GetComponent<UI.PhoneScreens>() == null) gameObject.AddComponent<UI.PhoneScreens>(); // Figma 01~07 화면 (UI Toolkit)
 #if UNITY_IOS && !UNITY_EDITOR
             string path = Path.Combine(Application.streamingAssetsPath, "Models", modelName);
             double ms = Rtmw_Load(path);
@@ -405,14 +468,13 @@ namespace Touching.Phone.Pose
             if (GUI.Button(HudLayout.CenterStageButton, CenterStageView ? "센터 스테이지\n보는 중" : "센터 스테이지\n보기", btn))
             {
                 CenterStageView = !CenterStageView;
-#if UNITY_IOS && !UNITY_EDITOR
-                Rtmw_SetCenterStageView(CenterStageView ? 1 : 0);
-#endif
+                ApplyCenterStageView();
             }
         }
 
         void OnGUI()
         {
+            if (!Touching.Phone.UI.PhoneScreens.DevHud) return;   // 디자인 화면일 땐 시험용 화면을 숨김 (세 손가락 톡으로 전환)
             if (_loaded)
             {
                 var btn = new GUIStyle(GUI.skin.button) { fontSize = 32 };

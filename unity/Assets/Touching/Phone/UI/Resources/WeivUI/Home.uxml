@@ -1,0 +1,15 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <!-- 05 Home · My page (Figma 184:906 세로 · 500:46297 가로).
+         틀만 여기 두고 카드·목록은 HomeScreen.cs가 채운다. 세로는 scroll-main 하나, 가로는 scroll-left / scroll-right 두 칸 -->
+    <Style src="Theme.uss" />
+    <Style src="Home.uss" />
+    <ui:VisualElement name="screen" class="screen home">
+        <ui:VisualElement class="bg" picking-mode="Ignore" />
+        <ui:ScrollView name="scroll-main" class="home__scroll-main" />
+        <ui:ScrollView name="scroll-left" class="home__col home__col--left" />
+        <ui:ScrollView name="scroll-right" class="home__col home__col--right" />
+        <ui:VisualElement name="nav-slot" class="home__nav-slot" picking-mode="Ignore" />
+        <ui:VisualElement name="statusbar" class="home__status" picking-mode="Ignore" />
+        <ui:VisualElement name="footer" class="home__footer" picking-mode="Ignore" />
+    </ui:VisualElement>
+</ui:UXML>
