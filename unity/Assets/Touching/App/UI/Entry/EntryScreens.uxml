@@ -212,6 +212,7 @@
                 <ui:Label name="role-pill" text="수강생" class="pill pill--role" />
                 <!-- 디자인에는 없음: 방 연결 상태. 누르면 방 연결 칸(개발용)을 열고 닫는다 -->
                 <ui:Button name="room-state" text="연결 전" class="pill pill--state" />
+                <ui:Button name="leave" text="나가기" class="pill pill--leave" style="display: none;" />
             </ui:VisualElement>
 
             <ui:VisualElement name="lesson-body" class="lesson-body">

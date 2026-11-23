@@ -732,6 +732,7 @@
 .pill--state.chip--connected { color: var(--accent); }
 .pill--state.chip--lost { color: #F26D6D; }
 .pill--chat { margin: 0; color: #8F7DF0; }
+.pill--leave { color: #F26D6D; border-color: #6B2A2A; }
 
 /* 칸 자리: 큰 자리(왼쪽 960) · 오른쪽 위(396×400) · 오른쪽 가운데(채팅) · 오른쪽 아래(다음 단계) */
 .lesson-body {
