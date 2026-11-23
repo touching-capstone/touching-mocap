@@ -107,7 +107,29 @@ namespace Touching.Phone.Net
         public LinkState Link => _running ? (LinkState)_link : LinkState.Off;
         /// <summary>거절됐을 때 화면에 보여 줄 말 (Core의 Hello.Message, 가짜 폰과 같은 말)</summary>
         public string RejectMessage => Hello.Message((HelloResult)_rejected);
+        /// <summary>거절 이유 (07 칸처럼 좁은 곳에 짧게 쓸 때)</summary>
+        public HelloResult RejectResult => (HelloResult)_rejected;
         public string ConfirmCode => _code ?? "";
+        /// <summary>마지막 오류 (주소 형식 등, 화면 표시용)</summary>
+        public string LastError => _lastError;
+
+        /// <summary>카메라 번호 → 자리 이름 (1 정면 · 2 왼쪽 뒤 · 3 오른쪽 뒤, 결정 0009)</summary>
+        public static string CamName(int cam) => cam == 1 ? "정면" : cam == 2 ? "왼쪽 뒤" : cam == 3 ? "오른쪽 뒤" : "";
+
+        /// <summary>
+        /// #178 사용자 화면(07)에서 카메라 자리 고르기: 저장하고, 노트북 주소가 있으면 바로 인사부터 (다시) 시작.
+        /// 노트북 주소·확인 번호는 개발자 화면에서 넣어 둔 값(폰에 저장됨)을 쓴다. 반환 = 연결을 시작했는지
+        /// </summary>
+        public bool ChooseCam(int cam)
+        {
+            if (cam < 1 || cam > 3) return false;
+            _cam = cam;
+            PlayerPrefs.SetInt("touching.cam", cam);
+            PlayerPrefs.Save();
+            if (!IPAddress.TryParse(Host, out _)) { Stop(); _lastError = "노트북 주소가 없어요"; return false; }
+            Begin();                                   // Begin이 먼저 Stop → 새 번호로 다시 인사
+            return _running;
+        }
         /// <summary>폰 시계(촬영 시각, 초) → 노트북 시계. 아직 못 맞췄으면 그대로 (Frame2D.Time과 같은 규칙)</summary>
         public double ToLaptopTime(double phoneTime) => _clock.Synced ? _clock.ToServer(phoneTime) : phoneTime;
 
