@@ -10,6 +10,7 @@
 using System;
 using Touching.App.Connect;
 using Touching.Core;
+using Touching.View;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -34,7 +35,11 @@ namespace Touching.App.UI
         static readonly int[] Cams = { 1, 2, 3 };
 
         VisualElement _connect, _preview, _lesson;
-        Label _address, _code, _previewStatus, _charHint, _connectHint;
+        Label _address, _code, _previewStatus, _charHint, _connectHint, _charCount;
+        VisualElement _qr;          // QR 그림 칸 (#172)
+        Label _qrTitle, _qrDesc;
+        Texture2D _qrTex;
+        string _qrShown;            // 지금 그려진 QR의 글자. 주소나 확인 번호가 바뀌면 다시 그린다
         Button _next, _enter;
         readonly CamUi[] _cards = new CamUi[3];
         readonly CamUi[] _pvs = new CamUi[3];
@@ -51,6 +56,7 @@ namespace Touching.App.UI
             public Label Status, Info, Hint, LiveText;
             public VisualElement LiveDot;
             public SkeletonView Skeleton;
+            public StickIcon Icon;      // 관절이 오기 전에 보이는 막대 사람 (Figma 카메라 칸)
         }
 
         void OnEnable()
@@ -70,8 +76,13 @@ namespace Touching.App.UI
             _lesson = root.Q("screen-lesson");
             _address = root.Q<Label>("laptop-address");
             _code = root.Q<Label>("confirm-code");
+            _qr = root.Q<VisualElement>("qr-image");
+            _qrTitle = root.Q<Label>("qr-title");
+            _qrDesc = root.Q<Label>("qr-desc");
+            _qrShown = null;
             _previewStatus = root.Q<Label>("preview-status");
             _charHint = root.Q<Label>("char-hint");
+            _charCount = root.Q<Label>("char-count");
             _connectHint = root.Q<Label>("connect-hint");
             _charRender = root.Q("char-render");
             _next = root.Q<Button>("next");
@@ -103,6 +114,7 @@ namespace Touching.App.UI
         void OnDisable()
         {
             if (connect != null) connect.CodeChanged -= OnCodeChanged;
+            if (_qrTex != null) { Destroy(_qrTex); _qrTex = null; }
             if (myCharacterCamera != null) myCharacterCamera.targetTexture = null;
             if (_rt != null) { _rt.Release(); Destroy(_rt); _rt = null; }
         }
@@ -120,6 +132,8 @@ namespace Touching.App.UI
             };
             ui.Skeleton.AddToClassList("cam-card__skeleton");
             card.Q("viewport").Insert(0, ui.Skeleton);
+            ui.Icon = new StickIcon();
+            if (ui.Hint != null) ui.Hint.parent.Insert(ui.Hint.parent.IndexOf(ui.Hint), ui.Icon);   // 안내 글씨 바로 위
             return ui;
         }
 
@@ -130,6 +144,26 @@ namespace Touching.App.UI
             _lesson?.EnableInClassList("screen--hidden", screen != _lesson);
             Current = screen == _lesson ? "lesson" : screen == _preview ? "preview" : "connect";
             ScreenShown?.Invoke(Current);
+        }
+
+        // QR 다시 그리기 (#172): 글자(주소 + 확인 번호)가 바뀐 때만. 그림은 B의 QrTexture가 만든다
+        void ShowQr(string text)
+        {
+            if (_qr == null || text == _qrShown) return;
+            _qrShown = text;
+            if (_qrTex != null) { Destroy(_qrTex); _qrTex = null; }
+            if (text.Length > 0) _qrTex = QrTexture.Make(text);
+            bool ok = _qrTex != null;
+            _qr.EnableInClassList("qr-box--live", ok);
+            _qr.style.backgroundImage = ok ? new StyleBackground(_qrTex) : new StyleBackground(StyleKeyword.None);
+            if (_qrTitle != null)
+            {
+                _qrTitle.text = ok ? "" : "QR을 만들지 못했어요";
+                _qrTitle.style.display = ok ? DisplayStyle.None : DisplayStyle.Flex;
+            }
+            if (_qrDesc != null) _qrDesc.text = ok
+                ? "폰 앱의 노트북 찾기에서 이 QR을 찍으면 바로 연결돼요."
+                : "노트북 주소를 찾지 못했어요. 와이파이를 확인해 주세요.";
         }
 
         void OnCodeChanged(string code)
@@ -175,6 +209,7 @@ namespace Touching.App.UI
             _nextRefresh = Time.unscaledTime + 0.25f;
 
             _address.text = connect.LaptopAddress.Length > 0 ? connect.LaptopAddress : "와이파이 확인";
+            ShowQr(connect.QrText);
             if (_connectHint != null)
                 _connectHint.text = !connect.RecentlyRejected() ? ConnectHintText
                     : live == 3 ? "다른 폰이 틀린 확인 번호로 붙으려고 했어요. 지금 연결된 카메라는 그대로예요."
@@ -185,6 +220,7 @@ namespace Touching.App.UI
             bool ready = withPerson == 3;
             _previewStatus.text = $"카메라 {live}대 연결됨  ·  {(ready ? "동작 인식 준비 완료" : "모든 카메라에 전신이 보이게 서 주세요")}";
             _charHint.text = ready ? "동작 인식 준비 완료" : "동작 인식 준비 중";
+            if (_charCount != null) _charCount.text = $"{live} / 3 연결";
         }
 
         void Refresh(int i, PhoneConnectPanel.CamState st, float fps, int height)
@@ -206,13 +242,25 @@ namespace Touching.App.UI
             string res = height >= 1080 ? "HD" : height > 0 ? $"{height}p" : "";
             c.Info.text = on ? $"{res} · {fps:F0} fps" : "—";
             c.Hint.style.display = c.Skeleton.HasPose ? DisplayStyle.None : DisplayStyle.Flex;
-            c.Hint.text = on ? "관절 기다리는 중" : "카메라 영상 미리보기";
+            c.Icon.style.display = c.Hint.style.display;
+            c.Icon.EnableInClassList("stick-icon--dim", st != PhoneConnectPanel.CamState.Connected);
+            // Figma 06: 상태마다 지금 할 일을 한 줄로
+            c.Hint.text = st switch
+            {
+                PhoneConnectPanel.CamState.Connected => "관절 받는 중",
+                PhoneConnectPanel.CamState.NoPerson => "전신이 보이게 서 주세요",
+                PhoneConnectPanel.CamState.NoJoints => "폰 화면에 사람이 보이게 해 주세요",
+                PhoneConnectPanel.CamState.Lost => "연결이 끊겼어요. 폰 앱을 확인해 주세요",
+                _ => "폰 앱에서 QR을 찍어 주세요",
+            };
 
             var p = _pvs[i];
             p.LiveDot.EnableInClassList("live__dot--off", !on);
             p.LiveText.text = on ? "LIVE" : PhoneConnectPanel.Label(st);
             p.Info.text = on ? $"{(height > 0 ? height + "p" : "")} · {fps:F0}fps" : "—";
             p.Hint.style.display = p.Skeleton.HasPose ? DisplayStyle.None : DisplayStyle.Flex;
+            p.Icon.style.display = p.Hint.style.display;
+            p.Icon.EnableInClassList("stick-icon--dim", !on);
         }
 
         void SetupCharacterRender()

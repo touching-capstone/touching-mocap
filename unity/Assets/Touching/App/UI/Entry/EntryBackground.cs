@@ -12,9 +12,11 @@ namespace Touching.App.UI
         // (왼쪽, 위, 원 지름, 색, 투명도) — Figma 1440×900 기준. 흐림만큼 바깥으로 넓힌 크기로 그린다
         static readonly (float x, float y, float size, Color c, float a)[] Glows =
         {
-            (-150, -100, 340, Hex("#BCD77A"), 0.40f),   // 왼쪽 위 초록 (Green glow)
-            ( 890,  120, 320, Hex("#3A63FF"), 0.34f),   // 오른쪽 위 파랑 (Blue glow)
-            ( -80,  620, 360, Hex("#F46AAC"), 0.26f),   // 왼쪽 아래 분홍 (Pink glow)
+            // 투명도: Figma 값은 0.40 · 0.34 · 0.26인데 그대로 쓰면 2배쯤 밝게 나온다 (이 프로젝트는 색을 선형으로 섞는다).
+            // Figma 그림과 같은 밝기가 되도록 맞춘 값이다 (≈ Figma 값의 2.2제곱). 11/23 UiShot으로 Figma와 픽셀 비교
+            (-150, -100, 340, Hex("#BCD77A"), 0.125f),  // 왼쪽 위 초록 (Green glow)
+            ( 890,  120, 320, Hex("#3A63FF"), 0.095f),  // 오른쪽 위 파랑 (Blue glow)
+            ( -80,  620, 360, Hex("#F46AAC"), 0.055f),  // 왼쪽 아래 분홍 (Pink glow)
         };
         const float BlurPx = 65f;   // stdDeviation
 
@@ -77,7 +79,7 @@ namespace Touching.App.UI
             const int n = 13;
             _dot = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Point, hideFlags = HideFlags.HideAndDontSave };
             var px = new Color32[n * n];
-            px[0] = px[1] = px[n] = px[n + 1] = new Color32(255, 255, 255, 16);   // 2×2 점, 칸 왼쪽 위
+            px[0] = px[1] = px[n] = px[n + 1] = new Color32(150, 150, 150, 1);   // 2×2 점, 칸 왼쪽 위. Figma에서는 바탕보다 아주 조금 밝을 뿐이다 (선형 섞기라 흰색 16/255면 너무 밝았다)
             _dot.SetPixels32(px);
             _dot.Apply();
             return _dot;
