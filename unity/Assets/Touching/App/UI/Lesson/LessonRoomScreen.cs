@@ -47,7 +47,7 @@ namespace Touching.App.UI
         VisualElement _root, _stageRender, _charRender, _active, _peerVideo, _myVideo, _legendMe, _lesson, _body, _joinCard, _videoCard, _micDots, _silhouette, _branch;
         Label _stageStatus, _message, _peerName, _peerHint, _legendMeText, _legendPeerText, _rolePill, _sizeHint, _branchEyebrow, _branchTitle, _branchDesc, _myLabel;
         Button _roomState, _viewOverlay, _viewSide, _viewMine, _roleTeacher, _roleStudent, _srcMocap, _srcDance, _join;
-        Button _preMic, _preCam, _preRec, _btnMic, _btnCam, _angleFront, _angleSide, _angleTop;
+        Button _preMic, _preCam, _preRec, _btnMic, _btnCam, _angleFront, _angleSide, _angleTop, _leave;
         bool _videoBig;            // 상대 영상을 크게 (3D와 자리 바꿈, Figma "08 · 영상 확대")
         bool _joinOpen = true;     // 방 연결 칸이 열려 있나 (개발용 칸. 방에 들어가면 스스로 닫는다)
         bool _wasConnected, _recConsent;
@@ -128,7 +128,9 @@ namespace Touching.App.UI
             _peerImage = new Image { scaleMode = ScaleMode.ScaleAndCrop, pickingMode = PickingMode.Ignore };
             _peerImage.style.position = Position.Absolute;
             _peerImage.style.left = 0; _peerImage.style.top = 0; _peerImage.style.right = 0; _peerImage.style.bottom = 0;
-            _peerVideo.Add(_peerImage);
+            // 맨 아래에 깐다. 맨 위에 얹으면(Add) 같은 칸 안의 내 영상(작은 창)과 마이크 · 녹화 · 영상 단추를 덮어 버린다
+            // (11/23 Windows 빌드 시험: 상대 영상만 보이고 내 영상과 단추가 안 보이던 원인)
+            _peerVideo.Insert(0, _peerImage);
             _myImage = new Image { scaleMode = ScaleMode.ScaleAndCrop, pickingMode = PickingMode.Ignore };
             _myImage.style.position = Position.Absolute;
             _myImage.style.left = 0; _myImage.style.top = 0; _myImage.style.right = 0; _myImage.style.bottom = 0;
@@ -145,6 +147,9 @@ namespace Touching.App.UI
             _videoCard?.RegisterCallback<ClickEvent>(e => { if (!(e.target is Button)) SetVideoBig(!_videoBig); });
             // 제목 줄 끝의 상태 칩 = 방 연결 칸 열고 닫기
             if (_roomState != null) _roomState.clicked += () => SetJoinOpen(!_joinOpen);
+            // 방에 들어가면 방 연결 칸이 닫혀 "나가기"가 안 보인다 → 제목 줄에 나가기 단추를 따로 둔다 (방 안에서만 보임)
+            _leave = _root.Q<Button>("leave");
+            if (_leave != null) _leave.clicked += () => { if (link != null && link.IsInRoom) { link.Leave(); _message.text = "방에서 나왔어요"; } };
             // 마이크 · 영상 스위치(미리보기 화면)와 둥근 단추(레슨 룸)는 방 연결 칸의 체크와 같은 값이다
             Hook("pre-mic", () => _mic.value = !_mic.value);
             Hook("btn-mic", () => _mic.value = !_mic.value);
@@ -418,6 +423,7 @@ namespace Touching.App.UI
             bool inRoom = link != null && link.IsInRoom;
             bool connected = link != null && link.IsConnected;
             _join.text = inRoom ? "나가기" : "방에 들어가기";
+            if (_leave != null) _leave.style.display = inRoom ? DisplayStyle.Flex : DisplayStyle.None;
             _join.EnableInClassList("join-button--leave", inRoom);
             _join.SetEnabled(!_busy);
             _server.SetEnabled(!inRoom);
