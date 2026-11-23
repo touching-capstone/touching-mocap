@@ -68,10 +68,10 @@
                         <ui:Button name="new-code" text="새 번호" class="ghost-button" />
                     </ui:VisualElement>
                     <ui:VisualElement class="qr-row">
-                        <ui:Label text="QR" class="qr-box" />
+                        <ui:VisualElement name="qr-image" class="qr-box" />
                         <ui:VisualElement class="qr-note">
-                            <ui:Label text="QR 코드 영역" class="qr-note__title" />
-                            <ui:Label text="QR 연결 기능이 추가될 자리입니다." class="qr-note__desc" />
+                            <ui:Label name="qr-title" text="폰으로 QR 찍기" class="qr-note__title" />
+                            <ui:Label name="qr-desc" text="폰 앱에서 이 QR을 찍으면 주소와 확인 번호가 자동으로 들어가요." class="qr-note__desc" />
                         </ui:VisualElement>
                     </ui:VisualElement>
                 </ui:VisualElement>

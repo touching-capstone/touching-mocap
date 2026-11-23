@@ -10,6 +10,7 @@
 using System;
 using Touching.App.Connect;
 using Touching.Core;
+using Touching.View;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -35,6 +36,10 @@ namespace Touching.App.UI
 
         VisualElement _connect, _preview, _lesson;
         Label _address, _code, _previewStatus, _charHint, _connectHint;
+        VisualElement _qr;          // QR 그림 칸 (#172)
+        Label _qrTitle, _qrDesc;
+        Texture2D _qrTex;
+        string _qrShown;            // 지금 그려진 QR의 글자. 주소나 확인 번호가 바뀌면 다시 그린다
         Button _next, _enter;
         readonly CamUi[] _cards = new CamUi[3];
         readonly CamUi[] _pvs = new CamUi[3];
@@ -70,6 +75,10 @@ namespace Touching.App.UI
             _lesson = root.Q("screen-lesson");
             _address = root.Q<Label>("laptop-address");
             _code = root.Q<Label>("confirm-code");
+            _qr = root.Q<VisualElement>("qr-image");
+            _qrTitle = root.Q<Label>("qr-title");
+            _qrDesc = root.Q<Label>("qr-desc");
+            _qrShown = null;
             _previewStatus = root.Q<Label>("preview-status");
             _charHint = root.Q<Label>("char-hint");
             _connectHint = root.Q<Label>("connect-hint");
@@ -103,6 +112,7 @@ namespace Touching.App.UI
         void OnDisable()
         {
             if (connect != null) connect.CodeChanged -= OnCodeChanged;
+            if (_qrTex != null) { Destroy(_qrTex); _qrTex = null; }
             if (myCharacterCamera != null) myCharacterCamera.targetTexture = null;
             if (_rt != null) { _rt.Release(); Destroy(_rt); _rt = null; }
         }
@@ -130,6 +140,22 @@ namespace Touching.App.UI
             _lesson?.EnableInClassList("screen--hidden", screen != _lesson);
             Current = screen == _lesson ? "lesson" : screen == _preview ? "preview" : "connect";
             ScreenShown?.Invoke(Current);
+        }
+
+        // QR 다시 그리기 (#172): 글자(주소 + 확인 번호)가 바뀐 때만. 그림은 B의 QrTexture가 만든다
+        void ShowQr(string text)
+        {
+            if (_qr == null || text == _qrShown) return;
+            _qrShown = text;
+            if (_qrTex != null) { Destroy(_qrTex); _qrTex = null; }
+            if (text.Length > 0) _qrTex = QrTexture.Make(text);
+            bool ok = _qrTex != null;
+            _qr.EnableInClassList("qr-box--live", ok);
+            _qr.style.backgroundImage = ok ? new StyleBackground(_qrTex) : new StyleBackground(StyleKeyword.None);
+            if (_qrTitle != null) _qrTitle.text = ok ? "폰으로 QR 찍기" : "QR을 만들지 못했어요";
+            if (_qrDesc != null) _qrDesc.text = ok
+                ? "폰 앱에서 이 QR을 찍으면 주소와 확인 번호가 자동으로 들어가요."
+                : "노트북 주소를 찾지 못했어요. 와이파이를 확인해 주세요.";
         }
 
         void OnCodeChanged(string code)
@@ -175,6 +201,7 @@ namespace Touching.App.UI
             _nextRefresh = Time.unscaledTime + 0.25f;
 
             _address.text = connect.LaptopAddress.Length > 0 ? connect.LaptopAddress : "와이파이 확인";
+            ShowQr(connect.QrText);
             if (_connectHint != null)
                 _connectHint.text = !connect.RecentlyRejected() ? ConnectHintText
                     : live == 3 ? "다른 폰이 틀린 확인 번호로 붙으려고 했어요. 지금 연결된 카메라는 그대로예요."

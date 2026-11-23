@@ -266,6 +266,13 @@
     -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf");
 }
 
+/* QR이 그려졌을 때: 흰 바탕이어야 폰이 읽는다 (어두운 화면에서도). 그림은 EntryScreens가 넣는다 (#172) */
+.qr-box--live {
+    background-color: rgb(255, 255, 255);
+    border-color: rgb(255, 255, 255);
+    -unity-background-scale-mode: scale-to-fit;
+}
+
 .qr-note {
     margin-left: 14px;
     width: 180px;
