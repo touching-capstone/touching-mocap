@@ -105,6 +105,7 @@ namespace Touching.Triangulate
         void OnEnable()
         {
             view = GetComponent<PhoneReceiverView>();
+            if (GetComponent<CameraCalibrator>() == null) gameObject.AddComponent<CameraCalibrator>();   // 위치 맞추기 단추 (앱 안에서 보정)
             var names = new string[K];
             for (int i = 0; i < K; i++) names[i] = i < CocoBody.Length ? CocoBody[i] : "kp" + i;
             layout = MocapJoints.Layout.FromNames(names);

@@ -13,6 +13,8 @@
 //   4) LiveKit: 보낼 자세 = stage.myAvatar (LiveKitConnectionTest의 myAvatar 자리), 받은 자세 = stage.peerAvatar.TryPush(bytes, length)
 //      상대 캐릭터는 자세가 오는 동안에만 보인다 (끊기면 숨는다)
 //   5) 내 캐릭터를 움직이는 것:  stage.UseMocap() = 폰 3대 실시간 3D · stage.UseDance() = 영상에서 뽑은 춤 · stage.UseNothing()
+//      폰이 없을 때:  stage.UseReplay() = 폰 3대 녹화(.tmr)를 다시 틀어 같은 3D 계산을 돌린다 (status에 "녹화 재생"이라고 나온다). 끝내기 = UseMocap()
+//      화면에 단추가 생기기 전까지는 F8(또는 Option/Alt + P)로 켜고 끈다 (devKeys)
 //   6) 보기·색:  stage.SetView(LessonStage.View.Overlay) · stage.SetRole(강사인가)
 //   7) 돌려 보기 단추를 따로 둘 때:  stage.Orbit.Rotate(dx, dy) · Zoom(steps) · ResetView()
 // 프리팹은 손으로 고치지 않고 메뉴 Touching > 엔진 > 3D 무대 프리팹 다시 만들기 로 만든다.
@@ -20,6 +22,7 @@ using Touching.Remote;
 using Touching.Sources;
 using Touching.Triangulate;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Touching.View
 {
@@ -68,6 +71,10 @@ namespace Touching.View
         public Source startWith = Source.None;
         [Tooltip("영상 춤 파일(CSV). 비우면 data/video3d/ 에서 가장 최근 것")]
         public string danceFile = "";
+        [Tooltip("녹화 재생에 쓸 파일(.tmr). 비우면 녹화 폴더에서 고른다 (이름에 dance가 있고 fast가 없는 것 먼저)")]
+        public string replayFile = "";
+        [Tooltip("개발 키: F8 또는 Option/Alt + P = 녹화 재생 켜기·끄기 (화면에 단추가 생기기 전까지)")]
+        public bool devKeys = true;
 
         [Header("상태 (읽기 전용)")]
         public string status = "대기";
@@ -78,6 +85,11 @@ namespace Touching.View
         public Source Current => current;
         /// <summary>상대 캐릭터가 지금 보이는가 (자세가 오고 있고, 내 동작만 보기가 아님)</summary>
         public bool PeerVisible => peerShown;
+        /// <summary>지금 폰이 아니라 녹화 파일을 틀고 있는가</summary>
+        public bool Replaying
+        {
+            get { var rx = Receiver(); return rx != null && rx.Receiver != null && rx.Receiver.Replaying; }
+        }
         /// <summary>폰 3대 계산 (UseMocap 뒤에만 있다). 카메라 수·fps·상태 문구를 화면에 보여 줄 때</summary>
         public PhoneMocap Mocap => mocap;
         /// <summary>영상 춤 재생기 (UseDance 뒤에만 있다). 멈춤·이동(Seek)을 화면에서 부를 때</summary>
@@ -281,8 +293,34 @@ namespace Touching.View
 
         // ───────────────────────── 내 캐릭터를 움직이는 것 ─────────────────────────
 
-        /// <summary>내 캐릭터를 폰 3대의 실시간 3D로 움직인다. 장면에 켜져 있는 폰 수신기(PhoneReceiverView)를 그대로 쓴다</summary>
+        /// <summary>내 캐릭터를 폰 3대의 실시간 3D로 움직인다. 장면에 켜져 있는 폰 수신기(PhoneReceiverView)를 그대로 쓴다. 녹화 재생 중이었으면 끝내고 폰을 다시 받는다</summary>
         public void UseMocap()
+        {
+            var rx = Receiver();
+            if (rx != null) rx.StopReplay();
+            StartMocap();
+        }
+
+        /// <summary>
+        /// 폰 없이: 폰 3대 녹화(.tmr)를 수신기에 다시 틀고 그 데이터로 내 캐릭터를 움직인다 (3D 계산은 실시간과 같은 코드).
+        /// file이 비면 replayFile, 그것도 비면 녹화 폴더에서 고른다. 못 틀면 false. status에 "녹화 재생"이라고 나온다
+        /// </summary>
+        public bool UseReplay(string file = null)
+        {
+            StartMocap();                       // 수신기가 없으면 여기서 생긴다
+            var rx = Receiver();
+            if (rx == null || !rx.StartReplay(string.IsNullOrEmpty(file) ? replayFile : file)) return false;
+            RecenterMine();
+            return true;
+        }
+
+        PhoneReceiverView Receiver()
+        {
+            if (mocap != null) return mocap.GetComponent<PhoneReceiverView>();
+            return FindFirstObjectByType<PhoneReceiverView>();
+        }
+
+        void StartMocap()
         {
             StopDance();
             if (mocap == null)
@@ -333,8 +371,23 @@ namespace Touching.View
         void Update()
         {
             ShowPeer(view != View.MineOnly && peerAvatar != null && peerAvatar.IsConnected);
+            if (devKeys)
+            {
+                var kb = Keyboard.current;
+                if (kb != null && (kb.f8Key.wasPressedThisFrame || (kb.altKey.isPressed && kb.pKey.wasPressedThisFrame)))
+                {
+                    if (Replaying) UseMocap();
+                    else if (!UseReplay()) Debug.LogWarning("[3D 무대] 녹화를 틀지 못했습니다. data/recordings/ 에 .tmr이 있는지 확인하세요.");
+                }
+            }
             if (current == Source.Mocap && mocap != null)
-                status = string.Format("진짜 3D (폰 3대) · {0} · 카메라 {1}대 · {2:0}fps", mocap.status, mocap.cameras, mocap.fps);
+            {
+                var rx = Receiver();
+                bool replay = rx != null && rx.Receiver != null && rx.Receiver.Replaying;
+                status = replay
+                    ? string.Format("녹화 재생 (폰이 아니라 녹화 파일) · {0} · 카메라 {1}대 · {2:0}fps", System.IO.Path.GetFileName(rx.Receiver.ReplayPath), mocap.cameras, mocap.fps)
+                    : string.Format("진짜 3D (폰 3대) · {0} · 카메라 {1}대 · {2:0}fps", mocap.status, mocap.cameras, mocap.fps);
+            }
             else if (current == Source.Dance && dance != null)
                 status = dance.IsLoaded ? "영상에서 뽑은 춤 (카메라 1대 추정)" : dance.status;
             else status = "대기";
