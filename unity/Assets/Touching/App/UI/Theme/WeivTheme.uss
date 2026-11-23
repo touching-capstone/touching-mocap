@@ -1,4 +1,4 @@
-/* WEIV 노트북 앱 공용 모양 (다크). 값은 Figma "weiv app" Page 4 (D 민지) 에서 읽은 그대로.
+/* WEIV 노트북 앱 공용 모양 (다크). 값은 Figma "weiv app" · Desktop · 학생 06 · 07 · 08 (D 민지, 11/23) 에서 읽은 그대로.
    라이트 테마는 같은 클래스 이름으로 WeivThemeLight.uss 를 만들어 바꿔 끼운다 (변수만 다르게). */
 
 :root {
@@ -34,8 +34,10 @@
     overflow: hidden;
 }
 
-/* Unity 기본 테마가 글씨(Label)에 넣는 바깥 여백·안쪽 여백을 없앤다 → Figma 간격 그대로 */
-.app-root Label {
+/* Unity 기본 테마가 글씨(Label)에 넣는 바깥 여백·안쪽 여백을 없앤다 → Figma 간격 그대로.
+   주의: 여기를 ".app-root Label"처럼 두 단계로 쓰면 아래의 클래스 하나짜리 규칙(.screen-title의 margin-top, .chip의 padding 등)을
+   전부 이겨서 여백이 다 0이 된다 (11/23: 제목이 17px 올라가고 칩 알약이 사라졌던 원인). 클래스 하나로만 쓴다. */
+.unity-label {
     margin: 0;
     padding: 0;
 }
@@ -64,13 +66,15 @@
     height: 65px;
     padding: 0 7px;
     border-radius: 32px;
-    background-color: rgba(255, 255, 255, 0.06);
+    /* Figma: 어두운 유리 (칸 안 #16181C쯤). 이 프로젝트는 색을 선형으로 섞어서 "흰색 6%"라고 쓰면 훨씬 밝게 나온다 → 어두운 색으로 직접 준다 */
+    background-color: rgba(22, 24, 28, 0.72);
     border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.12);
+    border-color: rgba(120, 124, 128, 0.16);
 }
 
 .topnav__item {
     flex-grow: 1;
+    flex-basis: 0;      /* 글자 길이와 상관없이 네 칸 같은 너비 (Figma: 고른 칸 115px) */
     height: 50px;
     margin: 0;
     padding: 0;
@@ -90,14 +94,17 @@
 
 /* ── 제목 ─────────────────────────────────── */
 .screen-title {
-    margin-top: 23px;
+    margin-top: 17px;
+    height: 36px;       /* Figma 글상자 높이. 안 정하면 글꼴 줄 높이만큼 커져서 아래가 밀린다 */
+    -unity-text-align: middle-left;
     font-size: 30px;
     color: var(--text-strong);
     -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf");
 }
 
 .screen-desc {
-    margin-top: 2px;
+    margin-top: 12px;
+    height: 18px;
     font-size: 15px;
     color: var(--text-muted);
 }
@@ -216,8 +223,7 @@
 }
 
 .connect-card__address {
-    margin-top: 6px;
-    font-size: 20px;
+    font-size: 17px;
     color: var(--text-strong);
     -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf");
 }
@@ -228,8 +234,9 @@
 }
 
 .connect-card__code {
-    font-size: 32px;
-    letter-spacing: 12px;
+    margin-left: 22px;
+    font-size: 22px;
+    letter-spacing: 1px;
     color: var(--accent);
     -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf");
 }
@@ -248,12 +255,12 @@
 .qr-row {
     flex-direction: row;
     align-items: center;
-    margin-top: 10px;
+    margin-top: 12px;
 }
 
 .qr-box {
-    width: 112px;
-    height: 112px;
+    width: 148px;       /* Figma 06: QR이 기본 방법이라 크게. Figma의 흰 칸은 103×148인데 QR이 작아져 폰이 읽기 어려워서 정사각형으로 (한 칸 4px) */
+    height: 148px;
     border-radius: 16px;
     border-width: 1px;
     border-color: var(--card-border);
@@ -274,8 +281,18 @@
 }
 
 .qr-note {
-    margin-left: 14px;
-    width: 180px;
+    margin-left: 16px;
+    width: 150px;
+}
+
+.manual-label {
+    margin-top: 18px;
+}
+
+.manual-row {
+    flex-direction: row;
+    align-items: center;
+    margin-top: 8px;
 }
 
 .qr-note__title {
@@ -285,7 +302,6 @@
 }
 
 .qr-note__desc {
-    margin-top: 6px;
     font-size: 12px;
     color: var(--text-muted);
     white-space: normal;
@@ -318,14 +334,15 @@
 /* ── ② 입장 전 미리보기 ─────────────────────── */
 .preview-row {
     flex-direction: row;
-    align-items: center;
-    margin-top: 33px;
+    align-items: flex-start;
+    margin-top: 24px;   /* Figma 07: 캐릭터 카드 위 196, 영상 카드 위 262 */
     height: 540px;
 }
 
 .preview-card {
     width: 260px;
     height: 360px;
+    margin-top: 66px;
     margin-right: 28px;
     padding: 14px;
 }
@@ -423,8 +440,22 @@
 .char-card__hint {
     position: absolute;
     bottom: 22px;
+    padding: 6px 12px;                           /* 진짜 캐릭터는 발이 여기까지 내려와 글씨와 겹친다 → 어두운 알약 위에 쓴다 */
+    border-radius: 14px;
+    background-color: rgba(6, 8, 14, 0.7);
     font-size: 12px;
     color: #BEC1CC;
+}
+
+/* 영상·관절이 아직 없을 때 칸 가운데에 보이는 막대 사람 (Figma 카메라 칸). 연결 전에는 흐리게 */
+.stick-icon {
+    width: 64px;
+    height: 88px;
+    margin-bottom: 6px;
+}
+
+.stick-icon--dim {
+    opacity: 0.35;
 }
 
 .char-card__foot {
@@ -444,9 +475,102 @@
 }
 
 .preview-status {
-    margin-top: 25px;
-    font-size: 13px;
+    display: none;      /* Figma 07: 이 자리에 스위치 줄이 온다. 연결된 폰 수는 캐릭터 카드 아래 줄에 */
+}
+
+/* Figma 07: 마이크 · 영상통화 · 녹화 동의 스위치 줄 */
+.pre-row {
+    position: absolute;
+    left: 32px;
+    bottom: 46px;
+    flex-direction: row;
+}
+
+.tog {
+    width: 340px;
+    height: 76px;
+    margin-right: 14px;
+    padding: 0 18px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.tog--mic {
+    width: 300px;
+}
+
+.tog__title {
+    font-size: 16px;
+    color: var(--text-strong);
+    -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf");
+}
+
+.tog__sub {
+    margin-top: 2px;
+    font-size: 12px;
     color: var(--text-muted);
+}
+
+.mic-dots {
+    flex-direction: row;
+    margin-top: 8px;
+}
+
+.mic-dots__dot {
+    width: 6px;
+    height: 6px;
+    margin-right: 4px;
+    border-radius: 3px;
+    background-color: #3A3D48;
+}
+
+.mic-dots__dot--on {
+    background-color: var(--accent);
+}
+
+.sw {
+    width: 76px;
+    height: 40px;
+    margin: 0;
+    padding: 4px 4px 4px 12px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    border-width: 0;
+    border-radius: 20px;
+    background-color: var(--accent);
+}
+
+.sw__text {
+    font-size: 13px;
+    color: var(--accent-ink);
+    -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf");
+}
+
+.sw__knob {
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+    background-color: rgb(255, 255, 255);
+}
+
+.sw--off {
+    flex-direction: row-reverse;
+    padding: 4px 12px 4px 4px;
+    background-color: #3A2030;
+}
+
+.sw--off .sw__text {
+    color: #F3C6DC;
+}
+
+.sw--off .sw__knob {
+    background-color: #C9A3B6;
+}
+
+.sw:disabled {
+    opacity: 0.5;
 }
 
 /* ── 아래 오른쪽 큰 버튼 (다음 / 레슨 룸 입장) ──── */
@@ -492,28 +616,83 @@
     background-color: #C7E482;
 }
 
-/* ── ③ 레슨 룸 (#41 촬영용 1차, Figma Page 3 확정 뒤 다시 맞춤) ──── */
+/* ── ③ 레슨 룸 (#41). Figma 08 (11/23): 3D가 크게, 상대 얼굴 영상은 오른쪽. 영상을 누르면 자리를 바꾼다 ──── */
 .lesson-head {
     flex-direction: row;
-    align-items: flex-end;
+    align-items: center;
 }
 
-.lesson-head__chip {
-    margin-left: 14px;
-    margin-bottom: 6px;
+.lesson-head .screen-title {
+    margin-top: 17px;
 }
 
+.pill {
+    height: 36px;
+    margin: 19px 0 0 10px;
+    padding: 0 14px;
+    border-radius: 18px;
+    border-width: 1px;
+    border-color: var(--card-border);
+    background-color: rgba(17, 19, 27, 0.8);
+    font-size: 13px;
+    color: var(--text-soft);
+    -unity-text-align: middle-center;
+}
+
+.pill--first { margin-left: 44px; }
+.pill--row { flex-direction: row; align-items: center; }
+.pill__dot { width: 7px; height: 7px; margin-right: 8px; border-radius: 4px; background-color: var(--text-muted); }
+.pill__text { font-size: 13px; color: var(--text-soft); }
+.pill--role { color: var(--accent); }
+.role-teacher .pill--role { color: #F26CB4; }
+.pill--state { color: var(--text-muted); }
+.pill--state.chip--connected { color: var(--accent); }
+.pill--state.chip--lost { color: #F26D6D; }
+.pill--chat { margin: 0; color: #8F7DF0; }
+
+/* 칸 자리: 큰 자리(왼쪽 960) · 오른쪽 위(396×400) · 오른쪽 가운데(채팅) · 오른쪽 아래(다음 단계) */
 .lesson-body {
     flex-grow: 1;
-    flex-direction: row;
-    margin-top: 18px;
+    margin-top: 27px;
 }
 
 .stage-card {
-    flex-grow: 1;
+    position: absolute;
+    left: 0; top: 0; bottom: 0; right: 416px;
     padding: 16px 18px;
     border-radius: 28px;
     background-color: var(--viewport);
+}
+
+.video-card {
+    position: absolute;
+    right: 0; top: 0;
+    width: 396px;
+    height: 400px;
+    padding: 14px 16px;
+}
+
+/* 영상을 눌렀을 때 (Figma "08 레슨 룸 · 영상 확대"): 영상이 큰 자리로, 3D가 오른쪽 위로 */
+.lesson-body--video .video-card {
+    left: 0; bottom: 0; right: 416px;
+    width: auto;
+    height: auto;
+    padding: 16px 18px;
+    border-radius: 28px;
+}
+
+.lesson-body--video .stage-card {
+    left: auto; bottom: auto; right: 0;
+    width: 396px;
+    height: 400px;
+    padding: 12px 16px 16px 16px;
+}
+
+.lesson-body--video .stage-card__angles,
+.lesson-body--video .stage-card__foot,
+.lesson-body--video .stage-card__status,
+.lesson-body--video .legend {
+    display: none;
 }
 
 .stage-card__bar {
@@ -554,7 +733,7 @@
     top: 16px;
     flex-direction: row;
     align-items: center;
-    padding: 6px 12px;
+    padding: 7px 12px;
     border-radius: 14px;
     background-color: rgba(6, 8, 14, 0.7);
 }
@@ -568,11 +747,199 @@
 
 .legend__dot--student { background-color: #C9E38A; }
 .legend__dot--teacher { background-color: #F26CB4; }
-.legend__dot--peer { background-color: #9E9E9E; margin-left: 14px; }
+.legend__dot--peer { background-color: #9E9E9E; }
+.legend__dot--diff { background-color: #F0424F; }
+.legend__dot--next { margin-left: 14px; }
 
 .legend__text {
     font-size: 12px;
     color: var(--text-soft);
+}
+
+.video-card__head {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.video-card__name {
+    font-size: 13px;
+    color: var(--text-soft);
+}
+
+.video-card__hintsize {
+    font-size: 12px;
+    color: var(--accent);
+}
+
+.video-card__view {
+    flex-grow: 1;
+    margin-top: 8px;
+}
+
+/* 상대 영상이 아직 없을 때의 사람 모양 (Figma 08) */
+.silhouette {
+    position: absolute;
+    left: 0; top: 0; right: 0; bottom: 0;
+    align-items: center;
+    overflow: hidden;
+}
+
+.silhouette__head {
+    position: absolute;
+    top: 21%;
+    width: 96px;
+    height: 96px;
+    border-radius: 48px;
+    background-color: #2A2E3A;
+}
+
+.silhouette__body {
+    position: absolute;
+    top: 55%;
+    width: 220px;
+    height: 300px;
+    border-top-left-radius: 110px;
+    border-top-right-radius: 110px;
+    background-color: #2A2E3A;
+}
+
+.lesson-body--video .silhouette__head { width: 190px; height: 190px; border-radius: 95px; top: 18%; }
+.lesson-body--video .silhouette__body { width: 440px; height: 500px; border-top-left-radius: 220px; border-top-right-radius: 220px; }
+
+.video-card__wait {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+}
+
+.video-card__mine {
+    position: absolute;
+    right: 12px;
+    top: 12px;
+    width: 112px;
+    height: 84px;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: var(--card-border);
+    background-color: #161A26;
+}
+
+.video-card__me {
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.lesson-body--video .video-card__mine {
+    right: 16px;
+    top: 16px;
+    width: 176px;
+    height: 132px;
+    border-radius: 12px;
+}
+
+.video-card__buttons {
+    position: absolute;
+    left: 0; right: 0; bottom: 14px;
+    flex-direction: row;
+    justify-content: center;
+}
+
+.round {
+    width: 56px;
+    height: 56px;
+    margin: 0 7px;
+    padding: 0;
+    border-radius: 28px;
+    border-width: 1px;
+    border-color: var(--card-border);
+    background-color: rgba(6, 8, 14, 0.72);
+    font-size: 12px;
+    color: var(--text-soft);
+    align-items: center;
+    justify-content: center;
+}
+
+.round--off {
+    color: #F26D6D;
+    border-color: #6B2A2A;
+}
+
+.round__dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 8px;
+    background-color: #F0424F;
+}
+
+.round:disabled {
+    opacity: 0.6;
+}
+
+.chat-card {
+    position: absolute;
+    right: 0; top: 414px;
+    width: 396px;
+    height: 96px;
+    padding: 0 18px;
+    flex-direction: row;
+    align-items: center;
+}
+
+.chat-card__icon {
+    width: 52px;
+    height: 52px;
+    border-radius: 26px;
+    background-color: #6A4AD8;
+    font-size: 20px;
+    color: rgb(255, 255, 255);
+    -unity-text-align: middle-center;
+}
+
+.chat-card__text {
+    flex-grow: 1;
+    margin-left: 14px;
+}
+
+.chat-card__title {
+    font-size: 17px;
+    color: var(--text-strong);
+}
+
+/* 다음 단계 카드. 바탕은 가로로 번지는 색(그라데이션)이라 LessonRoomScreen이 그림으로 넣는다 */
+.branch-card {
+    position: absolute;
+    right: 0; top: 524px; bottom: 0;
+    width: 396px;
+    padding: 0 22px;
+    border-radius: 28px;
+    overflow: hidden;
+    background-color: #B9D96E;
+    justify-content: center;
+}
+
+.branch-card__eyebrow { font-size: 13px; color: var(--accent-ink); }
+.branch-card__title {
+    margin-top: 6px;
+    font-size: 22px;
+    color: var(--accent-ink);
+    -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf");
+}
+.branch-card__desc { margin-top: 6px; font-size: 13px; color: var(--accent-ink); }
+.role-teacher .branch-card__eyebrow, .role-teacher .branch-card__title, .role-teacher .branch-card__desc { color: rgb(255, 255, 255); }
+
+.branch-card__arrow {
+    position: absolute;
+    right: 20px;
+    top: 50%;
+    width: 52px;
+    height: 52px;
+    margin-top: -26px;
+    border-radius: 26px;
+    background-color: rgb(255, 255, 255);
+    font-size: 20px;
+    color: var(--accent-ink);
+    -unity-text-align: middle-center;
 }
 
 /* 여러 개 중 하나 고르는 단추 묶음 (겹쳐·나란히·내 동작만 / 강사·수강생 / 폰 3대·영상 춤) */
@@ -599,19 +966,28 @@
     color: var(--text-muted);
 }
 
+.role-teacher .stage-card .seg__item--on {
+    background-color: #F26CB4;      /* 강사 화면의 강조색 = 핑크 */
+    color: #2A0F1E;
+}
+
 .seg__item--on {
     background-color: var(--accent);
     color: var(--accent-ink);
     -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf");
 }
 
-.lesson-side {
-    width: 360px;
-    margin-left: 20px;
+/* 방 연결 (개발용, 디자인에 없음): 오른쪽 위에 떠 있는 칸. 제목 줄 끝의 상태 칩으로 열고 닫는다 */
+.join-card {
+    position: absolute;
+    right: 0; top: 0;
+    width: 396px;
+    padding: 16px 20px;
+    border-color: var(--accent);
 }
 
-.join-card {
-    padding: 16px 20px;
+.join-card--hidden {
+    display: none;
 }
 
 .field {
@@ -670,31 +1046,4 @@
     font-size: 12px;
     color: var(--text-muted);
     white-space: normal;
-}
-
-.video-card {
-    flex-grow: 1;
-    margin-top: 14px;
-    padding: 14px 16px;
-}
-
-.video-card__name {
-    font-size: 13px;
-    color: var(--text-soft);
-}
-
-.video-card__view {
-    flex-grow: 1;
-    margin-top: 8px;
-}
-
-.video-card__mine {
-    position: absolute;
-    right: 24px;
-    bottom: 22px;
-    width: 112px;
-    height: 84px;
-    border-radius: 10px;
-    border-width: 1px;
-    border-color: var(--card-border);
 }
