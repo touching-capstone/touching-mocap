@@ -10,6 +10,7 @@
 using System;
 using Touching.App.Connect;
 using Touching.Core;
+using Touching.Triangulate;
 using Touching.View;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -41,6 +42,15 @@ namespace Touching.App.UI
         Texture2D _qrTex;
         string _qrShown;            // 지금 그려진 QR의 글자. 주소나 확인 번호가 바뀌면 다시 그린다
         Button _next, _enter;
+        // 카메라 위치 맞추기 카드 (제안 07 ⑤). 기능은 B의 CameraCalibrator, 여기는 화면만
+        const string CalibIdleText = "폰 3대를 세운 뒤 한 번만. 30초 동안 구역을 구석구석 걸으며 팔을 크게 움직여요.";
+        const float CalibSeconds = 30f;
+        VisualElement _calibCard, _calibFill;
+        Label _calibMsg;
+        TextField _calibHeight;
+        Button _calibBtn;
+        CameraCalibrator _calib;
+        string _calibNote = "";     // 키를 잘못 넣었을 때의 안내 (다음에 누를 때까지 보여 준다)
         readonly CamUi[] _cards = new CamUi[3];
         readonly CamUi[] _pvs = new CamUi[3];
         VisualElement _charRender;
@@ -85,6 +95,13 @@ namespace Touching.App.UI
             _charCount = root.Q<Label>("char-count");
             _connectHint = root.Q<Label>("connect-hint");
             _charRender = root.Q("char-render");
+            _calibCard = root.Q("calib");
+            _calibFill = root.Q("calib-fill");
+            _calibMsg = root.Q<Label>("calib-msg");
+            _calibHeight = root.Q<TextField>("calib-height");
+            _calibBtn = root.Q<Button>("calib-btn");
+            if (_calibBtn != null) _calibBtn.clicked += OnCalibClicked;
+            _calib = null;
             _next = root.Q<Button>("next");
             _enter = root.Q<Button>("enter-lesson");
 
@@ -146,6 +163,83 @@ namespace Touching.App.UI
             ScreenShown?.Invoke(Current);
         }
 
+        // ───────────────────────── 카메라 위치 맞추기 ─────────────────────────
+
+        void OnCalibClicked()
+        {
+            if (_calib == null) return;
+            if (_calib.Busy) { _calib.Cancel(); _calibNote = ""; return; }
+            if (!float.TryParse(_calibHeight.value.Trim(), out float h) || h < 100f || h > 220f)
+            {
+                _calibNote = "키를 100~220cm 사이로 넣어 주세요.";
+                return;
+            }
+            _calibNote = "";
+            _calib.Begin(h, CalibSeconds);   // 안 되면 CameraCalibrator가 Failed + 이유(Message)를 남긴다
+        }
+
+        void RefreshCalib()
+        {
+            if (_calibCard == null) return;
+            if (_calib == null)
+            {
+                // PhoneMocap(폰 3D)이 켜질 때 같은 오브젝트에 붙는다 → 그때까지 기다린다
+                _calib = FindFirstObjectByType<CameraCalibrator>();
+                if (_calib != null)
+                {
+                    _calib.showOnScreen = false;   // 엔진의 임시 칸(F7) 대신 이 카드를 쓴다
+                    _calibHeight.SetValueWithoutNotify(_calib.heightCm.ToString("0"));
+                }
+            }
+            if (_calib == null)
+            {
+                _calibMsg.text = "폰 3대의 3D가 켜지면 쓸 수 있어요.";
+                _calibBtn.SetEnabled(false);
+                return;
+            }
+            _calibBtn.SetEnabled(true);
+            var st = _calib.State;
+            float fill = 0f;
+            string text, button = "시작 (30초)";
+            switch (st)
+            {
+                case CameraCalibrator.Step.GetReady:
+                    text = $"준비: {Mathf.CeilToInt(Mathf.Max(_calib.Remaining, 0f))}초 뒤에 시작해요. 구역 가운데에 서 주세요.";
+                    button = "취소";
+                    break;
+                case CameraCalibrator.Step.Recording:
+                    text = $"녹화 중 · 남은 시간 {Mathf.CeilToInt(Mathf.Max(_calib.Remaining, 0f))}초. 구석구석 걸으며 팔을 크게 움직여요.";
+                    fill = 1f - Mathf.Clamp01(_calib.Remaining / Mathf.Max(_calib.seconds, 1f));
+                    button = "취소";
+                    break;
+                case CameraCalibrator.Step.Computing:
+                    text = "카메라 위치 계산 중…";
+                    fill = 1f;
+                    button = "취소";
+                    break;
+                case CameraCalibrator.Step.Done:
+                    text = _calib.ErrorPx >= 0f ? $"맞춤 완료 · 오차 {_calib.ErrorPx:0.#}px · 키 {_calib.heightCm:0}cm 기준" + (_calib.ErrorPx > 20f ? " · 오차가 커요, 다시 하는 걸 권해요" : "") : "맞춤 완료 · " + _calib.Message;
+                    fill = 1f;
+                    button = "다시 맞추기";
+                    break;
+                case CameraCalibrator.Step.Failed:
+                    text = "안 됐어요: " + _calib.Message;
+                    button = "다시 시도";
+                    break;
+                default:
+                    text = CalibIdleText;
+                    break;
+            }
+            if (_calibNote.Length > 0 && !_calib.Busy) text = _calibNote;
+            _calibMsg.text = text;
+            _calibBtn.text = button;
+            _calibFill.style.width = Length.Percent(fill * 100f);
+            _calibHeight.SetEnabled(!_calib.Busy);
+            _calibCard.EnableInClassList("calib--busy", _calib.Busy);
+            _calibCard.EnableInClassList("calib--done", st == CameraCalibrator.Step.Done && _calibNote.Length == 0);
+            _calibCard.EnableInClassList("calib--failed", st == CameraCalibrator.Step.Failed || (_calibNote.Length > 0 && !_calib.Busy));
+        }
+
         // QR 다시 그리기 (#172): 글자(주소 + 확인 번호)가 바뀐 때만. 그림은 B의 QrTexture가 만든다
         void ShowQr(string text)
         {
@@ -173,6 +267,8 @@ namespace Touching.App.UI
 
         void Update()
         {
+            RefreshCalib();   // 남은 시간 · 진행 막대는 매 프레임
+
             if (connect == null) return;
 
             // 막대 인형은 새 프레임이 올 때마다 (부드럽게), 글씨는 1초에 4번
