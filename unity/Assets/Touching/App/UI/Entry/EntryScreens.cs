@@ -10,6 +10,8 @@
 using System;
 using Touching.App.Connect;
 using Touching.Core;
+using Touching.Triangulate;
+using Touching.View;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -34,8 +36,21 @@ namespace Touching.App.UI
         static readonly int[] Cams = { 1, 2, 3 };
 
         VisualElement _connect, _preview, _lesson;
-        Label _address, _code, _previewStatus, _charHint, _connectHint;
+        Label _address, _code, _previewStatus, _charHint, _connectHint, _charCount;
+        VisualElement _qr;          // QR 그림 칸 (#172)
+        Label _qrTitle, _qrDesc;
+        Texture2D _qrTex;
+        string _qrShown;            // 지금 그려진 QR의 글자. 주소나 확인 번호가 바뀌면 다시 그린다
         Button _next, _enter;
+        // 카메라 위치 맞추기 카드 (제안 07 ⑤). 기능은 B의 CameraCalibrator, 여기는 화면만
+        const string CalibIdleText = "폰 3대를 세운 뒤 한 번만. 30초 동안 구역을 구석구석 걸으며 팔을 크게 움직여요.";
+        const float CalibSeconds = 30f;
+        VisualElement _calibCard, _calibFill;
+        Label _calibMsg;
+        TextField _calibHeight;
+        Button _calibBtn;
+        CameraCalibrator _calib;
+        string _calibNote = "";     // 키를 잘못 넣었을 때의 안내 (다음에 누를 때까지 보여 준다)
         readonly CamUi[] _cards = new CamUi[3];
         readonly CamUi[] _pvs = new CamUi[3];
         VisualElement _charRender;
@@ -51,6 +66,7 @@ namespace Touching.App.UI
             public Label Status, Info, Hint, LiveText;
             public VisualElement LiveDot;
             public SkeletonView Skeleton;
+            public StickIcon Icon;      // 관절이 오기 전에 보이는 막대 사람 (Figma 카메라 칸)
         }
 
         void OnEnable()
@@ -70,10 +86,22 @@ namespace Touching.App.UI
             _lesson = root.Q("screen-lesson");
             _address = root.Q<Label>("laptop-address");
             _code = root.Q<Label>("confirm-code");
+            _qr = root.Q<VisualElement>("qr-image");
+            _qrTitle = root.Q<Label>("qr-title");
+            _qrDesc = root.Q<Label>("qr-desc");
+            _qrShown = null;
             _previewStatus = root.Q<Label>("preview-status");
             _charHint = root.Q<Label>("char-hint");
+            _charCount = root.Q<Label>("char-count");
             _connectHint = root.Q<Label>("connect-hint");
             _charRender = root.Q("char-render");
+            _calibCard = root.Q("calib");
+            _calibFill = root.Q("calib-fill");
+            _calibMsg = root.Q<Label>("calib-msg");
+            _calibHeight = root.Q<TextField>("calib-height");
+            _calibBtn = root.Q<Button>("calib-btn");
+            if (_calibBtn != null) _calibBtn.clicked += OnCalibClicked;
+            _calib = null;
             _next = root.Q<Button>("next");
             _enter = root.Q<Button>("enter-lesson");
 
@@ -103,6 +131,7 @@ namespace Touching.App.UI
         void OnDisable()
         {
             if (connect != null) connect.CodeChanged -= OnCodeChanged;
+            if (_qrTex != null) { Destroy(_qrTex); _qrTex = null; }
             if (myCharacterCamera != null) myCharacterCamera.targetTexture = null;
             if (_rt != null) { _rt.Release(); Destroy(_rt); _rt = null; }
         }
@@ -120,6 +149,8 @@ namespace Touching.App.UI
             };
             ui.Skeleton.AddToClassList("cam-card__skeleton");
             card.Q("viewport").Insert(0, ui.Skeleton);
+            ui.Icon = new StickIcon();
+            if (ui.Hint != null) ui.Hint.parent.Insert(ui.Hint.parent.IndexOf(ui.Hint), ui.Icon);   // 안내 글씨 바로 위
             return ui;
         }
 
@@ -132,6 +163,103 @@ namespace Touching.App.UI
             ScreenShown?.Invoke(Current);
         }
 
+        // ───────────────────────── 카메라 위치 맞추기 ─────────────────────────
+
+        void OnCalibClicked()
+        {
+            if (_calib == null) return;
+            if (_calib.Busy) { _calib.Cancel(); _calibNote = ""; return; }
+            if (!float.TryParse(_calibHeight.value.Trim(), out float h) || h < 100f || h > 220f)
+            {
+                _calibNote = "키를 100~220cm 사이로 넣어 주세요.";
+                return;
+            }
+            _calibNote = "";
+            _calib.Begin(h, CalibSeconds);   // 안 되면 CameraCalibrator가 Failed + 이유(Message)를 남긴다
+        }
+
+        void RefreshCalib()
+        {
+            if (_calibCard == null) return;
+            if (_calib == null)
+            {
+                // PhoneMocap(폰 3D)이 켜질 때 같은 오브젝트에 붙는다 → 그때까지 기다린다
+                _calib = FindFirstObjectByType<CameraCalibrator>();
+                if (_calib != null)
+                {
+                    _calib.showOnScreen = false;   // 엔진의 임시 칸(F7) 대신 이 카드를 쓴다
+                    _calibHeight.SetValueWithoutNotify(_calib.heightCm.ToString("0"));
+                }
+            }
+            if (_calib == null)
+            {
+                _calibMsg.text = "폰 3대의 3D가 켜지면 쓸 수 있어요.";
+                _calibBtn.SetEnabled(false);
+                return;
+            }
+            _calibBtn.SetEnabled(true);
+            var st = _calib.State;
+            float fill = 0f;
+            string text, button = "시작 (30초)";
+            switch (st)
+            {
+                case CameraCalibrator.Step.GetReady:
+                    text = $"준비: {Mathf.CeilToInt(Mathf.Max(_calib.Remaining, 0f))}초 뒤에 시작해요. 구역 가운데에 서 주세요.";
+                    button = "취소";
+                    break;
+                case CameraCalibrator.Step.Recording:
+                    text = $"녹화 중 · 남은 시간 {Mathf.CeilToInt(Mathf.Max(_calib.Remaining, 0f))}초. 구석구석 걸으며 팔을 크게 움직여요.";
+                    fill = 1f - Mathf.Clamp01(_calib.Remaining / Mathf.Max(_calib.seconds, 1f));
+                    button = "취소";
+                    break;
+                case CameraCalibrator.Step.Computing:
+                    text = "카메라 위치 계산 중…";
+                    fill = 1f;
+                    button = "취소";
+                    break;
+                case CameraCalibrator.Step.Done:
+                    text = _calib.ErrorPx >= 0f ? $"맞춤 완료 · 오차 {_calib.ErrorPx:0.#}px · 키 {_calib.heightCm:0}cm 기준" + (_calib.ErrorPx > 20f ? " · 오차가 커요, 다시 하는 걸 권해요" : "") : "맞춤 완료 · " + _calib.Message;
+                    fill = 1f;
+                    button = "다시 맞추기";
+                    break;
+                case CameraCalibrator.Step.Failed:
+                    text = "안 됐어요: " + _calib.Message;
+                    button = "다시 시도";
+                    break;
+                default:
+                    text = CalibIdleText;
+                    break;
+            }
+            if (_calibNote.Length > 0 && !_calib.Busy) text = _calibNote;
+            _calibMsg.text = text;
+            _calibBtn.text = button;
+            _calibFill.style.width = Length.Percent(fill * 100f);
+            _calibHeight.SetEnabled(!_calib.Busy);
+            _calibCard.EnableInClassList("calib--busy", _calib.Busy);
+            _calibCard.EnableInClassList("calib--done", st == CameraCalibrator.Step.Done && _calibNote.Length == 0);
+            _calibCard.EnableInClassList("calib--failed", st == CameraCalibrator.Step.Failed || (_calibNote.Length > 0 && !_calib.Busy));
+        }
+
+        // QR 다시 그리기 (#172): 글자(주소 + 확인 번호)가 바뀐 때만. 그림은 B의 QrTexture가 만든다
+        void ShowQr(string text)
+        {
+            if (_qr == null || text == _qrShown) return;
+            _qrShown = text;
+            if (_qrTex != null) { Destroy(_qrTex); _qrTex = null; }
+            if (text.Length > 0) _qrTex = QrTexture.Make(text);
+            bool ok = _qrTex != null;
+            _qr.EnableInClassList("qr-box--live", ok);
+            _qr.style.backgroundImage = ok ? new StyleBackground(_qrTex) : new StyleBackground(StyleKeyword.None);
+            if (_qrTitle != null)
+            {
+                _qrTitle.text = ok ? "" : "QR을 만들지 못했어요";
+                _qrTitle.style.display = ok ? DisplayStyle.None : DisplayStyle.Flex;
+            }
+            if (_qrDesc != null) _qrDesc.text = ok
+                ? "폰 앱의 노트북 찾기에서 이 QR을 찍으면 바로 연결돼요."
+                : "노트북 주소를 찾지 못했어요. 와이파이를 확인해 주세요.";
+        }
+
         void OnCodeChanged(string code)
         {
             if (_code != null) _code.text = code;
@@ -139,6 +267,8 @@ namespace Touching.App.UI
 
         void Update()
         {
+            RefreshCalib();   // 남은 시간 · 진행 막대는 매 프레임
+
             if (connect == null) return;
 
             // 막대 인형은 새 프레임이 올 때마다 (부드럽게), 글씨는 1초에 4번
@@ -175,6 +305,7 @@ namespace Touching.App.UI
             _nextRefresh = Time.unscaledTime + 0.25f;
 
             _address.text = connect.LaptopAddress.Length > 0 ? connect.LaptopAddress : "와이파이 확인";
+            ShowQr(connect.QrText);
             if (_connectHint != null)
                 _connectHint.text = !connect.RecentlyRejected() ? ConnectHintText
                     : live == 3 ? "다른 폰이 틀린 확인 번호로 붙으려고 했어요. 지금 연결된 카메라는 그대로예요."
@@ -185,6 +316,7 @@ namespace Touching.App.UI
             bool ready = withPerson == 3;
             _previewStatus.text = $"카메라 {live}대 연결됨  ·  {(ready ? "동작 인식 준비 완료" : "모든 카메라에 전신이 보이게 서 주세요")}";
             _charHint.text = ready ? "동작 인식 준비 완료" : "동작 인식 준비 중";
+            if (_charCount != null) _charCount.text = $"{live} / 3 연결";
         }
 
         void Refresh(int i, PhoneConnectPanel.CamState st, float fps, int height)
@@ -206,13 +338,25 @@ namespace Touching.App.UI
             string res = height >= 1080 ? "HD" : height > 0 ? $"{height}p" : "";
             c.Info.text = on ? $"{res} · {fps:F0} fps" : "—";
             c.Hint.style.display = c.Skeleton.HasPose ? DisplayStyle.None : DisplayStyle.Flex;
-            c.Hint.text = on ? "관절 기다리는 중" : "카메라 영상 미리보기";
+            c.Icon.style.display = c.Hint.style.display;
+            c.Icon.EnableInClassList("stick-icon--dim", st != PhoneConnectPanel.CamState.Connected);
+            // Figma 06: 상태마다 지금 할 일을 한 줄로
+            c.Hint.text = st switch
+            {
+                PhoneConnectPanel.CamState.Connected => "관절 받는 중",
+                PhoneConnectPanel.CamState.NoPerson => "전신이 보이게 서 주세요",
+                PhoneConnectPanel.CamState.NoJoints => "폰 화면에 사람이 보이게 해 주세요",
+                PhoneConnectPanel.CamState.Lost => "연결이 끊겼어요. 폰 앱을 확인해 주세요",
+                _ => "폰 앱에서 QR을 찍어 주세요",
+            };
 
             var p = _pvs[i];
             p.LiveDot.EnableInClassList("live__dot--off", !on);
             p.LiveText.text = on ? "LIVE" : PhoneConnectPanel.Label(st);
             p.Info.text = on ? $"{(height > 0 ? height + "p" : "")} · {fps:F0}fps" : "—";
             p.Hint.style.display = p.Skeleton.HasPose ? DisplayStyle.None : DisplayStyle.Flex;
+            p.Icon.style.display = p.Hint.style.display;
+            p.Icon.EnableInClassList("stick-icon--dim", !on);
         }
 
         void SetupCharacterRender()
