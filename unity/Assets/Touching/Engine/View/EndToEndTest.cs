@@ -77,48 +77,14 @@ namespace Touching.View
         /// <summary>폰 없이: 폰 3대 녹화(.tmr)를 수신기에 다시 틀고, 그 데이터로 내 캐릭터를 움직인다 (3D 계산은 실시간과 같은 코드)</summary>
         public void UseReplay()
         {
-            string path = PickRecording();
-            if (path.Length == 0) { source = "녹화 파일이 없음 (data/recordings/*.tmr)"; return; }
             var view = FindFirstObjectByType<PhoneReceiverView>();
             if (view == null) view = new GameObject("폰 수신기 (녹화 재생)").AddComponent<PhoneReceiverView>();
-            if (view.Receiver == null || !view.Receiver.StartReplay(path, true, 1.0))
+            if (!view.StartReplay(replayFile))
             {
-                source = "녹화를 틀지 못함: " + Path.GetFileName(path);
+                source = "녹화를 틀지 못함 (data/recordings/ 에 .tmr이 있는지 확인)";
                 return;
             }
             UseMocap();
-        }
-
-        string PickRecording()
-        {
-            if (!string.IsNullOrWhiteSpace(replayFile))
-            {
-                string p = replayFile.Trim();
-                if (!Path.IsPathRooted(p)) p = Path.GetFullPath(Path.Combine(Root(), p));
-                return File.Exists(p) ? p : "";
-            }
-            string dir = Path.Combine(Root(), "data", "recordings");
-            if (!Directory.Exists(dir)) return "";
-            string best = "";
-            int bestRank = -1;
-            foreach (var f in Directory.GetFiles(dir, "*.tmr"))
-            {
-                string n = Path.GetFileName(f).ToLowerInvariant();
-                if (n.Contains("fake") || n.Contains("보정")) continue;
-                int rank = n.Contains("dance") ? (n.Contains("fast") ? 1 : 2) : 0;
-                // 같은 등급이면 이름(= 찍은 시각)이 늦은 것
-                if (rank > bestRank || (rank == bestRank && string.CompareOrdinal(f, best) > 0)) { bestRank = rank; best = f; }
-            }
-            return best;
-        }
-
-        static string Root()
-        {
-#if UNITY_EDITOR
-            return Path.GetFullPath(Path.Combine(Application.dataPath, "../.."));   // 저장소 맨 위
-#else
-            return Application.persistentDataPath;
-#endif
         }
 
         /// <summary>내 캐릭터를 영상에서 뽑은 춤으로 움직인다</summary>
