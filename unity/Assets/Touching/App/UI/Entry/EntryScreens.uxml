@@ -151,6 +151,20 @@
 
             <ui:Label name="preview-status" text="—" class="preview-status" />
 
+            <!-- 카메라 위치 맞추기 (11/23 제안 07 ⑤, Figma 반영 전). 폰 3대를 세운 뒤 한 번: 키 입력 → 3초 준비 → 30초 걷기 → 계산 → 오차.
+                 기능은 B의 Engine/Triangulate/CameraCalibrator, 값은 EntryScreens.cs 가 채운다 -->
+            <ui:VisualElement name="calib" class="card calib">
+                <ui:VisualElement class="calib__text">
+                    <ui:Label text="카메라 위치 맞추기" class="tog__title" />
+                    <ui:Label name="calib-msg" text="폰 3대를 세운 뒤 한 번만. 30초 동안 구역을 구석구석 걸으며 팔을 크게 움직여요." class="calib__msg" />
+                    <ui:VisualElement class="calib__bar"><ui:VisualElement name="calib-fill" class="calib__fill" /></ui:VisualElement>
+                </ui:VisualElement>
+                <ui:Label text="키" class="calib__unit" />
+                <ui:TextField name="calib-height" value="170" max-length="3" class="field calib__height" />
+                <ui:Label text="cm" class="calib__unit" />
+                <ui:Button name="calib-btn" text="시작 (30초)" class="calib__btn" />
+            </ui:VisualElement>
+
             <!-- Figma 07: 마이크 · 영상통화 · 녹화 동의 스위치. 값은 LessonRoomScreen.cs 가 채운다 -->
             <ui:VisualElement class="pre-row">
                 <ui:VisualElement class="card tog tog--mic">

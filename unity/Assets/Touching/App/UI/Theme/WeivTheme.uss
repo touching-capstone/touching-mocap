@@ -478,6 +478,89 @@
     display: none;      /* Figma 07: 이 자리에 스위치 줄이 온다. 연결된 폰 수는 캐릭터 카드 아래 줄에 */
 }
 
+/* 카메라 위치 맞추기 카드 (제안 07 ⑤): 영상 카드 3장 아래, 스위치 줄 위 */
+.calib {
+    position: absolute;
+    left: 32px;
+    top: 640px;
+    width: 836px;
+    height: 118px;
+    padding: 0 20px;
+    flex-direction: row;
+    align-items: center;
+}
+
+.calib--done { border-color: var(--accent); }
+.calib--done .calib__msg { color: var(--accent); }
+.calib--failed .calib__msg { color: #F26D6D; }
+
+.calib__text {
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin-right: 18px;
+}
+
+.calib__msg {
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--text-muted);
+    white-space: normal;
+}
+
+.calib__bar {
+    height: 4px;
+    margin-top: 8px;
+    border-radius: 2px;
+    background-color: var(--chip);
+    overflow: hidden;
+}
+
+.calib__fill {
+    width: 0;
+    height: 100%;
+    border-radius: 2px;
+    background-color: var(--accent);
+}
+
+.calib__unit {
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+.calib__height {
+    width: 74px;
+    margin: 0 8px;
+}
+
+.calib__height > #unity-text-input {
+    height: 40px;
+    border-radius: 12px;
+    font-size: 16px;
+    -unity-text-align: middle-center;
+    -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf");
+}
+
+.calib__btn {
+    width: 150px;
+    height: 48px;
+    margin: 0 0 0 10px;
+    border-width: 0;
+    border-radius: 24px;
+    background-color: var(--accent);
+    font-size: 15px;
+    color: var(--accent-ink);
+    -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf");
+}
+
+.calib--busy .calib__btn {
+    background-color: var(--chip);
+    color: var(--text-strong);
+}
+
+.calib__btn:disabled {
+    opacity: 0.4;
+}
+
 /* Figma 07: 마이크 · 영상통화 · 녹화 동의 스위치 줄 */
 .pre-row {
     position: absolute;
