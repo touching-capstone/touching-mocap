@@ -8,7 +8,7 @@
 //   -shotAction  none | stage (3D 무대) | stage-dance (3D 무대 + 영상 춤) | dance (영상 춤만)
 //                | e2e-replay (끝까지 연결 시험 + 폰 3대 녹화 재생 + 2칸, Sandbox_C에서)
 //   -shotAt      Play 시작 뒤 찍을 시각(초), 쉼표로 여러 개 (기본 2)
-//   -shotView    (3D 무대) side = 나란히 · mine = 내 동작만 · 없으면 겹쳐      -shotRole teacher = 강사 색
+//   -shotView    (3D 무대) side = 나란히 · mine = 내 동작만 · 없으면 겹쳐      -shotRole teacher = 강사 색      -shotSource replay = 영상 춤 대신 녹화 재생
 // 결과: data/shots/<action>_<초>s_*.png (git 제외), Play 중 에러는 data/shots/errors.txt
 // 주의: -quit, -nographics를 붙이지 않는다 (그림을 그려야 하고, 끝나면 스스로 꺼진다). 창이 없어서 OnGUI 글씨·단추는 안 찍힌다 — 카메라 그림만.
 using System;
@@ -31,7 +31,7 @@ namespace Touching.EditorTools
         static readonly List<float> times = new List<float>();
         static readonly List<string> errors = new List<string>();
         static int next;
-        static bool started, e2eStarted;
+        static bool started, e2eStarted, stageStarted;
         static double startedAt;
 
         public static void Run()
@@ -97,14 +97,16 @@ namespace Touching.EditorTools
                     : "PhoneMocap 없음"));
             }
             var stage = UnityEngine.Object.FindFirstObjectByType<Touching.View.LessonStage>();
-            if (stage != null && action == "stage-dance" && stage.Current != Touching.View.LessonStage.Source.Dance && Time.timeSinceLevelLoad > 0.3f)
+            if (stage != null && action == "stage-dance" && !stageStarted && Time.timeSinceLevelLoad > 0.3f)
             {
+                stageStarted = true;
                 stage.Resize(1100, 1000);   // 창이 없어 화면 크기가 엉뚱하다 → 실제 칸과 비슷한 크기로
                 stage.UseDance();
                 string v = Arg("-shotView", "");
                 if (v == "side") stage.SetView(Touching.View.LessonStage.View.SideBySide);
                 else if (v == "mine") stage.SetView(Touching.View.LessonStage.View.MineOnly);
                 if (Arg("-shotRole", "") == "teacher") stage.SetRole(true);
+                if (Arg("-shotSource", "") == "replay") Debug.Log("[PlayShot] 무대 녹화 재생: " + stage.UseReplay());
             }
             if (next >= times.Count) { Finish(errors.Count > 0 ? 1 : 0, "끝"); return; }
             if (Time.timeSinceLevelLoad < times[next]) return;

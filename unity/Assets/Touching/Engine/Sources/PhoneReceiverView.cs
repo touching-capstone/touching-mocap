@@ -94,6 +94,51 @@ namespace Touching.Sources
             Receiver = null;
         }
 
+        // ---- 다시 틀기 (Play 중에 켜고 끄기) ----
+
+        /// <summary>
+        /// 폰 대신 녹화(.tmr)를 튼다 (폰 받기는 멈춘다). file이 비면 녹화 폴더에서 고른다: 이름에 dance가 있고 fast가 없는 것 먼저, 같으면 가장 최근 것.
+        /// 파일이 없거나 못 읽으면 false
+        /// </summary>
+        public bool StartReplay(string file = null)
+        {
+            if (Receiver == null) return false;
+            string path = PickRecording(file);
+            if (path.Length == 0) return false;
+            if (Receiver.Recording) StopRecording();
+            return Receiver.StartReplay(path, replayLoop, replaySpeed);
+        }
+
+        /// <summary>다시 틀기를 끝내고 폰을 다시 받는다 (폰은 스스로 다시 인사한다)</summary>
+        public bool StopReplay()
+        {
+            if (Receiver == null || !Receiver.Replaying) return false;
+            return Receiver.Start(port);
+        }
+
+        /// <summary>다시 틀 녹화 파일 고르기. file이 있으면 그 파일(저장소 맨 위 기준 경로도 됨), 없으면 녹화 폴더에서. 못 찾으면 빈 문자열</summary>
+        public string PickRecording(string file = null)
+        {
+            if (!string.IsNullOrWhiteSpace(file))
+            {
+                string p = ResolvePath(file.Trim());
+                return File.Exists(p) ? p : "";
+            }
+            string dir = RecordFolder();
+            if (!Directory.Exists(dir)) return "";
+            string best = "";
+            int bestRank = -1;
+            foreach (var f in Directory.GetFiles(dir, "*.tmr"))
+            {
+                string n = Path.GetFileName(f).ToLowerInvariant();
+                if (n.Contains("fake") || n.Contains("보정")) continue;
+                int rank = n.Contains("dance") ? (n.Contains("fast") ? 1 : 2) : 0;
+                // 같은 등급이면 이름(= 찍은 시각)이 늦은 것
+                if (rank > bestRank || (rank == bestRank && string.CompareOrdinal(f, best) > 0)) { bestRank = rank; best = f; }
+            }
+            return best;
+        }
+
         // ---- 녹화 ----
 
         /// <summary>저장 폴더 (없으면 녹화를 시작할 때 만든다)</summary>

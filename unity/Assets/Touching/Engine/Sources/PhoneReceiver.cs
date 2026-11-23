@@ -166,6 +166,10 @@ namespace Touching.Sources
             public int WinFrames, WinLat, WinLost;
             public double WinLatSum, WinLatMin, WinProcSum;
             public PhoneCamStatus S;
+            // 미리보기용: 폰이 놓인 방향 (0 그대로 · 1 · 2 · 3 = 90°씩 돌림). 사람 몸통 방향으로 추정한다
+            public int Turn, TurnCandidate, TurnVotes;
+            public bool HasTurn;
+            public uint TurnSeq;
         }
 
         readonly Cam[] cams = new Cam[MaxCams];
@@ -379,8 +383,84 @@ namespace Touching.Sources
             {
                 if (!c.HasLatest) return false;
                 into.CopyFrom(c.Latest);
+                if (PeekUpright)
+                {
+                    UpdateTurn(c, into);
+                    Upright(into, c.Turn);
+                }
                 return true;
             }
+        }
+
+        /// <summary>TryPeek와 같지만 돌리지 않고 폰이 보낸 좌표 그대로 준다 (센서 기준)</summary>
+        public bool TryPeekRaw(int cam, Frame2D into)
+        {
+            if ((uint)cam >= MaxCams) return false;
+            var c = cams[cam];
+            lock (gate)
+            {
+                if (!c.HasLatest) return false;
+                into.CopyFrom(c.Latest);
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// TryPeek가 주는 2D를 "사람이 서 있는 방향이 위"가 되게 90° 단위로 돌려서 준다 (기본 켬).
+        /// 폰은 관절을 늘 센서 기준(가로 1920×1440)으로 보내고 폰이 놓인 방향은 패킷에 없다 → 세로로 세운 폰은 미리보기에서 사람이 누워 보인다.
+        /// 3D 계산(TryTake)과 녹화에는 영향이 없다. 보기만 하는 화면용
+        /// </summary>
+        public bool PeekUpright = true;
+
+        /// <summary>이 카메라를 미리보기에서 몇 번 돌려 보여 주는가 (0~3, 한 번 = 시계 방향 90°). PeekUpright가 꺼져 있어도 추정값은 TryPeek 때 갱신된다</summary>
+        public int PreviewTurn(int cam) => (uint)cam < MaxCams ? cams[cam].Turn : 0;
+
+        const int LSh = 5, RSh = 6, LHip = 11, RHip = 12;   // COCO 몸 17점
+        const float TurnMinScore = 0.3f;
+        const int TurnVotesToSwitch = 12;                    // 같은 방향이 이만큼 이어져야 바꾼다 (허리를 숙이거나 눕는 동작에 흔들리지 않게)
+
+        // 몸통(어깨 가운데 → 골반 가운데)이 화면 아래를 향하도록 돌리는 횟수를 정한다. gate 안에서 부른다
+        static void UpdateTurn(Cam c, Frame2D f)
+        {
+            if (c.HasTurn && f.Seq == c.TurnSeq) return;     // 같은 프레임을 여러 번 보는 것은 한 표
+            c.TurnSeq = f.Seq;
+            var k = f.Kp;
+            if (!f.PersonFound || k[LSh * 3 + 2] < TurnMinScore || k[RSh * 3 + 2] < TurnMinScore
+                || k[LHip * 3 + 2] < TurnMinScore || k[RHip * 3 + 2] < TurnMinScore) return;
+            float dx = (k[LHip * 3] + k[RHip * 3]) * 0.5f - (k[LSh * 3] + k[RSh * 3]) * 0.5f;
+            float dy = (k[LHip * 3 + 1] + k[RHip * 3 + 1]) * 0.5f - (k[LSh * 3 + 1] + k[RSh * 3 + 1]) * 0.5f;
+            float ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+            int want;
+            if (ay >= ax * 1.5f) want = dy > 0 ? 0 : 2;       // 이미 서 있음 / 거꾸로
+            else if (ax >= ay * 1.5f) want = dx > 0 ? 1 : 3;  // 몸통이 오른쪽 / 왼쪽을 향해 누움
+            else return;                                      // 비스듬하면 판단하지 않는다
+            if (!c.HasTurn) { c.Turn = want; c.HasTurn = true; c.TurnVotes = 0; return; }
+            if (want == c.Turn) { c.TurnVotes = 0; return; }
+            if (want != c.TurnCandidate) { c.TurnCandidate = want; c.TurnVotes = 1; return; }
+            if (++c.TurnVotes >= TurnVotesToSwitch) { c.Turn = want; c.TurnVotes = 0; }
+        }
+
+        // 좌표(x 오른쪽, y 아래)를 turn번 돌린다. 1 = 오른쪽을 향하던 것이 아래를 향하게, 3 = 왼쪽을 향하던 것이 아래를 향하게, 2 = 뒤집기
+        static void Upright(Frame2D f, int turn)
+        {
+            if (turn == 0) return;
+            float w = f.Width, h = f.Height;
+            var k = f.Kp;
+            for (int i = 0; i < Frame2D.Keypoints; i++)
+            {
+                float x = k[i * 3], y = k[i * 3 + 1];
+                if (turn == 1) { k[i * 3] = h - y; k[i * 3 + 1] = x; }
+                else if (turn == 3) { k[i * 3] = y; k[i * 3 + 1] = w - x; }
+                else { k[i * 3] = w - x; k[i * 3 + 1] = h - y; }
+            }
+            if (turn != 2)
+            {
+                int t = f.Width; f.Width = f.Height; f.Height = t;
+                float fx = f.Fx; f.Fx = f.Fy; f.Fy = fx;
+                float cx = f.Cx, cy = f.Cy;
+                if (turn == 1) { f.Cx = h - cy; f.Cy = cx; } else { f.Cx = cy; f.Cy = w - cx; }
+            }
+            else { f.Cx = w - f.Cx; f.Cy = h - f.Cy; }
         }
 
         public void GetStatus(int cam, ref PhoneCamStatus s)
@@ -636,6 +716,7 @@ namespace Touching.Sources
             c.WinFrames = c.WinLat = c.WinLost = 0; c.WinLatSum = c.WinLatMin = c.WinProcSum = 0;
             c.S = default(PhoneCamStatus);
             c.S.LatencyAvgMs = c.S.LatencyMinMs = -1f;
+            c.Turn = c.TurnCandidate = c.TurnVotes = 0; c.HasTurn = false; c.TurnSeq = 0;
         }
 
         static long ReadI64(byte[] b, int o)
