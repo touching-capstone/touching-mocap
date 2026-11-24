@@ -41,3 +41,4 @@
 | 0013 | [노트북 앱 화면은 UI Toolkit (UXML + USS), 디자인 값은 Figma에서 읽어 그대로](0013-desktop-ui-toolkit.md) | 확정 |
 | 0015 | [영상통화 음성도 정면 폰 마이크로: 폰 → 내 노트북(TCP 9872) → LiveKit](0015-phone-mic-call-audio.md) | **보류** (12/4까지는 노트북 마이크, 12/4 뒤 선택) |
 | 0016 | [영상 → 3D는 MediaPipe로, 미리 변환해서 재생한다](0016-video-to-3d-mediapipe.md) | 시험 중 (#162, 11/24 멘토링 뒤 확정) |
+| 0017 | [한 카메라만 본 몸 관절은 시선 + 뼈 길이로 채운다](0017-single-view-fill.md) | 시험 중 (Unity 재생 확인 후) |
