@@ -74,7 +74,7 @@ namespace Touching.Core
                 case HelloResult.WrongCode: return "확인 번호가 달라요. 노트북 화면의 번호를 다시 확인해 주세요";
                 case HelloResult.CamInUse: return "이 카메라 번호는 다른 폰이 쓰고 있어요. 다른 번호를 골라 주세요";
                 case HelloResult.WrongRoom: return "방 번호가 달라요";
-                case HelloResult.BadCam: return "카메라 번호는 1, 2, 3 중에서 골라 주세요";
+                case HelloResult.BadCam: return "카메라 번호는 1~7 중에서 골라 주세요";
                 case HelloResult.SessionEnded: return "노트북과 다시 연결하는 중이에요";
                 case HelloResult.VersionMismatch: return "폰 앱과 노트북 앱의 버전이 달라요. 둘 다 최신으로 맞춰 주세요";
                 default: return "연결하지 못했어요 (" + (int)r + ")";

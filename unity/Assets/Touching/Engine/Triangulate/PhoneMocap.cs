@@ -1,7 +1,7 @@
 // 폰 3대의 2D → 실시간 3D → 17관절 → 캐릭터 (#39)
 //
 // 흐름: PhoneReceiver(폰 UDP 또는 녹화 다시 틀기) → FrameBundler(같은 순간으로 묶기) → Triangulator(133점 3D)
-//       → MocapJoints(133 → 17관절, 빈 관절 유지·길이 검사) → 떨림 줄이기 → PoseFrame → RemoteAvatar
+//       → SingleViewFill(한 카메라만 본 몸 관절을 뼈 길이로 채움) → MocapJoints(133 → 17관절, 빈 관절 유지·길이 검사) → 떨림 줄이기 → PoseFrame → RemoteAvatar
 // RemoteAvatar는 상대에게 보낼 "내 캐릭터"와 같은 것이라, 여기에 넣으면 LiveKit 전송(App)까지 그대로 이어진다.
 //
 // 사용법
@@ -35,6 +35,12 @@ namespace Touching.Triangulate
         [Tooltip("점을 푸는 카메라 조합이 바뀔 때(한 대가 잠깐 빠짐) 위치가 뚝 끊기지 않게 이 시간에 걸쳐 넘긴다 (초). 0이면 끔")]
         [Range(0f, 2f)] public float switchBlendSec = 0.5f;
 
+        [Header("빈 관절 채우기")]
+        [Tooltip("카메라 한 대만 본 몸 관절을 그 카메라 시선 + 뼈 길이로 채운다 (#141). 끄면 그 관절은 직전 값에 멈춘다")]
+        public bool singleViewFill = true;
+        [Tooltip("채운 점이 직전 자세에서 이보다 멀면 쓰지 않는다 (m). 녹화로 정한 값 0.12")]
+        [Range(0.05f, 0.5f)] public float fillGuard = 0.12f;
+
         [Header("떨림 줄이기 (One Euro)")]
         public bool smooth = true;
         [Tooltip("낮을수록 가만히 있을 때 덜 떨리지만 느리게 따라온다 (Hz)")]
@@ -50,6 +56,8 @@ namespace Touching.Triangulate
         public int bodyPoints;
         [Tooltip("다시 비춘 오차 평균 (px)")]
         public float errorPx;
+        [Tooltip("한 카메라 + 뼈 길이로 채운 몸 관절 수 (17개 중)")]
+        public int filledJoints;
         [Tooltip("못 잡아 이전 값을 유지 중인 관절 수 (17개 중)")]
         public int heldJoints;
         [Tooltip("1초에 만든 3D 자세 수")]
@@ -73,6 +81,7 @@ namespace Touching.Triangulate
         readonly CameraRig rig = new CameraRig();
         readonly FrameBundler bundler = new FrameBundler();
         readonly Triangulator tri = new Triangulator();
+        readonly SingleViewFill fill = new SingleViewFill();
         readonly ViewSwitchBlend blend = new ViewSwitchBlend(Frame2D.Keypoints);
         readonly Frame2D take = new Frame2D();
         readonly float[] xyz = new float[K * 3];
@@ -112,6 +121,7 @@ namespace Touching.Triangulate
             for (int i = 0; i < filters.Length; i++) filters[i] = new OneEuro();
             bundler.Reset();
             blend.Reset();
+            fill.Reset();
             hasPrev = false;
             LoadCameras();
             if (target == null && nextTarget != null) target = nextTarget;   // AddTo로 붙인 경우
@@ -215,6 +225,9 @@ namespace Touching.Triangulate
             int body = 0, solved = 0;
             double errSum = 0;
             blend.Tau = switchBlendSec;
+            if (lastTime > 0 && time - lastTime > 0.5) fill.ForgetPose();   // 오래 끊겼으면 직전 자세로 고르지 않는다
+            fill.Guard = fillGuard;
+            fill.Begin();
             for (int k = 0; k < K; k++)
             {
                 tri.Begin();
@@ -226,6 +239,7 @@ namespace Touching.Triangulate
                     float s = v.Kp[k * 3 + 2];
                     if (s < minScore) continue;
                     tri.Add(pose, v.Kp[k * 3], v.Kp[k * 3 + 1], v.Fx, v.Fy, v.Cx, v.Cy, s, cam);
+                    if (k < SingleViewFill.Body) fill.Offer(k, pose, v.Kp[k * 3], v.Kp[k * 3 + 1], v.Fx, v.Fy, v.Cx, v.Cy, s);
                 }
                 bool ok = tri.Solve(maxErrorPx, out double x, out double y, out double z, out double e, out int used);
                 blend.Apply(k, tri, ok, time, ref x, ref y, ref z);
@@ -238,6 +252,7 @@ namespace Touching.Triangulate
                 else xyz[k * 3] = xyz[k * 3 + 1] = xyz[k * 3 + 2] = float.NaN;
             }
             bodyPoints = body;
+            filledJoints = singleViewFill ? fill.Fill(xyz) : 0;
             errorPx = solved > 0 ? (float)(errSum / solved) : 0f;
 
             if (!MocapJoints.To17(layout, xyz, hasPrev ? prev : null, cur, held)) return;   // 아직 어깨·골반이 안 잡힘
@@ -298,7 +313,7 @@ namespace Touching.Triangulate
         {
             if (view == null || !view.showOnScreen) return;
             string text = "폰 3D · " + status + "\n카메라 " + cameras + "대 · 몸 " + bodyPoints + "/17점 · 오차 " + errorPx.ToString("F1")
-                          + "px · 유지 " + heldJoints + " · " + fps.ToString("F0") + "fps";
+                          + "px · 채움 " + filledJoints + " · 유지 " + heldJoints + " · " + fps.ToString("F0") + "fps";
             var style = GUI.skin.label;
             int old = style.fontSize; var oldAlign = style.alignment;
             style.fontSize = 15; style.alignment = TextAnchor.UpperRight;
