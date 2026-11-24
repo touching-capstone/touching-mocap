@@ -2,7 +2,7 @@
 numpy · opencv · scipy 필요 (.venv). 녹화·결과는 커밋하지 않는다.
 
   # 조합별 비교 (기준 = 녹화의 모든 카메라). --sets를 안 주면 전체 + 한 대씩 뺀 조합
-  .venv/bin/python tools/camera_count.py compare <녹화.tmr> <보정.cameras.json> --sets 1,2,3 1,4 2,3
+  .venv/bin/python tools/camera_count.py compare <녹화.tmr> <보정.cameras.json> --sets 1,2,3 1,2 2,3
   # 1대(영상 → 3D CSV, tools/video_to_3d.py 결과)도 같은 표에. 시간은 무릎 각도로 자동으로 맞춘다
   .venv/bin/python tools/camera_count.py compare <녹화.tmr> <보정.json> --csv data/video3d/webcam_dance.csv
   # 실시간 확인용: 보정 파일에서 일부 카메라만 남긴 파일 → Unity PhoneMocap의 Cameras File에 넣으면 그 카메라만으로 3D
@@ -12,6 +12,8 @@ numpy · opencv · scipy 필요 (.venv). 녹화·결과는 커밋하지 않는�
 - 풀린 비율: 몸 17관절 × 프레임 중 3D가 나온 비율. 카메라가 줄면 가장 먼저 이것이 줄어든다 (11/25: 2대는 정밀도보다 풀리는 관절 수를 잃는다)
 - 위치 차이: 기준(모든 카메라)과의 거리 중앙값 · 95% (cm). 정답과의 오차가 아니다 (정답은 슈트 녹화가 있을 때)
 - 각도 차이: 무릎·팔꿈치·골반·어깨 각도의 평균 차이 (°). 크기·좌표계와 상관없어서 1대 CSV와도 비교된다
+- 남은 카메라 검사: 조합에 안 쓴 카메라가 자신 있게(신뢰도 0.5) 본 관절의 시선에서 3D 점이 떨어진 거리 (cm).
+  정답 없이도 회차 · 배치가 다른 조합끼리 비교된다. 깊이 방향 틀림은 못 잡으므로 실제 오차의 아래쪽 값
 - 채우기: 엔진 SingleViewFill(결정 0017)과 같은 규칙 (한 카메라만 본 관절 = 시선 + 뼈 길이, 직전 자세 없으면 비움, 0.12m 넘게 벗어나면 버림)
 - 엔진의 떨림 거르기(One Euro)와 직전 값 유지는 하지 않는다 (빈 칸은 빈 칸으로 센다)
 """
@@ -208,7 +210,23 @@ def find_offset(T, Aref, tc, Ac, span=60.0, step=1 / 60):
     return best[1], best[0]
 
 
-def row(name, X, Aref, Xref=None):
+def holdout(X, xy, sc, P, cams, min_score=0.5):
+    """계산에 안 쓴 카메라로 검사: 그 카메라가 자신 있게(min_score) 본 관절의 시선에서 3D 점이 떨어진 거리 (m).
+    정답 없이도 조합끼리 비교할 수 있다. 시선 방향(깊이)의 틀림은 못 잡으므로 실제 오차의 아래쪽 값"""
+    out = []
+    for c in cams:
+        C = -P[c][:, :3].T @ P[c][:, 3]
+        d = np.concatenate([xy[c], np.ones(xy[c].shape[:2] + (1,))], axis=2) @ P[c][:, :3]   # Rᵀ [x y 1]
+        d /= np.linalg.norm(d, axis=2, keepdims=True)
+        w = X - C
+        perp = w - np.sum(w * d, axis=2, keepdims=True) * d
+        e = np.linalg.norm(perp, axis=2)
+        ok = np.isfinite(e) & (sc[c] >= min_score)
+        out.append(e[ok])
+    return np.concatenate(out) if out else np.array([])
+
+
+def row(name, X, Aref, Xref=None, check=None):
     rate = 100 * np.mean(np.isfinite(X[..., 0]))
     A = angles(X)
     d = np.concatenate([np.abs(A[k] - Aref[k]) for k in ANGLES])
@@ -220,7 +238,10 @@ def row(name, X, Aref, Xref=None):
         e = e[np.isfinite(e)] * 100
         if len(e):
             pos = f"{np.median(e):5.1f} / {np.percentile(e, 95):5.1f}cm"
-    print(f"  {name:<22}{rate:6.1f}%   {pos}   {ang}")
+    chk = ""
+    if check is not None and len(check):
+        chk = f"   {np.median(check) * 100:5.1f} / {np.percentile(check, 95) * 100:5.1f}cm"
+    print(f"  {name:<22}{rate:6.1f}%   {pos}   {ang}{chk}")
 
 
 def cmd_compare(a):
@@ -239,16 +260,18 @@ def cmd_compare(a):
     Xref = fill(solve(xy, sc, P, f, ids), xy, sc, P, ids)
     Aref = angles(Xref)
     print(f"\n## {os.path.basename(a.recording)}  ({T[-1]:.0f}초) · 기준 = 카메라 {ids} 전부 + 채우기")
-    print(f"  {'조합':<22}{'풀린 비율':>7}   {'위치 차이 중앙/95%':>16}   {'각도 차이':>6}")
+    print(f"  {'조합':<22}{'풀린 비율':>7}   {'위치 차이 중앙/95%':>16}   {'각도 차이':>6}   {'남은 카메라 검사 중앙/95%':>18}")
     for s in sets:
         bad = [c for c in s if c not in ids]
         if bad:
             print(f"  {str(list(s)):<22}  카메라 {bad} 없음")
             continue
+        rest = [c for c in ids if c not in s]
         X0 = solve(xy, sc, P, f, list(s))
-        row(f"{len(s)}대 {list(s)}", X0, Aref, Xref)
+        row(f"{len(s)}대 {list(s)}", X0, Aref, Xref, holdout(X0, xy, sc, P, rest))
         if not a.no_fill:
-            row(f"{len(s)}대 {list(s)} + 채우기", fill(X0, xy, sc, P, list(s)), Aref, Xref)
+            X1 = fill(X0, xy, sc, P, list(s))
+            row(f"{len(s)}대 {list(s)} + 채우기", X1, Aref, Xref, holdout(X1, xy, sc, P, rest))
     for path in a.csv or []:
         tc, Xc = read_csv(path)
         Ac = angles(Xc)
