@@ -82,6 +82,13 @@
 - 틀린 인사에는 1초에 5번까지만 답한다. 인사는 녹화(1-3)에 적지 않는다
 - 시험: `python3 tools/fake_phone.py --cams 1,2,3 --code 1234`
 
+### 1-5. 폰 영상 (TCP 9871) — 폰 앱 → 내 노트북 ([결정 0009](../../docs/decisions/0009-phone-video-preview-call.md) · [0019](../../docs/decisions/0019-phone-video-receive-experiment-save.md))
+관절(UDP 9870)과 다른 통로. 폰이 노트북으로 연결한다. 인사(1-4)로 승인된 폰만 받는다.
+- 한 장: uint 길이 n(= 9 + JPEG 길이) · double 찍은 시각(노트북 시계, 초 = Frame2D.Time과 같은 값) · byte 카메라 번호 · JPEG. 리틀 엔디언
+- 폰은 가장 최근 장만 보낸다(밀리면 버림). 노트북은 카메라마다 마지막 한 장만 메모리에 둔다. **저장하지 않는다**
+- 보내는 코드: 폰 `Phone/Net/VideoSender.cs` · 받는 코드: `Engine/Sources/PhoneVideoReceiver.cs`
+- 실험용 예외 `.front.vid` (`data/recordings/`, git 제외): `'TVID'` + 반복 [uint JPEG 길이 · double 찍은 시각 · JPEG]. 실험 녹화 화면에서 녹화하는 동안 정면 폰(1번)만. 읽기 `tools/front_video.py`
+
 ### 2. 카메라 위치 파일 `.cameras.json` — 보정 결과 (#37, #39) — **v1**
 `tools/calibrate.py`가 보정용 녹화(1-3)로 만들고, Unity의 `Engine/Triangulate/PhoneMocap`이 읽는다. `data/`(git 제외)에 둔다.
 ```
