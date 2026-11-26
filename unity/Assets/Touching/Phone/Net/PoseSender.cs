@@ -113,8 +113,18 @@ namespace Touching.Phone.Net
         /// <summary>마지막 오류 (주소 형식 등, 화면 표시용)</summary>
         public string LastError => _lastError;
 
-        /// <summary>카메라 번호 → 자리 이름 (1 정면 · 2 왼쪽 뒤 · 3 오른쪽 뒤, 결정 0009)</summary>
-        public static string CamName(int cam) => cam == 1 ? "정면" : cam == 2 ? "왼쪽 뒤" : cam == 3 ? "오른쪽 뒤" : "";
+        /// <summary>
+        /// 고를 수 있는 카메라 번호 1~MaxCam. 1~3은 기본 배치(결정 0009), 4는 카메라 수 실험의 오른앞 45° (#189,
+        /// docs/experiments/2026-11-26-camera-count.md). 노트북(엔진·녹화)은 1~7번까지 받는다.
+        /// 5번(왼앞)이 필요하면 MaxCam을 5로 올리고 CamName에 5 => "왼쪽 앞"을 더한다
+        /// </summary>
+        public const int MaxCam = 4;
+
+        /// <summary>카메라 번호 → 자리 이름 (1 정면 · 2 왼쪽 뒤 · 3 오른쪽 뒤 · 4 오른쪽 앞)</summary>
+        public static string CamName(int cam) => cam switch
+        {
+            1 => "정면", 2 => "왼쪽 뒤", 3 => "오른쪽 뒤", 4 => "오른쪽 앞", _ => "",
+        };
 
         /// <summary>
         /// #178 사용자 화면(07)에서 카메라 자리 고르기: 저장하고, 노트북 주소가 있으면 바로 인사부터 (다시) 시작.
@@ -122,7 +132,7 @@ namespace Touching.Phone.Net
         /// </summary>
         public bool ChooseCam(int cam)
         {
-            if (cam < 1 || cam > 3) return false;
+            if (cam < 1 || cam > MaxCam) return false;
             _cam = cam;
             PlayerPrefs.SetInt("touching.cam", cam);
             PlayerPrefs.Save();
@@ -319,7 +329,7 @@ namespace Touching.Phone.Net
             if (result == HelloResult.Ok)
             {
                 _session = session;
-                if (cam >= 1 && cam <= 3) _cam = cam;   // 노트북이 확정한 번호
+                if (cam >= 1 && cam <= MaxCam) _cam = cam;   // 노트북이 확정한 번호
                 _link = (int)LinkState.Joined;
                 Debug.Log($"[PoseSender] 인사 승인 · 카메라 {_cam} · 세션 {session}");
             }
@@ -395,12 +405,12 @@ namespace Touching.Phone.Net
             GUI.Label(new Rect(x, y + 74, 230, 60), "확인 번호", label);
             _code = GUI.TextField(new Rect(x + 230, y + 74, 200, 64), _code, 9, field);
             GUI.Label(new Rect(x + 450, y + 74, w - 450, 60), "노트북 화면의 4자리", label);
-            for (int c = 1; c <= 3; c++)
+            for (int c = 1; c <= MaxCam; c++)
             {
-                string name = c == 1 ? "1 정면" : c == 2 ? "2 왼쪽 뒤" : "3 오른쪽 뒤";
+                string name = c + " " + CamName(c).Replace("쪽 ", "");    // 1 정면 · 2 왼뒤 · 3 오른뒤 · 4 오른앞 (한 줄에 들어가게)
                 var s = new GUIStyle(btn);
                 if (_cam == c) s.normal.textColor = Color.green;
-                if (GUI.Button(new Rect(x + (c - 1) * (w / 3), y + 148, w / 3 - 8, 70), name, s)) _cam = c;
+                if (GUI.Button(new Rect(x + (c - 1) * (w / MaxCam), y + 148, w / MaxCam - 8, 70), name, s)) _cam = c;
             }
             GUI.enabled = true;
             if (GUI.Button(new Rect(x, y + 228, w, 70), _running ? "■ 보내기 멈춤" : "▶ 노트북으로 보내기 시작", btn))
