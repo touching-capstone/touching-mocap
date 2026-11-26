@@ -369,8 +369,10 @@ namespace Touching.Phone.UI
             _picker.Add(dim);
             Click(dim, ClosePicker);
 
+            // 줄 수 = PoseSender.MaxCam (#189: 4번은 카메라 수 실험의 오른앞 45°). 4줄이면 높이 330 → 가로 화면 393에도 들어감
             const float w = 330, rowH = 54, gap = 8, top = 72;
-            float h = top + 3 * rowH + 2 * gap + 18;
+            const int n = PoseSender.MaxCam;
+            float h = top + n * rowH + (n - 1) * gap + 18;
             var sheet = new VisualElement { pickingMode = PickingMode.Position };  // 창 안을 눌러도 닫히지 않게 (dim과 형제)
             sheet.style.position = Position.Absolute;
             sheet.style.width = w; sheet.style.height = h;
@@ -383,7 +385,7 @@ namespace Touching.Phone.UI
             T(sheet, 22, 20, "내 카메라 자리", "m", 15.5f, Ink2, -0.18f);
             T(sheet, 22, 44, "이 폰이 노트북에서 몇 번 카메라인지 골라 주세요", "r", 10.5f, Dim, -0.12f);
             int cur = _sender.Cam;
-            for (int c = 1; c <= 3; c++)
+            for (int c = 1; c <= n; c++)
             {
                 int cam = c;
                 bool on = cam == cur;
