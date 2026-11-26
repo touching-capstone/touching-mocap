@@ -1,0 +1,8 @@
+{"rows": [
+  {"name": "3대 정면 · 왼옆 104° · 오른뒤 124°", "round": "C", "cams": [1, 2, 3]},
+  {"name": "2대 정면 + 왼옆", "round": "C", "cams": [1, 2]},
+  {"name": "2대 정면 + 오른뒤", "round": "C", "cams": [1, 3]},
+  {"name": "2대 왼옆 + 오른뒤 (정면 빠짐)", "round": "C", "cams": [2, 3]}],
+ "webcam_round": null, "one_rounds": ["C"],
+ "rate_motions": ["dance", "sit", "turn"], "detail_motion": "dance",
+ "angle_motions": ["T", "squat", "reach", "turn", "sit", "dance"]}

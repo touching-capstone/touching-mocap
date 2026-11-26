@@ -40,6 +40,8 @@ namespace Touching.Triangulate
         public bool singleViewFill = true;
         [Tooltip("채운 점이 직전 자세에서 이보다 멀면 쓰지 않는다 (m). 녹화로 정한 값 0.12")]
         [Range(0.05f, 0.5f)] public float fillGuard = 0.12f;
+        [Tooltip("3D 계산에서 뺄 카메라 (비트 = 카메라 번호, 예: 1<<2 = 폰 2). 수신 · 녹화는 그대로 — 대수 비교 · 데모용")]
+        public int skipCams;
 
         [Header("떨림 줄이기 (One Euro)")]
         public bool smooth = true;
@@ -235,7 +237,7 @@ namespace Touching.Triangulate
                 {
                     var v = bundler.Views[cam];
                     var pose = rig.Get(cam);
-                    if (!v.Valid || pose == null) continue;
+                    if (!v.Valid || pose == null || (skipCams >> cam & 1) != 0) continue;
                     float s = v.Kp[k * 3 + 2];
                     if (s < minScore) continue;
                     tri.Add(pose, v.Kp[k * 3], v.Kp[k * 3 + 1], v.Fx, v.Fy, v.Cx, v.Cy, s, cam);
