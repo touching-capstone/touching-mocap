@@ -74,45 +74,75 @@ def frames_to_mp4(folder, fps=30):
     print(f"→ {out}  ({len(files)}장 · {len(files) / fps:.1f}초 · {w}×{h})")
 
 
-def compose_unity(folder, skel_only=2.0, fade=1.5):
-    """Unity CompareRender가 뽑은 캐릭터 PNG + 뼈 위치(bones.jsonl) → 최종 비교 영상.
-    처음 skel_only초는 스켈레톤만 → fade초 동안 캐릭터가 입혀짐 → 그 뒤 캐릭터 + 옅은 스켈레톤. 1 · 2대 칸에 3대 고스트(회색)"""
+MOTION_TITLE = {
+    "squat": ("스쿼트", "몸이 앞뒤 · 위아래로 움직이는 동작"),
+    "reach": ("팔 뻗기", "팔이 카메라 쪽으로 오갈 때"),
+    "turn": ("돌기", "몸이 카메라를 번갈아 가릴 때"),
+    "sit": ("앉기", "몸이 접힐 때"),
+    "dance": ("춤", "전체 동작"),
+    "T": ("T자세", "기본 자세"),
+    "fast": ("빠른 춤", "빠른 동작"),
+}
+
+
+def load_unity(folder):
     import json
     folder = folder.rstrip("/")
     m = re.match(r"unity_([A-Za-z])_(\w+)$", os.path.basename(folder))
     if not m:
-        sys.exit("폴더 이름이 unity_<회차>_<동작> 이 아니다")
+        sys.exit(f"폴더 이름이 unity_<회차>_<동작> 이 아니다: {folder}")
     r, mo = m.group(1), m.group(2)
     meta = json.load(open(os.path.join(os.path.dirname(folder), "compare", f"{r}_{mo}", "meta.json"), encoding="utf-8"))
     rows = [json.loads(l) for l in open(os.path.join(folder, "bones.jsonl"), encoding="utf-8") if l.strip()]
     frames = read_vid(meta["front_video"]) if meta.get("front_video") and os.path.exists(meta["front_video"]) else []
+    return folder, r, mo, meta, rows, frames
+
+
+def draw_unity(wr, folder, r, mo, meta, rows, frames, t_from=0.0, t_to=None, effect_at=0.0, skel_only=2.0, fade=1.5):
+    """Unity가 뽑은 캐릭터 PNG + 뼈 위치 → 화면. 칸 = 사람 · 1대 · 2대 · (3대) · 기준(N대).
+    effect_at부터 skel_only초는 스켈레톤만 → fade초 동안 캐릭터가 입혀진다 (None이면 처음부터 캐릭터)"""
+    N = int(meta.get("n", 3))
     vtimes = np.array([t for t, _ in frames]) if frames else None
-    out = folder + ".mp4"
-    wr = cv2.VideoWriter(out, cv2.VideoWriter_fourcc(*"mp4v"), FPS, (W, H))
-    f_title, f_head, f_small = font(34, True), font(26, True), font(21)
-    top, bottom = 90, 150
-    pw = (W - 50) // 4
-    panels = [(10 + i * (pw + 10), top, pw, H - top - bottom) for i in range(4)]
+    f_title, f_head, f_small = font(34, True), font(24 if N == 4 else 26, True), font(19 if N == 4 else 21)
+    top, bottom = 90, 150 if N == 3 else 176
+    cols = N + 1
+    pw = (W - 10 * (cols + 1)) // cols
+    panels = [(10 + i * (pw + 10), top, pw, H - top - bottom) for i in range(cols)]
     one = "1대 · 폰 RTMW + MotionBERT" if meta.get("one", "rtmw") == "rtmw" else "1대 · 정면 영상 + MediaPipe"
-    pair = meta.get("pair", [])
-    names = ["사람 (정면 폰 영상)", one, f"2대 {pair} · 삼각측량 + 채우기", "3대 · 삼각측량 + 채우기"]
+    if N == 4:
+        one = "1대 · 폰 2D + 공개 모델"
+    pair, triple = meta.get("pair", []), meta.get("triple", [])
     a1 = meta.get("angle1")
-    stats = ["", f"3대와 각도 {a1:.0f}°" if a1 is not None else "1대 결과 없음",
-             f"3대와 {meta['diff2_cm']:.0f}cm · {meta['angle2']:.0f}° · 풀린 관절 {meta['rate2']:.0f}%", f"기준 · 풀린 관절 {meta['rate3']:.0f}%"]
-    lost = np.array(meta.get("lost2", [0]))
+    names = ["사람 (정면 폰 영상)", one, f"2대 {pair}"] + ([f"3대 {triple}"] if N == 4 else []) + [f"{N}대 (기준)"]
+    if N == 3:
+        names[2] += " · 삼각측량 + 채우기"; names[3] = "3대 · 삼각측량 + 채우기"
+    if meta.get("labels"):
+        names = ["사람 (정면 폰 영상)"] + list(meta["labels"])
+    stats = ["", f"{N}대와 각도 {a1:.0f}°" if a1 is not None else "1대 결과 없음",
+             f"{N}대와 {meta['angle2']:.0f}° · 잡은 관절 {meta['rate2']:.0f}%"]
+    if N == 4:
+        stats += [f"4대와 {meta['angle3']:.0f}° · 잡은 관절 {meta['rate3']:.0f}%", f"잡은 관절 {meta['rate4']:.0f}%"]
+    else:
+        stats += [f"기준 · 풀린 관절 {meta['rate3']:.0f}%"]
+    lost = {2: np.array(meta.get("lost2", [0]))}
+    if N == 4:
+        lost[3] = np.array(meta.get("lost3", [0]))
     dur = max(meta["duration"], 1e-6)
+    n = 0
     for row in rows:
         i, t = row["i"], row["t"]
-        a = float(np.clip((t - skel_only) / fade, 0, 1))                 # 0 = 스켈레톤만 · 1 = 캐릭터
+        if t < t_from or (t_to is not None and t >= t_to):
+            continue
+        a = 1.0 if effect_at is None else float(np.clip((t - effect_at - skel_only) / fade, 0, 1))
         img = Image.new("RGB", (W, H), BG)
         d = ImageDraw.Draw(img, "RGBA")
-        d.text((24, 22), "같은 춤, 카메라 수만 다르게", font=f_title, fill=WHITE)
-        d.text((W - 24, 28), f"{r}회차 · {mo} · {t:5.1f}초", font=f_head, fill=DIM, anchor="ra")
+        d.text((24, 22), "같은 동작, 카메라 수만 다르게", font=f_title, fill=WHITE)
+        d.text((W - 24, 28), f"{MOTION_TITLE.get(mo, (mo,))[0]} · {t:5.1f}초", font=font(26, True), fill=DIM, anchor="ra")
         for j, (x0, y0, w0, h0) in enumerate(panels):
             d.rectangle([x0, y0, x0 + w0, y0 + h0], fill=PANEL)
-            d.text((x0 + 16, y0 + 14), names[j], font=f_head, fill=WHITE)
-            d.text((x0 + 16, y0 + h0 - 40), stats[j], font=f_small, fill=DIM)
-            bx0, by0, bw, bh = x0 + 4, y0 + 56, w0 - 8, h0 - 56 - 54
+            d.text((x0 + 14, y0 + 14), names[j], font=f_head, fill=WHITE)
+            d.text((x0 + 14, y0 + h0 - 38), stats[j], font=f_small, fill=DIM)
+            bx0, by0, bw, bh = x0 + 4, y0 + 56, w0 - 8, h0 - 56 - 50
             if j == 0:
                 if frames:
                     vi = int(np.clip(np.searchsorted(vtimes, meta["video_t0"] + t) - 1, 0, len(frames) - 1))
@@ -136,38 +166,120 @@ def compose_unity(folder, skel_only=2.0, fade=1.5):
             cx0, cy0 = int(bx0 + (bw - cw) / 2), int(by0 + (bh - chh) / 2)
             if a > 0:
                 ch = ch.resize((cw, chh))
-                cover = Image.new("RGB", (cw, chh), PANEL)
-                img.paste(Image.blend(cover, ch, a), (cx0, cy0))
+                img.paste(Image.blend(Image.new("RGB", (cw, chh), PANEL), ch, a), (cx0, cy0))
             P = lambda u, v: (cx0 + u * cw, cy0 + v * chh)
 
             def sticks(key, col, width):
                 for s_ in row.get(key, []):
                     d.line([P(s_[0], s_[1]), P(s_[2], s_[3])], fill=col, width=width)
-            if j in (1, 2):
-                sticks("g" + str(j), GHOST + (110 if a < 1 else 80,), 12)
+            if j < N:
+                sticks("g" + str(j), GHOST + (110 if a < 1 else 80,), 12)       # 기준 고스트
             sticks("s" + str(j), LIME + (int(255 * (1 - 0.65 * a)),), int(round(6 - 3 * a)))
-            if j == 2:
-                for mx, my, st_ in row.get("m", []):
-                    px, py = P(mx, my)
-                    if st_ == 2:
-                        d.ellipse([px - 9, py - 9, px + 9, py + 9], fill=RED)
-                    elif st_ == 1:
-                        d.ellipse([px - 11, py - 11, px + 11, py + 11], outline=ORANGE, width=4)
-        bx, by, bw2, bh2 = 24, H - bottom + 30, W - 48, 60
-        d.text((bx, by - 26), f"시간 줄 — 빨강 = 2대 {pair}가 놓친 관절 수 · ▲ = 지금", font=f_small, fill=DIM)
-        d.rectangle([bx, by, bx + bw2, by + bh2], fill=PANEL)
-        cols = min(len(lost), bw2)
-        for q in range(cols):
-            s0, s1 = int(q * len(lost) / cols), int((q + 1) * len(lost) / cols)
-            v = lost[s0:max(s1, s0 + 1)].max()
-            if v > 0:
-                d.line([(bx + q, by + bh2), (bx + q, by + bh2 - min(bh2, 6 + v * 8))], fill=RED)
+            for mx, my, st_ in row.get("m" + str(j), row.get("m", []) if j == 2 else []):
+                px, py = P(mx, my)
+                if st_ == 2:
+                    d.ellipse([px - 9, py - 9, px + 9, py + 9], fill=RED)
+                elif st_ == 1:
+                    d.ellipse([px - 11, py - 11, px + 11, py + 11], outline=ORANGE, width=4)
+        # 시간 줄: 대수별로 기준보다 못 잡은 관절 수
+        bx, bw2 = 150, W - 174
+        rows_t = sorted(lost)
+        rh = 60 if len(rows_t) == 1 else 34
+        by = H - bottom + (30 if len(rows_t) == 1 else 34)
+        d.text((24, by - 28), "시간 줄 — 빨강 = 기준보다 못 잡은 관절 수 · ▲ = 지금", font=f_small, fill=DIM)
+        for q_, k in enumerate(rows_t):
+            y0 = by + q_ * (rh + 6)
+            d.text((24, y0 + rh / 2), f"{k}대", font=font(21, True), fill=WHITE, anchor="lm")
+            d.rectangle([bx, y0, bx + bw2, y0 + rh], fill=PANEL)
+            L = lost[k]
+            cols_ = min(len(L), bw2)                       # 막대 수. 화면 폭 전체에 고르게 편다
+            for q in range(cols_):
+                s0, s1 = int(q * len(L) / cols_), int((q + 1) * len(L) / cols_)
+                v = L[s0:max(s1, s0 + 1)].max()
+                if v > 0:
+                    xa, xb = bx + q * bw2 / cols_, bx + (q + 1) * bw2 / cols_
+                    d.rectangle([xa, y0 + rh - min(rh, 5 + v * (rh / 8)), max(xb - 1, xa), y0 + rh], fill=RED)
         px = bx + bw2 * min(1, t / dur)
-        d.polygon([(px - 8, by + bh2 + 14), (px + 8, by + bh2 + 14), (px, by + bh2 + 2)], fill=WHITE)
-        d.text((W - 24, H - 22), "라임 = 결과 · 회색 = 3대(기준) · 주황 = 한 대만 본 관절을 채운 것 · 빨강 = 못 잡아 멈춘 관절", font=f_small, fill=DIM, anchor="rs")
+        yb = by + len(rows_t) * (rh + 6)
+        d.polygon([(px - 8, yb + 10), (px + 8, yb + 10), (px, yb - 2)], fill=WHITE)
+        d.text((W - 24, H - 14), "라임 = 결과 · 회색 = 기준 · 주황 = 한 대만 본 관절을 채운 것 · 빨강 = 못 잡아 멈춘 관절", font=font(19), fill=DIM, anchor="rs")
         wr.write(cv2.cvtColor(np.asarray(img), cv2.COLOR_RGB2BGR))
+        n += 1
+    return n
+
+
+def compose_unity(folder):
+    folder, r, mo, meta, rows, frames = load_unity(folder)
+    out = folder + ".mp4"
+    wr = cv2.VideoWriter(out, cv2.VideoWriter_fourcc(*"mp4v"), FPS, (W, H))
+    n = draw_unity(wr, folder, r, mo, meta, rows, frames)
     wr.release()
-    print(f"→ {out}  ({len(rows)}장 · {len(rows) / FPS:.1f}초)")
+    print(f"→ {out}  ({n}장 · {n / FPS:.1f}초)")
+
+
+def card(wr, lines, seconds=2.0):
+    """제목 화면. lines = [(글, 크기, 색, 굵게)]"""
+    img = Image.new("RGB", (W, H), BG)
+    d = ImageDraw.Draw(img)
+    total = sum(sz * 1.6 for _, sz, _, _ in lines)
+    y = (H - total) / 2
+    for text, sz, col, bold in lines:
+        d.text((W / 2, y + sz * 0.8), text, font=font(sz, bold), fill=col, anchor="mm")
+        y += sz * 1.6
+    fr = cv2.cvtColor(np.asarray(img), cv2.COLOR_RGB2BGR)
+    for _ in range(int(seconds * FPS)):
+        wr.write(fr)
+
+
+def image_card(wr, path, seconds=6.0):
+    """그림 한 장을 화면에 맞춰 넣는다 (흰 바탕)"""
+    im = Image.open(path).convert("RGB")
+    sc_ = min(W / im.width, H / im.height)
+    im = im.resize((int(im.width * sc_), int(im.height * sc_)))
+    img = Image.new("RGB", (W, H), (255, 255, 255))
+    img.paste(im, ((W - im.width) // 2, (H - im.height) // 2))
+    fr = cv2.cvtColor(np.asarray(img), cv2.COLOR_RGB2BGR)
+    for _ in range(int(seconds * FPS)):
+        wr.write(fr)
+
+
+def reel(round_, motions, out, base="data/results", seconds=12.0, start=3.0, chart=True, codec="avc1"):
+    """동작별 Unity 그림을 하나의 영상으로: 제목 → (동작 제목 → 구간) × n → 정리. 스켈레톤 → 캐릭터 효과는 첫 동작에만"""
+    wr = cv2.VideoWriter(out, cv2.VideoWriter_fourcc(*codec), FPS, (W, H))      # avc1 = H.264 (PowerPoint · 브라우저에서 재생됨)
+    loaded = [load_unity(os.path.join(base, f"unity_{round_}_{m}")) for m in motions]
+    N = int(loaded[0][3].get("n", 3))
+    card(wr, [("카메라 몇 대가 필요한가", 64, WHITE, True), ("", 20, DIM, False),
+              (f"같은 동작을 폰 {N}대로 한 번 찍고, 1대 · 2대 · 3대만 써서 다시 계산", 32, DIM, False),
+              (f"기준 = 폰 {N}대 전부 (정답 아님) · 회색 선 = 기준", 28, DIM, False)], 3.0)
+    chart_png = os.path.join(base, f"combos_{round_}.png")
+    if chart and os.path.exists(chart_png):
+        card(wr, [("모든 조합을 재서 대수별 가장 좋은 조합을 골랐다", 46, WHITE, True),
+                  (" · ".join(loaded[0][3].get("labels", [])[:-1]), 32, LIME, True)], 2.5)
+        image_card(wr, chart_png, 7.0)
+    total = 0
+    for idx, (folder, r, mo, meta, rows, frames) in enumerate(loaded):
+        name, sub = MOTION_TITLE.get(mo, (mo, ""))
+        a1 = meta.get("angle1")
+        nums = f"{N}대와 관절 각도 차이:  " + (f"1대 {a1:.0f}°  ·  " if a1 is not None else "") + f"2대 {meta['angle2']:.0f}°" + (f"  ·  3대 {meta['angle3']:.0f}°" if N == 4 else "")
+        rates = "잡은 관절:  " + f"2대 {meta['rate2']:.0f}%" + (f"  ·  3대 {meta['rate3']:.0f}%  ·  4대 {meta['rate4']:.0f}%" if N == 4 else f"  ·  3대 {meta['rate3']:.0f}%")
+        card(wr, [(name, 72, WHITE, True), (sub, 34, DIM, False), ("", 18, DIM, False), (nums, 34, LIME, True), (rates, 30, DIM, False)], 2.2)
+        dur = meta["duration"]
+        t0 = min(start, max(0.0, dur - seconds))
+        sec = seconds * (1.6 if mo == "dance" else 1.0)
+        total += draw_unity(wr, folder, r, mo, meta, rows, frames, t_from=t0, t_to=t0 + sec, effect_at=t0 if idx == 0 else None)
+    metas = [l[3] for l in loaded]
+    mean = lambda k: float(np.mean([m[k] for m in metas if m.get(k) is not None]))
+    lines = [("정리", 56, WHITE, True), ("", 16, DIM, False),
+             (f"{N}대와 관절 각도 차이 (동작 {len(metas)}개 평균)", 30, DIM, False),
+             ("1대 %.0f°   ·   2대 %.0f°" % (mean("angle1"), mean("angle2")) + ("   ·   3대 %.0f°" % mean("angle3") if N == 4 else ""), 60, LIME, True),
+             ("", 16, DIM, False),
+             ("1대는 짐작이라 가장 많이 다르고 · 2대는 가려지면 관절을 잃고 · 3대면 4대와 거의 같다" if N == 4 else "1대는 짐작이라 가장 많이 다르고 · 2대는 가려지면 관절을 잃는다", 34, WHITE, False),
+             ("", 16, DIM, False),
+             ("각도 차이 = 화면에 보이는 자세 기준 (못 잡은 관절은 멈춘 것으로 계산)", 24, DIM, False),
+             (f"기준 = 폰 {N}대 전부 (정답 아님) · 한 사람이 동작마다 한 번 · 1대 = 공개 모델(MotionBERT) · 영상은 떨림 거르기 적용", 24, DIM, False)]
+    card(wr, lines, 5.0)
+    wr.release()
+    print(f"→ {out}  (동작 {len(motions)}개 · 구간 {total / FPS:.0f}초 + 제목 화면)")
 
 
 def main():
@@ -177,11 +289,20 @@ def main():
     if len(sys.argv) >= 3 and sys.argv[1] == "--unity":
         compose_unity(sys.argv[2])
         return
+    if len(sys.argv) >= 4 and sys.argv[1] == "--reel":       # --reel <회차> <동작,동작,…> [출력.mp4]
+        r_, ms = sys.argv[2], sys.argv[3].split(",")
+        rest = sys.argv[4:]
+        out_ = next((x for x in rest if x.endswith(".mp4")), f"data/results/reel_{r_}.mp4")
+        sec_ = next((float(x.split("=")[1]) for x in rest if x.startswith("--seconds=")), 12.0)
+        reel(r_, ms, out_, seconds=sec_, chart="--no-chart" not in rest)
+        return
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("round"); ap.add_argument("motion")
     ap.add_argument("--recordings", default="data/recordings")
     ap.add_argument("--video3d", default="data/video3d")
     ap.add_argument("--pair", help="2대 칸 조합, 예: 2,3")
+    ap.add_argument("--triple", help="3대 칸 조합 (폰 4대로 찍은 회차), 예: 1,2,4")
+    ap.add_argument("--onecam", type=int, default=1, help="1대 칸에 쓸 폰 (lift_1cam.py --cam N 결과). 기본 1 = 정면")
     ap.add_argument("--start", type=float, default=0.0, help="시작 (초)")
     ap.add_argument("--seconds", type=float, default=0.0, help="길이 (초, 0 = 끝까지)")
     ap.add_argument("--yaw", type=float, default=35.0, help="보는 각도 (정면에서 돌린 도)")
@@ -198,7 +319,7 @@ def main():
         sys.exit(f"오류: 녹화 {rec} · 보정 {cal}")
     vid = rec[:-4] + ".front.vid"
     if a.one == "rtmw":
-        csv = cc.find_file(a.video3d, rf"^{r}[_-]{m}_rtmw1cam\.csv$")
+        csv = cc.find_file(a.video3d, rf"^{r}[_-]{m}_rtmw1cam{'' if a.onecam == 1 else a.onecam}\.csv$")
     else:
         csv = cc.find_file(a.video3d, rf"^{r}[_-]{m}(?!_rtmw1cam).*\.csv$")
     if csv is None and a.one == "mediapipe" and os.path.exists(vid):
@@ -214,6 +335,9 @@ def main():
     T = Tabs - Tabs[0]
     xy = {c: al[c][0][:, :17] for c in ids}
     sc = {c: al[c][1][:, :17] for c in ids}
+    if a.export and len(ids) >= 4:
+        export4(a, r, m, T, Tabs, xy, sc, P, f, ids, csv, vid, rec, cal)
+        return
     X3 = cc.fill(cc.solve(xy, sc, P, f, ids), xy, sc, P, ids)
     pairs = [[int(x) for x in a.pair.split(",")]] if a.pair else [list(p) for p in __import__("itertools").combinations(ids, 2)]
     best = None
@@ -343,6 +467,55 @@ def main():
     print(f"→ {out}  ({n_out / FPS:.1f}초 · 2대 칸 = {pair}" + (f" · 1대 시간 맞춤 {note1}" if note1 else "") + ")")
 
 
+def export4(a, r, m, T, Tabs, xy, sc, P, f, ids, csv, vid, rec, cal):
+    """폰 4대로 찍은 회차: 기준 = 4대 전부. cam1(1대) · cam2(2대) · cam3(3대) · cam4(기준) + meta (n = 4)"""
+    import itertools, json
+    Xref = cc.fill(cc.solve(xy, sc, P, f, ids), xy, sc, P, ids)
+    Aref = cc.angles(cc.hold(Xref))          # 화면에 보이는 자세 (못 잡은 관절은 직전 값으로 멈춤) 기준 — camera_count.py combos와 같은 점수
+    pn = cc.PHONE_NAME.get(r, {})
+    nm = lambda c: " + ".join(pn.get(k, f"폰{k}") for k in c)
+
+    def best(k, given):
+        cands = [[int(x) for x in given.split(",")]] if given else [list(c) for c in itertools.combinations(ids, k)]
+        out = None
+        for c in cands:
+            raw_ = cc.solve(xy, sc, P, f, c)
+            X_ = cc.fill(raw_, xy, sc, P, c)
+            rate = np.mean(np.isfinite(X_[..., 0]))
+            if out is None or rate > out[0]:
+                out = (rate, c, raw_, X_)
+        return out[1:]
+    pair, R2, X2 = best(2, a.pair)
+    triple, R3, X3t = best(3, a.triple)
+    X1 = None
+    if csv:
+        X1, _ = cc.webcam_on(T, Aref, csv, 0.0 if a.one == "rtmw" else None)
+    folder = os.path.join(a.out, "compare", f"{r}_{m}")
+    os.makedirs(folder, exist_ok=True)
+    for name, X in (("cam4", Xref), ("cam3", X3t), ("cam2", X2), ("cam1", X1)):
+        if X is not None:
+            write_csv(os.path.join(folder, name + ".csv"), T, X)
+    rate = lambda X: 100 * float(np.mean(np.isfinite(X[..., 0])))
+    lostv = lambda X: np.sum(~np.isfinite(X[..., 0]) & np.isfinite(Xref[..., 0]), axis=1)
+    samp = np.linspace(0, len(T) - 1, max(2, int(T[-1] * 30))).astype(int)
+    mask = lambda R_, X: [int(sum(1 << k for k in range(17) if (not np.isfinite(R_[i, k, 0])) and np.isfinite(X[i, k, 0]))) for i in range(0, len(T), 2)]
+    ang1 = cc.angle_diff(cc.hold(X1), Aref) if X1 is not None else float("nan")
+    meta = {
+        "labels": [f"1대 {nm([a.onecam])}", f"2대 {nm(pair)}", f"3대 {nm(triple)}", "4대 (기준)"], "onecam": a.onecam,
+        "n": 4, "round": r, "motion": m, "recording": os.path.basename(rec), "calibration": os.path.basename(cal),
+        "pair": pair, "triple": triple, "duration": float(T[-1]),
+        "front_video": os.path.abspath(vid) if os.path.exists(vid) else "", "video_t0": float(Tabs[0]),
+        "rate2": rate(X2), "rate3": rate(X3t), "rate4": rate(Xref),
+        "angle1": None if not np.isfinite(ang1) else float(ang1), "angle2": cc.angle_diff(cc.hold(X2), Aref), "angle3": cc.angle_diff(cc.hold(X3t), Aref),
+        "diff2_cm": cc.rel_diff(X2, Xref), "diff3_cm": cc.rel_diff(X3t, Xref),
+        "has1": X1 is not None, "one": a.one, "note1": "",
+        "lost2": [int(v) for v in lostv(X2)[samp]], "lost3": [int(v) for v in lostv(X3t)[samp]],
+        "filled2_t": [float(T[i]) for i in range(0, len(T), 2)], "filled2_mask": mask(R2, X2), "filled3_mask": mask(R3, X3t),
+    }
+    json.dump(meta, open(os.path.join(folder, "meta.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    print(f"→ {folder}  (4대 기준 · 3대 {triple} · 2대 {pair} · {'1대' if X1 is not None else '1대 없음'} · {T[-1]:.1f}초 · 각도 1대 {ang1:.0f}° 2대 {meta['angle2']:.0f}° 3대 {meta['angle3']:.0f}°)")
+
+
 COCO = ["nose", "left_eye", "right_eye", "left_ear", "right_ear", "left_shoulder", "right_shoulder", "left_elbow", "right_elbow",
         "left_wrist", "right_wrist", "left_hip", "right_hip", "left_knee", "right_knee", "left_ankle", "right_ankle"]
 
@@ -365,7 +538,7 @@ def export(a, r, m, T, Tabs, X3, X2, R2, X1, pair, vid, rec, cal, rate3, rate2, 
     if X1 is not None:
         write_csv(os.path.join(folder, "cam1.csv"), T, X1)
     meta = {
-        "round": r, "motion": m, "recording": os.path.basename(rec), "calibration": os.path.basename(cal),
+        "n": 3, "round": r, "motion": m, "recording": os.path.basename(rec), "calibration": os.path.basename(cal),
         "pair": pair, "duration": float(T[-1]),
         "front_video": os.path.abspath(vid) if os.path.exists(vid) else "", "video_t0": float(Tabs[0]),
         "rate3": rate3, "rate2": rate2, "diff2_cm": float(e2), "angle2": float(ang2),

@@ -26,8 +26,9 @@ namespace Touching.View
     {
         [Tooltip("data/results/compare/<회차>_<동작> 폴더 (저장소 기준). 비우면 가장 최근 것")]
         public string folder = "";
-        [Tooltip("[1] = 1대 · [2] = 2대 · [3] = 3대 무대 (메뉴가 넣는다)")]
-        public LessonStage[] stages = new LessonStage[4];
+        public const int MaxTracks = 4;                      // 1대 · 2대 · 3대 · 4대 (칸 수는 meta.n: 3 또는 4)
+        [Tooltip("[1] = 1대 · [2] = 2대 · [3] = 3대 · [4] = 4대 무대 (메뉴 · CompareRender가 넣는다)")]
+        public LessonStage[] stages = new LessonStage[MaxTracks + 1];
         public float skeletonOnlySec = 2f;
         public float fadeSec = 1.5f;
         [Tooltip("보는 각도: 정면에서 돌린 도 (정면에서만 보면 1대의 깊이 틀림이 안 보인다)")]
@@ -44,7 +45,9 @@ namespace Touching.View
         public string MetaRound => meta != null ? meta.round : "";
         public string MetaMotion => meta != null ? meta.motion : "";
         public string Folder => folder;
-        public bool HasTrack(int k) => (uint)k < 4 && tracks[k] != null;
+        public bool HasTrack(int k) => (uint)k <= MaxTracks && tracks[k] != null;
+        /// <summary>칸(대수) 수 = 기준 칸 번호. 3 또는 4</summary>
+        public int Count => meta != null && meta.n >= 3 && meta.n <= MaxTracks ? meta.n : 3;
 
         /// <summary>이 시각의 자세를 캐릭터 3개에 넣는다 (manual일 때 CompareRender가 부른다)</summary>
         public void SetTime(float t) { time = Mathf.Clamp(t, 0f, Duration); PushPoses(); }
@@ -70,9 +73,9 @@ namespace Touching.View
         }
 
         /// <summary>2대 칸의 COCO 5~16 관절 위치 (칸 비율) + 상태: 1 = 한 대만 보고 채움, 2 = 못 잡아 멈춤, 0 = 보통</summary>
-        public List<Vector3> ProjectMarks()
+        public List<Vector3> ProjectMarks(int panel = 2)
         {
-            var cam = stages[2] != null ? stages[2].viewCamera : null; var an = anims[2]; var tr = tracks[2];
+            var cam = stages[panel] != null ? stages[panel].viewCamera : null; var an = anims[panel]; var tr = tracks[panel];
             var list = new List<Vector3>();
             if (cam == null || an == null || tr == null) return list;
             int i = Index(tr, time), fm = 0;
@@ -95,7 +98,7 @@ namespace Touching.View
         [Serializable] class Meta
         {
             public string round, motion, recording, front_video, note1, one;
-            public int[] pair; public float duration, rate3, rate2, diff2_cm, angle2, angle1; public double video_t0; public bool has1;
+            public int n; public int[] pair, triple; public float rate4, diff3_cm, angle3; public int[] filled3_mask; public float duration, rate3, rate2, diff2_cm, angle2, angle1; public double video_t0; public bool has1;
             public int[] lost2; public float[] filled2_t; public int[] filled2_mask;
         }
         sealed class Track { public float[] t; public float[][] pose; public bool[][] miss; }
@@ -133,8 +136,8 @@ namespace Touching.View
         static readonly Color Dim = new Color(1f, 1f, 1f, 0.6f);
 
         Meta meta;
-        readonly Track[] tracks = new Track[4];
-        readonly Animator[] anims = new Animator[4];
+        readonly Track[] tracks = new Track[MaxTracks + 1];
+        readonly Animator[] anims = new Animator[MaxTracks + 1];
         readonly PoseFrame frame = new PoseFrame();
         readonly List<double> vTime = new List<double>();
         readonly List<byte[]> vJpeg = new List<byte[]>();
@@ -158,14 +161,14 @@ namespace Touching.View
             }
             folder = dir;
             meta = JsonUtility.FromJson<Meta>(File.ReadAllText(Path.Combine(dir, "meta.json")));
-            for (int k = 1; k <= 3; k++)
+            for (int k = 1; k <= Count; k++)
             {
                 string f = Path.Combine(dir, "cam" + k + ".csv");
                 if (File.Exists(f)) tracks[k] = LoadTrack(File.ReadAllText(f));
                 if (tracks[k] != null && smooth) Smooth(tracks[k], minCutoff, beta);
             }
             if (!string.IsNullOrEmpty(meta.front_video) && File.Exists(meta.front_video)) LoadVideo(meta.front_video);
-            for (int k = 1; k <= 3; k++)
+            for (int k = 1; k <= Count; k++)
             {
                 var s = stages[k];
                 if (s == null) continue;
@@ -307,7 +310,7 @@ namespace Touching.View
             UpdateVideo();
 
             Layout(out var panels);
-            for (int k = 1; k <= 3; k++)
+            for (int k = 1; k <= Count; k++)
             {
                 var s = stages[k]; if (s == null) continue;
                 var r = panels[k]; var body = Body(r);
@@ -318,13 +321,13 @@ namespace Touching.View
         void ApplyYaw()
         {
             if (yawSet) return;
-            for (int k = 1; k <= 3; k++)
+            for (int k = 1; k <= Count; k++)
                 if (stages[k] != null && stages[k].Orbit != null) { stages[k].Orbit.Rotate(viewYaw / Mathf.Max(0.01f, stages[k].Orbit.rotateSpeed), 0); yawSet = true; }
         }
 
         void PushPoses()
         {
-            for (int k = 1; k <= 3; k++)
+            for (int k = 1; k <= Count; k++)
             {
                 var tr = tracks[k]; var s = stages[k];
                 if (tr == null || s == null || s.myAvatar == null || tr.t.Length == 0) continue;
@@ -352,9 +355,10 @@ namespace Touching.View
         void Layout(out Rect[] panels)
         {
             float w = Screen.width, h = Screen.height, top = h * 0.085f, bot = h * 0.14f, gap = 10f;
-            float pw = (w - gap * 5) / 4f;
-            panels = new Rect[4];
-            for (int i = 0; i < 4; i++) panels[i] = new Rect(gap + i * (pw + gap), top, pw, h - top - bot);
+            int cols = Count + 1;
+            float pw = (w - gap * (cols + 1)) / cols;
+            panels = new Rect[cols];
+            for (int i = 0; i < cols; i++) panels[i] = new Rect(gap + i * (pw + gap), top, pw, h - top - bot);
         }
 
         Rect Body(Rect p)
@@ -388,15 +392,16 @@ namespace Touching.View
 
             float fade = Mathf.Clamp01((phase - skeletonOnlySec) / Mathf.Max(0.01f, fadeSec));   // 0 = 스켈레톤만 · 1 = 캐릭터
             string pairText = meta.pair != null && meta.pair.Length == 2 ? $"[{meta.pair[0]}, {meta.pair[1]}]" : "";
-            string[] names = { "사람 (정면 폰 영상)", meta.one == "mediapipe" ? "1대 · 정면 영상 + MediaPipe" : "1대 · 폰 RTMW + MotionBERT", $"2대 {pairText} · 삼각측량 + 채우기", "3대 · 삼각측량 + 채우기" };
-            string[] stats =
-            {
-                "",
-                meta.has1 ? $"3대와 각도 {meta.angle1:0}°" + (meta.one == "mediapipe" ? " · 15fps 영상" : "") : "1대 결과 없음",
-                $"3대와 {meta.diff2_cm:0}cm · {meta.angle2:0}° · 풀린 관절 {meta.rate2:0}%",
-                $"기준 · 풀린 관절 {meta.rate3:0}%",
-            };
-            for (int k = 0; k < 4; k++)
+            string tripleText = meta.triple != null && meta.triple.Length == 3 ? $"[{meta.triple[0]}, {meta.triple[1]}, {meta.triple[2]}]" : "";
+            int N = Count;
+            var names = new string[N + 1]; var stats = new string[N + 1];
+            names[0] = "사람 (정면 폰 영상)"; stats[0] = "";
+            names[1] = meta.one == "mediapipe" ? "1대 · 정면 영상 + MediaPipe" : "1대 · 폰 RTMW + MotionBERT";
+            stats[1] = meta.has1 ? $"{N}대와 각도 {meta.angle1:0}°" : "1대 결과 없음";
+            names[2] = $"2대 {pairText}"; stats[2] = $"{N}대와 {meta.diff2_cm:0}cm · {meta.angle2:0}° · 잡은 관절 {meta.rate2:0}%";
+            if (N == 4) { names[3] = $"3대 {tripleText}"; stats[3] = $"4대와 {meta.diff3_cm:0}cm · {meta.angle3:0}° · 잡은 관절 {meta.rate3:0}%"; }
+            names[N] = $"{N}대 (기준)"; stats[N] = $"잡은 관절 {(N == 4 ? meta.rate4 : meta.rate3):0}%";
+            for (int k = 0; k <= N; k++)
             {
                 var p = panels[k]; var body = Body(p);
                 Fill(p, Panel);
@@ -412,9 +417,9 @@ namespace Touching.View
                 if (tracks[k] == null || s == null) { GUI.Label(body, k == 1 ? "1대 결과 없음" : "데이터 없음", center); continue; }
                 if (s.Texture != null) GUI.DrawTexture(body, s.Texture, ScaleMode.StretchToFill, false);
                 Fill(body, new Color(Panel.r, Panel.g, Panel.b, 1f - fade));                        // 캐릭터를 가렸다가 서서히 걷는다
-                if (k != 3) DrawSkeleton(body, k, 3, Ghost, 7f);                                    // 3대 고스트
+                if (k != N) DrawSkeleton(body, k, N, Ghost, 7f);                                    // 기준 고스트
                 DrawSkeleton(body, k, k, new Color(Lime.r, Lime.g, Lime.b, Mathf.Lerp(1f, 0.35f, fade)), Mathf.Lerp(5f, 3f, fade));
-                if (k == 2) DrawMarks(body);
+                if (k >= 2 && k < N) DrawMarks(body, k);
             }
             DrawTimeline(new Rect(24, h - h * 0.11f, w - 48, h * 0.05f));
             GUI.Label(new Rect(24, h - h * 0.045f, w - 48, h * 0.04f),
@@ -439,25 +444,13 @@ namespace Touching.View
             }
         }
 
-        void DrawMarks(Rect body)
+        void DrawMarks(Rect body, int panel)
         {
-            var cam = stages[2] != null ? stages[2].viewCamera : null; var an = anims[2]; var tr = tracks[2];
-            if (cam == null || an == null || tr == null) return;
-            int i = Index(tr, time);
-            int fm = 0;
-            if (meta.filled2_t != null && meta.filled2_t.Length > 0)
+            foreach (var m in ProjectMarks(panel))
             {
-                int fi = Array.BinarySearch(meta.filled2_t, time); if (fi < 0) fi = ~fi - 1;
-                fm = meta.filled2_mask[Mathf.Clamp(fi, 0, meta.filled2_mask.Length - 1)];
-            }
-            var t3 = tracks[3];
-            bool[] m3 = t3 != null ? t3.miss[Index(t3, time)] : null;
-            for (int k = 5; k < 17; k++)
-            {
-                var bone = an.GetBoneTransform(CocoBone[k]);
-                if (bone == null || !ToPanel(cam, body, bone.position, out var p)) continue;
-                if (tr.miss[i][k] && (m3 == null || !m3[k])) Fill(new Rect(p.x - 8, p.y - 8, 16, 16), Red);           // 2대가 못 잡아 멈춤
-                else if ((fm >> k & 1) != 0) { Ring(p, 11, Orange); }                                                  // 한 대만 보고 채움
+                var p = new Vector2(body.x + m.x * body.width, body.y + m.y * body.height);
+                if (m.z == 2) Fill(new Rect(p.x - 8, p.y - 8, 16, 16), Red);          // 못 잡아 멈춤
+                else if (m.z == 1) Ring(p, 11, Orange);                               // 한 대만 보고 채움
             }
         }
 
