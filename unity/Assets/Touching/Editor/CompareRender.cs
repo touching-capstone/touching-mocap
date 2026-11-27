@@ -21,7 +21,8 @@ namespace Touching.EditorTools
     {
         const string KeyOn = "Touching.CompareRender.On", KeyDir = "Touching.CompareRender.Dir", KeySec = "Touching.CompareRender.Sec";
         const string StagePath = "Assets/Touching/Engine/View/LessonStage.prefab";
-        const int W = 467, H = 760, Fps = 30;
+        const int Fps = 30;
+        static int W = 467, H = 760;                 // 칸 그림 크기. 4대(5칸)면 더 좁고 길게
         const double TimeoutSec = 1800;
 
         static Touching.View.CompareScreen screen;
@@ -64,7 +65,7 @@ namespace Touching.EditorTools
             screen = new GameObject("비교 재생 (CompareRender)").AddComponent<Touching.View.CompareScreen>();
             screen.manual = true;
             screen.folder = SessionState.GetString(KeyDir, "");
-            for (int k = 1; k <= 3; k++)
+            for (int k = 1; k <= Touching.View.CompareScreen.MaxTracks; k++)
             {
                 var go = UnityEngine.Object.Instantiate(prefab, new Vector3(200f + k * 40f, 0f, 0f), Quaternion.identity);
                 go.name = $"LessonStage (비교 {k}대)";
@@ -79,7 +80,8 @@ namespace Touching.EditorTools
             if (Time.frameCount < 10) return;                                  // 무대 · 캐릭터가 자리를 잡을 때까지
             if (!sized)
             {
-                for (int k = 1; k <= 3; k++) if (screen.stages[k] != null) screen.stages[k].Resize(W, H);
+                if (screen.Count >= 4) { W = 470; H = 914; }
+                for (int k = 1; k <= screen.Count; k++) if (screen.stages[k] != null) screen.stages[k].Resize(W, H);
                 outDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "data", "results", $"unity_{screen.MetaRound}_{screen.MetaMotion}"));
                 Directory.CreateDirectory(outDir);
                 foreach (var f in Directory.GetFiles(outDir, "*.png")) File.Delete(f);
@@ -105,7 +107,8 @@ namespace Touching.EditorTools
         {
             var sb = new StringBuilder();
             sb.Append("{\"i\":").Append(i).Append(",\"t\":").Append((i / (float)Fps).ToString("0.000", CultureInfo.InvariantCulture));
-            for (int k = 1; k <= 3; k++)
+            int N = screen.Count;
+            for (int k = 1; k <= N; k++)
             {
                 var st = screen.stages[k];
                 if (st == null || st.viewCamera == null || !screen.HasTrack(k)) continue;
@@ -121,18 +124,23 @@ namespace Touching.EditorTools
                 cam.targetTexture = old;
                 File.WriteAllBytes(Path.Combine(outDir, $"k{k}_{i:00000}.png"), tex.EncodeToPNG());
                 AppendSticks(sb, "s" + k, screen.ProjectSticks(k, k));
-                if (k != 3) AppendSticks(sb, "g" + k, screen.ProjectSticks(k, 3));
+                if (k != N) AppendSticks(sb, "g" + k, screen.ProjectSticks(k, N));
+                if (k >= 2 && k < N) AppendMarks(sb, "m" + k, screen.ProjectMarks(k));
             }
-            var marks = screen.ProjectMarks();
-            sb.Append(",\"m\":[");
-            for (int j = 0; j < marks.Count; j++)
-            {
-                if (j > 0) sb.Append(',');
-                sb.Append('[').Append(F(marks[j].x)).Append(',').Append(F(marks[j].y)).Append(',').Append((int)marks[j].z).Append(']');
-            }
-            sb.Append("]}");
+            sb.Append('}');
             bones.WriteLine(sb.ToString());
             if (i % 150 == 0) Debug.Log($"[CompareRender] {i}/{total}");
+        }
+
+        static void AppendMarks(StringBuilder sb, string key, System.Collections.Generic.List<Vector3> list)
+        {
+            sb.Append(",\"").Append(key).Append("\":[");
+            for (int j = 0; j < list.Count; j++)
+            {
+                if (j > 0) sb.Append(',');
+                sb.Append('[').Append(F(list[j].x)).Append(',').Append(F(list[j].y)).Append(',').Append((int)list[j].z).Append(']');
+            }
+            sb.Append(']');
         }
 
         static void AppendSticks(StringBuilder sb, string key, System.Collections.Generic.List<Vector4> list)

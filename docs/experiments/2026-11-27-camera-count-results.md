@@ -34,6 +34,21 @@
 | 2대 (정면 + 왼옆) | 3.1° | 3.7° | 5.2° | 3.7° | 5.3° | 4.6° | 4.3° |
 | 1대 | 8.3° | 30.9° | 17.2° | 8.1° | 14.5° | 13.0° | 15.3° |
 
+## 모든 조합 비교 (D회차 폰 4대에서 1~3대를 고르는 14가지)
+"어느 자리에 몇 대"를 한 번에 보려고, 4대 녹화에서 폰을 빼 가며 14가지 조합을 모두 계산했다 (`camera_count.py combos D`). 기준은 4대 전부.
+점수 = **화면에 보이는 자세**가 기준과 다른 정도: 못 잡은 관절은 직전 자세로 멈춘 것으로 보고 잰 관절 각도 차이 (낮을수록 좋음). 위 표의 각도 차이는 잡은 관절만 재서, 쉬운 관절만 잡은 조합이 좋게 나오는 문제가 있어 이 점수로 순위를 매겼다.
+
+| 대수 | 가장 좋은 조합 | 점수 (6동작 평균) | 나머지 조합 |
+|---|---|---|---|
+| 1대 | 왼뒤 | 9.5° | 왼옆 9.8° · 오른뒤 10.4° · 정면 15.5° (스쿼트 31°) |
+| 2대 | 정면 + 왼옆 | 5.9° | 7.6~11.4° (자리에 따라 2배 차이) |
+| 3대 | 정면 + 왼옆 + 왼뒤 | 3.2° | 3.3° · 4.3° · 4.4° (자리를 바꿔도 비슷) |
+
+- 대수가 늘면 점수가 절반쯤씩 줄고(9.5 → 5.9 → 3.2°), **자리에 덜 민감해진다**. 3대 1 · 2위는 사실상 같다.
+- 1대는 정면이 가장 나쁘다 (앞뒤 깊이를 못 봄). 2대는 정면이 빠지면 스쿼트에서 16~19°.
+- 주의: 가장 좋은 조합을 고른 녹화와 점수를 낸 녹화가 같다 → 고른 조합의 점수는 조금 좋게 나온다. 한 사람 · 동작마다 한 번.
+- 전체 표 · 그림: `data/results/combos_D.{md,png}` (git 제외). 영상: `compare_video.py --reel D …` (사람 영상 · 1대 · 2대 · 3대 · 4대 캐릭터 5칸).
+
 ## 3대 기준으로 본 것 (참고)
 | 회차 · 배치 | 3대 잡은 관절 (춤 / 앉기 / 돌기) | 2대 정면 + 옆 | 1대 각도 (춤 / 스쿼트) |
 |---|---|---|---|
@@ -63,5 +78,8 @@
 .venv/bin/python tools/compare_video.py C dance --pair 1,2 --export               # 비교 영상 (Unity 닫고)
 <Unity> -batchmode -projectPath unity -executeMethod Touching.EditorTools.CompareRender.Run -compare data/results/compare/C_dance -logFile data/results/unity_render.log
 .venv/bin/python tools/compare_video.py --unity data/results/unity_C_dance
+.venv/bin/python tools/camera_count.py combos D                                   # 모든 조합 (표 · 그림)
+.venv/bin/python tools/compare_video.py D dance --pair 1,2 --triple 1,2,3 --onecam 3 --export   # 4대 칸이 있는 5칸 비교 (그 뒤 Unity → 아래)
+.venv/bin/python tools/compare_video.py --reel D squat,sit,dance data/results/reel_D.mp4 --seconds=14   # 동작 여러 개를 한 영상으로
 ```
-아직 안 한 것: 4대 칸이 있는 비교 영상 · 정성 평가(이름 가린 영상 5명) · 지연(동작 → 화면) 측정 · D/C회차 캐릭터 영상 뽑기.
+아직 안 한 것: 정성 평가(이름 가린 영상 5명) · 지연(동작 → 화면) 측정 · 정답(슈트) 비교.

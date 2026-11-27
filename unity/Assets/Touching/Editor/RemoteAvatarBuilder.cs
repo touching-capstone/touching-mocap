@@ -303,7 +303,7 @@ namespace Touching.EditorTools
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(StagePath);
             if (prefab == null) { Debug.LogError($"[Touching] 프리팹이 없습니다: {StagePath}"); return; }
             var screen = new GameObject("비교 재생 화면 (CompareScreen)").AddComponent<Touching.View.CompareScreen>();
-            for (int k = 1; k <= 3; k++)
+            for (int k = 1; k <= Touching.View.CompareScreen.MaxTracks; k++)
             {
                 // 무대끼리 멀리 떨어뜨린다 (서로 카메라에 안 보이게). 캐릭터 위치는 Play 전에 정해져야 해서 만들 때 놓는다
                 var go = Object.Instantiate(prefab, new Vector3(200f + k * 40f, 0f, 0f), Quaternion.identity);

@@ -537,6 +537,143 @@ def chart(results, motions, path, angle_motions=("squat", "reach", "sit", "dance
     plt.close(fig)
 
 
+PHONE_NAME = {"D": {1: "정면", 2: "왼옆", 3: "왼뒤", 4: "오른뒤"}, "C": {1: "정면", 2: "왼옆", 3: "오른뒤"}, "A": {1: "정면", 2: "왼옆", 3: "오른옆"}}
+
+
+def hold(X):
+    """못 잡은 관절은 직전 값으로 멈춘다 (화면에 실제로 보이는 것. 처음부터 없으면 처음 잡힌 값)"""
+    Y = X.copy()
+    for j in range(Y.shape[1]):
+        ok = np.isfinite(Y[:, j, 0])
+        if not ok.any():
+            continue
+        idx = np.where(ok, np.arange(len(Y)), -1)
+        idx = np.maximum.accumulate(idx)
+        idx[idx < 0] = np.argmax(ok)
+        Y[:, j] = Y[idx, j]
+    return Y
+
+
+def cmd_combos(a):
+    """한 회차(폰 N대)의 모든 조합(1대 ~ N-1대)을 재서, 대수마다 가장 좋은 조합을 고른다. 기준 = 폰 N대 전부.
+    점수 = "화면에 보이는 자세"가 기준과 다른 정도: 못 잡은 관절은 직전 자세로 멈춘 것으로 보고 잰 관절 각도 차이 (동작 평균, 낮을수록 좋음).
+    1대 = tools/lift_1cam.py 결과 (data/video3d/<회차>_<동작>_rtmw1cam[번호].csv, 폰 1은 번호 없음)"""
+    r = a.round
+    cal = find_file(a.recordings, rf"_{r}[_-]보정.*\.cameras\.json$")
+    names = PHONE_NAME.get(r, {})
+    label = lambda c: f"{len(c)}대 " + " + ".join(names.get(k, f"폰{k}") for k in c)
+    res, ids = {}, None
+    for m in a.motions:
+        rec = find_file(a.recordings, rf"_{r}[_-]{m}\.tmr$")
+        if rec is None or cal is None:
+            print(f"  (없음: {m})"); continue
+        T, xy, sc, P, f, ids = prepare(rec, cal)
+        ref = fill(solve(xy, sc, P, f, ids), xy, sc, P, ids)
+        Aref = angles(hold(ref))
+        combos = [c for k in range(1, len(ids)) for c in itertools.combinations(ids, k)]
+        for c in combos:
+            e = res.setdefault(c, {"cams": list(c), "name": label(c), "shown": {}, "rate": {}, "check": {}})
+            if len(c) == 1:
+                csvp = os.path.join(a.video3d, f"{r}_{m}_rtmw1cam{'' if c[0] == 1 else c[0]}.csv")
+                if not os.path.exists(csvp):
+                    continue
+                tc, Xc = read_csv(csvp)
+                if len(tc) != len(T):
+                    Xc = np.stack([np.stack([resample(tc, Xc[:, j, k], T) for k in range(3)], 1) for j in range(17)], 1)
+                e["shown"][m] = angle_diff(hold(Xc), Aref)
+            else:
+                X = fill(solve(xy, sc, P, f, list(c)), xy, sc, P, list(c))
+                e["shown"][m] = angle_diff(hold(X), Aref)
+                e["rate"][m] = 100 * float(np.mean(np.isfinite(X[..., 0])))
+                h = holdout(X, xy, sc, P, [k for k in ids if k not in c])
+                e["check"][m] = float(np.median(h) * 100) if len(h) else float("nan")
+    rows = []
+    for c, e in res.items():
+        e["score"] = float(np.mean(list(e["shown"].values()))) if e["shown"] else float("nan")
+        e["rate_mean"] = float(np.mean(list(e["rate"].values()))) if e["rate"] else None
+        e["check_mean"] = float(np.nanmean(list(e["check"].values()))) if e["check"] else None
+        rows.append(e)
+    rows.sort(key=lambda e: (len(e["cams"]), e["score"]))
+    best = {}
+    for e in rows:
+        best.setdefault(len(e["cams"]), e)
+    for e in rows:
+        e["best"] = best[len(e["cams"])] is e
+    ko = lambda m: MOTION_KO.get(m, m)
+    N = len(ids)
+    lines = [f"| 조합 | 점수 (동작 평균) | " + " | ".join(ko(m) for m in a.motions) + " | 잡은 관절 (평균) | 남은 카메라 검사 |", "|---|---|" + "---|" * len(a.motions) + "---|---|"]
+    for e in rows:
+        mark = " ★" if e["best"] else ""
+        lines.append(f"| {e['name']}{mark} | **{e['score']:.1f}°** | " + " | ".join(f"{e['shown'].get(m, float('nan')):.1f}°" for m in a.motions) +
+                     f" | {'-' if e['rate_mean'] is None else f'{e['rate_mean']:.1f}%'} | {'-' if e['check_mean'] is None else f'{e['check_mean']:.1f}cm'} |")
+    md = "\n".join(lines) + f"""
+
+- 점수 = 화면에 보이는 자세가 기준({N}대 전부)과 다른 정도: 못 잡은 관절은 직전 자세로 멈춘 것으로 보고 잰 관절 각도 차이. 낮을수록 좋음. ★ = 대수별 가장 좋은 조합
+- 1대 = 그 폰의 2D + 공개 모델(MotionBERT). 잡은 관절 칸이 없는 이유: 모델이 안 보이는 관절도 짐작해서 늘 다 내놓는다
+- 기준은 정답(슈트)이 아니다. 고른 조합과 점수를 같은 녹화에서 냈으므로 "가장 좋은 조합"의 점수는 조금 좋게 나온다 (조합 {len(rows)}개 중 고름)
+- 보정: {os.path.basename(cal)}
+"""
+    print("\n" + md)
+    os.makedirs(a.out, exist_ok=True)
+    stem = os.path.join(a.out, a.name or f"combos_{r}")
+    open(stem + ".md", "w", encoding="utf-8").write(md)
+    json.dump({"round": r, "n": N, "motions": a.motions, "rows": rows}, open(stem + ".json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    combos_chart(rows, N, stem + ".png")
+    print("→", stem + ".md · .json · .png")
+    print("가장 좋은 조합: " + " · ".join(f"{k}대 = {best[k]['cams']} ({best[k]['score']:.1f}°)" for k in sorted(best)))
+
+
+def combos_chart(rows, N, path):
+    """모든 조합을 대수별로 묶어 점수순으로. 대수별 가장 좋은 조합만 색, 나머지는 회색 (강조)"""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib import font_manager
+    for fp in ("/System/Library/Fonts/AppleSDGothicNeo.ttc", "C:/Windows/Fonts/malgun.ttf"):
+        if os.path.exists(fp):
+            font_manager.fontManager.addfont(fp)
+            plt.rcParams["font.family"] = font_manager.FontProperties(fname=fp).get_name()
+            break
+    INK, SUB, GRID, AXIS, MUTE = "#191919", "#666666", "#e7e7e7", "#c2c2c2", "#c9c9c9"
+    COL = {1: "#257de0", 2: "#f47230", 3: "#00b894"}
+    fig, (ax, ax2) = plt.subplots(1, 2, figsize=(16, 0.46 * len(rows) + 2.6), gridspec_kw={"width_ratios": [1.5, 1]}, sharey=True)
+    fig.patch.set_facecolor("white")
+    y, ys, labels, gap = 0.0, [], [], 0.7
+    prev = None
+    for e in rows:
+        k = len(e["cams"])
+        if prev is not None and k != prev:
+            y += gap
+        ys.append(y); labels.append(e["name"] + ("  ★" if e["best"] else "")); y += 1; prev = k
+    for ax_, key, unit, title, sub in ((ax, "score", "°", f"① 화면에 보이는 자세가 {N}대(기준)와 얼마나 다른가", "관절 각도 차이 · 동작 평균 · 낮을수록 좋음 · 못 잡은 관절은 멈춘 것으로 계산"),
+                                       (ax2, "rate_mean", "%", "② 관절을 얼마나 잡나", "카메라 2대 이상이 실제로 본 몸 관절 · 높을수록 좋음 (1대는 해당 없음)")):
+        vals = [e.get(key) for e in rows]
+        cols = [COL.get(len(e["cams"]), "#6a4ce2") if e["best"] else MUTE for e in rows]
+        ax_.barh(ys, [0 if v is None else v for v in vals], height=0.72, color=cols)
+        top = max(v for v in vals if v is not None)
+        for yy, v, e in zip(ys, vals, rows):
+            if v is None:
+                ax_.text(top * 0.01, yy, "—", va="center", fontsize=10, color=SUB)
+            else:
+                ax_.text(v + top * 0.012, yy, f"{v:.1f}{unit}" if unit == "°" else f"{v:.0f}{unit}", va="center", fontsize=11,
+                         color=INK, fontweight="bold" if e["best"] else "normal")
+        ax_.set_xlim(0, top * 1.14)
+        ax_.spines[["top", "right", "left"]].set_visible(False)
+        ax_.spines["bottom"].set_color(AXIS)
+        ax_.tick_params(axis="both", length=0, colors=SUB, labelsize=11)
+        ax_.xaxis.grid(True, color=GRID, lw=0.8); ax_.set_axisbelow(True)
+        ax_.set_title(title, loc="left", fontsize=14, color=INK, pad=24)
+        ax_.text(0, 1.012, sub, transform=ax_.transAxes, fontsize=10.5, color=SUB)
+    ax.set_yticks(ys, labels, fontsize=12, color=INK)
+    ax.invert_yaxis()
+    best = [e for e in rows if e["best"]]
+    fig.suptitle("모든 카메라 조합을 재서 대수별 가장 좋은 조합(★)을 골랐다", x=0.012, ha="left", fontsize=18, fontweight="bold", color=INK)
+    fig.text(0.012, 0.012, f"색 막대 = 대수별 가장 좋은 조합 · 회색 = 나머지 조합 · 기준 = 폰 {N}대 전부(정답 아님) · 1대 = 그 폰의 2D + 공개 모델(MotionBERT)", fontsize=9.5, color=SUB)
+    fig.tight_layout(rect=(0, 0.03, 1, 0.94))
+    fig.savefig(path, dpi=150, facecolor="white")
+    plt.close(fig)
+
+
 def cmd_summary(a):
     """table이 만든 .json → 한눈에 보는 요약 그림 (대수별 한 줄씩). 기준 = 그 회차의 폰 전부.
     대수마다 대표 조합 하나(춤에서 기준과 각도 차이가 가장 작은 조합)를 막대로, 나머지 조합의 범위는 가는 선으로"""
@@ -722,6 +859,12 @@ def main():
     k.add_argument("--radius", type=float, default=3.00, help="가운데에서 거리 (m)")
     k.add_argument("--height", type=float, help="줄자 배치 대신 사람 키(m)로 크기를 맞춘다 (폰 높이 · 거리가 제각각일 때)")
     k.set_defaults(fn=cmd_calib)
+    b = sub.add_parser("combos", help="한 회차의 모든 카메라 조합을 재서 대수별 가장 좋은 조합 고르기")
+    b.add_argument("round")
+    b.add_argument("--motions", nargs="*", default=["T", "squat", "reach", "turn", "sit", "dance"])
+    b.add_argument("--recordings", default="data/recordings"); b.add_argument("--video3d", default="data/video3d")
+    b.add_argument("--out", default="data/results"); b.add_argument("--name")
+    b.set_defaults(fn=cmd_combos)
     y = sub.add_parser("summary", help="table의 .json → 한눈에 보는 요약 그림")
     y.add_argument("json"); y.add_argument("--out"); y.add_argument("--title")
     y.set_defaults(fn=cmd_summary)
