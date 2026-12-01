@@ -62,6 +62,21 @@ namespace Touching.View
             x += 12f;
             if (Button(ref x, 96, stage.teacher ? "역할: 강사" : "역할: 수강생", false)) stage.SetRole(!stage.teacher);
             if (Button(ref x, 80, "처음 각도", false)) stage.Orbit.ResetView();
+            x += 12f;
+            // 멈춤 · 되감기 · 느리게 (#166). C의 조작 막대가 부를 함수 그대로
+            if (Button(ref x, 50, "◀ 2초", false)) stage.Rewind(2f);
+            if (Button(ref x, 56, stage.IsPaused ? "▶ 재생" : "❚❚ 멈춤", stage.IsPaused)) { if (stage.IsPaused) stage.Play(1f); else stage.Pause(); }
+            if (Button(ref x, 50, "2초 ▶", false)) stage.Forward(2f);
+            if (Button(ref x, 60, "느리게", !stage.IsLive && !stage.IsPaused && stage.PlaySpeed < 0.99f)) stage.Play(0.5f);
+            if (Button(ref x, 60, "실시간", stage.IsLive)) stage.GoLive();
+            if (!stage.IsLive)
+            {
+                float back = GUI.HorizontalSlider(new Rect(x, 16, 150, 16), stage.Behind, stage.HistorySeconds, 0f);
+                if (Mathf.Abs(back - stage.Behind) > 0.05f) stage.SeekBehind(back);
+                x += 158f;
+                GUI.Label(new Rect(x, 6, 110, Bar - 12), string.Format("{0:0.0}초 전 / {1:0}초", stage.Behind, stage.HistorySeconds), label);
+                x += 116f;
+            }
             GUI.Label(new Rect(x, 6, w - x - 12, Bar - 12), stage.status, label);
         }
 

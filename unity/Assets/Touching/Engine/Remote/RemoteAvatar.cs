@@ -9,6 +9,10 @@
 //   3) 끝. 순서가 뒤집힌 프레임은 버리고, 한 화면 프레임에 여러 개가 오면 마지막 것만 쓴다.
 //
 // - 다른 스레드에서 불러도 된다 (최신 값만 보관하고 Update에서 적용)
+// - 멈춤 · 되감기 · 느리게 (#166): 받은 자세를 최근 historySec초 동안 쌓아 둔다 (PoseHistory)
+//     Pause() = 지금 보이는 자세로 정지 · SeekBehind(초) = 가장 새 기록에서 그만큼 앞 · Play(속도) = 거기서부터 다시 재생 · GoLive() = 실시간으로
+//     멈춰 둔 동안은 기록이 흐르지 않는다 (오래 멈춰 두어도 그 앞 장면이 남는다). 재생 중에는 다시 쌓인다 → 1배로 재생하면 그만큼 늦은 화면이 이어진다
+//     돌려 보는 동안에도 Current(보낼 자세)와 IsConnected는 실시간 그대로다. 화면에 보이는 자세는 Shown
 // - character(Humanoid 리타게터)가 없으면 막대 인형으로 그린다
 // - 캐릭터 교체: Test_Ybot 자리에 다른 Humanoid 캐릭터 + BodycheckRetargeter를 넣고 character에 연결
 using Touching.Core;
@@ -31,6 +35,10 @@ namespace Touching.Remote
         [Tooltip("이 시간(초) 동안 프레임이 안 오면 '끊김'으로 본다. 다시 오면 순서 번호를 새로 시작한다")]
         public float timeoutSec = 1f;
 
+        [Header("자세 기록 (멈춤 · 되감기)")]
+        [Tooltip("최근 이 시간(초)만큼의 자세를 쌓아 둔다. 0이면 쌓지 않는다 (멈춤 · 되감기 안 됨)")]
+        public float historySec = 30f;
+
         [Header("막대 인형")]
         public Color stickColor = new Color(0.25f, 0.8f, 1f, 1f);
         [Tooltip("못 잡아서 이전 값을 유지 중인 관절")]
@@ -50,8 +58,89 @@ namespace Touching.Remote
         public bool IsConnected => connected;
         /// <summary>받은(적용 대기 포함) 프레임 수</summary>
         public int Received => received;
-        /// <summary>마지막으로 적용한 자세 (읽기 전용으로 쓸 것)</summary>
+        /// <summary>마지막으로 받은 자세 = 실시간 (읽기 전용으로 쓸 것). 돌려 보는 중에도 실시간 값이다 → 상대에게 보낼 때 쓴다</summary>
         public PoseFrame Current => current;
+        /// <summary>지금 화면에 보이는 자세 (실시간이면 Current와 같다)</summary>
+        public PoseFrame Shown => live ? current : review;
+
+        // ───────── 멈춤 · 되감기 · 느리게 (#166) ─────────
+        /// <summary>실시간을 보여 주는 중인가 (false = 기록을 돌려 보는 중)</summary>
+        public bool IsLive => live;
+        /// <summary>기록을 돌려 보다가 멈춰 있는가</summary>
+        public bool IsPaused => !live && !playing;
+        /// <summary>돌려 보는 속도 (1 = 그대로, 0.5 = 느리게). 실시간이면 1</summary>
+        public float Speed => live ? 1f : speed;
+        /// <summary>보이는 자세가 가장 새 기록보다 몇 초 앞인가 (실시간이면 0)</summary>
+        public float Behind { get { if (live) return 0f; lock (gate) return history == null ? 0f : Mathf.Max(0f, (float)(history.Newest - reviewTime)); } }
+        /// <summary>되감을 수 있는 길이 (초)</summary>
+        public float HistorySeconds { get { lock (gate) return history == null ? 0f : (float)history.Span; } }
+
+        /// <summary>지금 보이는 자세로 멈춘다. 쌓인 기록이 없으면 false</summary>
+        public bool Pause()
+        {
+            lock (gate)
+            {
+                if (history == null || history.Count == 0) return false;
+                if (live) { live = false; reviewTime = history.Newest; history.Sample(reviewTime, review); }
+                playing = false;
+                Freeze(true);
+            }
+            reviewDirty = true;
+            return true;
+        }
+
+        /// <summary>돌려 보는 자리에서 재생한다 (speed 1 = 그대로, 0.5 = 느리게, 2 = 빠르게). 실시간이었으면 지금부터 그 속도로. 가장 새 기록을 따라잡으면 실시간으로 돌아간다</summary>
+        public bool Play(float playSpeed = 1f)
+        {
+            lock (gate)
+            {
+                if (history == null || history.Count == 0) return false;
+                if (live) { live = false; reviewTime = history.Newest; history.Sample(reviewTime, review); }
+                speed = Mathf.Clamp(playSpeed, 0.05f, 4f);
+                playing = true;
+                Freeze(false);
+            }
+            reviewDirty = true;
+            return true;
+        }
+
+        /// <summary>가장 새 기록에서 seconds초 앞으로 간다 (0 = 가장 새 것). 멈춤 · 재생 상태는 그대로, 실시간이었으면 멈춘 채로</summary>
+        public bool SeekBehind(float seconds)
+        {
+            lock (gate)
+            {
+                if (history == null || history.Count == 0) return false;
+                if (live) { live = false; playing = false; Freeze(true); }
+                reviewTime = System.Math.Max(history.Oldest, history.Newest - System.Math.Max(0f, seconds));
+                history.Sample(reviewTime, review);
+            }
+            reviewDirty = true;
+            return true;
+        }
+
+        /// <summary>실시간으로 돌아간다 (최신 자세부터 이어진다)</summary>
+        public void GoLive()
+        {
+            lock (gate)
+            {
+                if (live) return;
+                live = true; playing = false; speed = 1f;
+                Freeze(false);
+            }
+            liveDirty = true;
+        }
+
+        // 멈춰 둔 동안은 기록 시계가 흐르지 않게 한다 (gate 안에서 부른다)
+        void Freeze(bool on)
+        {
+            if (on == frozen) return;
+            double now = Clock();
+            if (on) frozenAt = now; else frozenTotal += now - frozenAt;
+            frozen = on;
+        }
+
+        static readonly System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+        static double Clock() => watch.Elapsed.TotalSeconds;
 
         const int N = Joints17.Count;
 
@@ -65,6 +154,12 @@ namespace Touching.Remote
         volatile bool gotSinceUpdate;
 
         readonly PoseFrame current = new PoseFrame();
+        readonly PoseFrame review = new PoseFrame();   // 돌려 보는 중에 화면에 보이는 자세
+        PoseHistory history;                            // gate 안에서만 만진다
+        bool live = true, playing, frozen;
+        float speed = 1f;
+        double reviewTime, frozenAt, frozenTotal;       // 기록 시각 = Clock() - frozenTotal (멈춰 둔 시간을 뺀 것)
+        volatile bool reviewDirty, liveDirty;
         readonly float[] joints51 = new float[N * 3];
         readonly bool[] held = new bool[N];
         bool hasCurrent;
@@ -106,6 +201,11 @@ namespace Touching.Remote
             hasSeq = true;
             lastSeq = f.Seq;
             pending.CopyFrom(f);
+            if (historySec > 0f && !frozen)
+            {
+                if (history == null) history = new PoseHistory(Mathf.Clamp(Mathf.CeilToInt(historySec * 120f), 120, 14400));   // 폰 3대는 초당 120번 안팎까지 나온다
+                history.Add(f, Clock() - frozenTotal);
+            }
             hasPending = true;
             gotSinceUpdate = true;
             received++;
@@ -125,19 +225,42 @@ namespace Touching.Remote
                 apply = hasPending;
                 if (apply) { current.CopyFrom(pending); hasPending = false; }
             }
-            if (apply)
+            if (apply) hasCurrent = true;
+            if (live)
             {
-                hasCurrent = true;
-                System.Array.Copy(current.Xyz, joints51, joints51.Length);
-                heldJoints = 0;
-                for (int j = 0; j < N; j++) { held[j] = current.IsHeld(j); if (held[j]) heldJoints++; }
-                if (character != null)
+                if (apply || (liveDirty && hasCurrent)) Show(current);
+                liveDirty = false;
+            }
+            else
+            {
+                bool show = reviewDirty, caughtUp = false;
+                reviewDirty = false;
+                lock (gate)
                 {
-                    character.mirror = mirror;
-                    character.PushLive(joints51, held);
+                    if (playing && history != null)
+                    {
+                        reviewTime += Time.unscaledDeltaTime * speed;
+                        if (reviewTime < history.Oldest) reviewTime = history.Oldest;      // 느리게 보다가 기록 끝에서 밀려남
+                        if (reviewTime >= history.Newest) caughtUp = true;
+                        else { history.Sample(reviewTime, review); show = true; }
+                    }
                 }
+                if (caughtUp) { GoLive(); liveDirty = false; if (hasCurrent) Show(current); }
+                else if (show) Show(review);
             }
             UpdateStick();
+        }
+
+        void Show(PoseFrame f)
+        {
+            System.Array.Copy(f.Xyz, joints51, joints51.Length);
+            heldJoints = 0;
+            for (int j = 0; j < N; j++) { held[j] = f.IsHeld(j); if (held[j]) heldJoints++; }
+            if (character != null)
+            {
+                character.mirror = mirror;
+                character.PushLive(joints51, held);
+            }
         }
 
         // ───────────────────────── 막대 인형 ─────────────────────────
@@ -151,7 +274,7 @@ namespace Touching.Remote
             if (stickRoot == null) BuildStick();
             stickRoot.gameObject.SetActive(true);
 
-            var p = current.Xyz;
+            var p = Shown.Xyz;
             if (!hasRoot0) { root0 = Data(p, Joints17.Root); hasRoot0 = true; }
             float floorY = Mathf.Min(Data(p, Joints17.LAnkle).y, Data(p, Joints17.RAnkle).y) - 0.08f;
             Vector3 shift = new Vector3(-root0.x, -floorY, -root0.z);
