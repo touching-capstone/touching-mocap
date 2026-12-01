@@ -1,8 +1,10 @@
 // 3D 무대(LessonStage) 시험 화면: 3D 칸 하나를 화면에 그리고, 위에 단추를 둔다.
 // C의 레슨 화면이 생기기 전에 B가 무대를 확인하는 용도이고, C가 무대를 어떻게 쓰는지 보여 주는 예시이기도 하다.
 // 메뉴 Touching > 엔진 > 3D 무대 시험 (Play 시작) 이 붙인다. 진짜 화면은 App(C)의 UI가 대신한다 (단추 모양은 디자인 대상이 아니다).
+using Touching.Core;
 using Touching.Remote;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Touching.View
 {
@@ -31,8 +33,26 @@ namespace Touching.View
             }
         }
 
+        Vector2 pressAt;
+        bool pressed;
+
+        // 가리키기 (#46): 3D 칸을 누른 자리에서 거의 안 움직이고 떼면 그 관절을 가리킨다 (움직였으면 돌려 보기). 빈 곳을 누르면 지운다
+        void ReadClick()
+        {
+            var mouse = Mouse.current;
+            if (mouse == null) return;
+            Vector2 pos = mouse.position.ReadValue();
+            if (mouse.leftButton.wasPressedThisFrame) { pressAt = pos; pressed = pos.y < Screen.height - Bar; }
+            if (!mouse.leftButton.wasReleasedThisFrame || !pressed) return;
+            pressed = false;
+            if ((pos - pressAt).sqrMagnitude > 25f) return;
+            if (stage.PickJoint(pos, out bool onPeer, out int joint)) stage.Point(onPeer, joint);
+            else stage.ClearPoint();
+        }
+
         void Update()
         {
+            if (stage != null) ReadClick();
             if (stage == null || (Screen.width == lastW && Screen.height == lastH)) return;
             lastW = Screen.width; lastH = Screen.height;
             stage.Resize(Screen.width, Mathf.Max(16, Screen.height - (int)Bar));
@@ -77,7 +97,8 @@ namespace Touching.View
                 GUI.Label(new Rect(x, 6, 110, Bar - 12), string.Format("{0:0.0}초 전 / {1:0}초", stage.Behind, stage.HistorySeconds), label);
                 x += 116f;
             }
-            GUI.Label(new Rect(x, 6, w - x - 12, Bar - 12), stage.status, label);
+            string point = stage.IsPointing ? (stage.PointOnPeer ? "상대 " : "나 ") + Joints17.Names[stage.PointJoint] + " 가리키는 중 · " : "";
+            GUI.Label(new Rect(x, 6, w - x - 12, Bar - 12), point + stage.status, label);
         }
 
         bool Button(ref float x, float width, string text, bool on)
