@@ -3,7 +3,7 @@
 // 사용법 (C)
 //   1) RemoteAvatar.prefab을 씬에 놓는다 (안에 시험용 캐릭터 Test_Ybot이 들어 있음)
 //   2) LiveKit 데이터를 받으면
-//        avatar.TryPush(bytes, length);   // PoseCodec 222바이트 그대로 (터칭 패킷이 아니면 false, 무시됨)
+//        avatar.TryPush(bytes, length);   // PoseCodec 280바이트 그대로 (터칭 패킷이 아니면 false, 무시됨)
 //      또는 이미 풀어 둔 PoseFrame이면
 //        avatar.Push(frame);
 //   3) 끝. 순서가 뒤집힌 프레임은 버리고, 한 화면 프레임에 여러 개가 오면 마지막 것만 쓴다.
@@ -260,6 +260,7 @@ namespace Touching.Remote
             {
                 character.mirror = mirror;
                 character.PushLive(joints51, held);
+                character.PushHands(f.Hands, f.HandMask);
             }
         }
 

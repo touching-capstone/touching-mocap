@@ -7,7 +7,7 @@
   1. 해당 코덱의 `Version` + 1 (`PoseCodec` / `LessonSignalCodec` / `Frame2DCodec` / `ClockSync` / `Hello`)
   2. 보내는 쪽·받는 쪽 코드를 **같은 PR**에서 수정
   3. `shared/schema/README.md` 갱신 + `docs/decisions/`에 기록
-- **예정: `PoseCodec` v2 (결정 0007, W4)** — 17관절 위치 + 손목·발 방향 + 손가락 굽힘 10개 + 손·발 신뢰도 (+ 3단계 손가락 마디 각도 자리). 약 330바이트. 133점 위치를 다 보내면 1596바이트로 한도(약 1300) 초과라 방향·굽힘 값으로 보낸다
+- **`PoseCodec` v2 (결정 0021, 12/2)** — 17관절 위치 + 손 값(손마다 손가락 방향 · 손바닥 방향 · 주먹 0~1) + `HandMask`. 280바이트. 손가락별 굽힘 · 마디 각도 · 발 방향(결정 0007)은 미뤘다 → 넣게 되면 Version 3. 133점 위치를 다 보내면 1596바이트로 한도(약 1300) 초과라 방향·값으로 보낸다
 - `Lesson/LessonSignal.cs` — **레슨 신호 (결정 0020, #70)**: 멈춤 · 되감기 · 느리게 + 가리키는 관절을 "지금 상태" 16바이트로 (첫 바이트 `'S'`). 강사 → 상대, LiveKit 토픽 `lesson`. 만들고 적용하는 것은 `Engine/View/LessonStage`의 `PollSignal` · `ApplySignal`
 - `Capture/QrCode.cs` — 노트북 QR (#172): `LaptopQr.Text(주소, 확인 번호)`가 QR 글자(`shared/schema` 1-2)를, `QrCode.Encode(글자)`가 QR 칸을 만든다. 형식을 바꾸면 폰의 `QrLink.TryParse`(A)와 같이 고친다
 - B가 아닌 역할이 여기를 바꿔야 하면 직접 고치지 말고 `role:B` 이슈로 요청
