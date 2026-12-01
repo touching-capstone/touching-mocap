@@ -17,6 +17,10 @@
 //      화면에 단추가 생기기 전까지는 F8(또는 Option/Alt + P)로 켜고 끈다 (devKeys)
 //   6) 보기·색:  stage.SetView(LessonStage.View.Overlay) · stage.SetRole(강사인가)
 //   7) 돌려 보기 단추를 따로 둘 때:  stage.Orbit.Rotate(dx, dy) · Zoom(steps) · ResetView()
+//   8) 멈춤 · 되감기 · 느리게 (#166, 나와 상대를 같이 움직인다. 최근 30초):
+//        stage.Pause() · stage.Play(속도 = 1, 느리게 = 0.5) · stage.Rewind(초) · stage.Forward(초) · stage.SeekBehind(초) · stage.GoLive()
+//        조작 막대에 보여 줄 값: stage.IsLive · IsPaused · PlaySpeed · Behind(지금 몇 초 전을 보는가) · HistorySeconds(되감을 수 있는 길이)
+//      돌려 보는 동안에도 상대에게는 내 실시간 자세가 그대로 간다 (내 화면만 멈춘다). 상대 화면까지 멈추려면 신호를 따로 보내야 한다 (#70)
 // 프리팹은 손으로 고치지 않고 메뉴 Touching > 엔진 > 3D 무대 프리팹 다시 만들기 로 만든다.
 using Touching.Remote;
 using Touching.Sources;
@@ -94,6 +98,60 @@ namespace Touching.View
         public PhoneMocap Mocap => mocap;
         /// <summary>영상 춤 재생기 (UseDance 뒤에만 있다). 멈춤·이동(Seek)을 화면에서 부를 때</summary>
         public DanceClipPlayer Dance => dance;
+
+        // ───────────────────────── 멈춤 · 되감기 · 느리게 (#166) ─────────────────────────
+
+        /// <summary>실시간을 보는 중인가 (false = 기록을 돌려 보는 중)</summary>
+        public bool IsLive => myAvatar == null || myAvatar.IsLive;
+        public bool IsPaused => myAvatar != null && myAvatar.IsPaused;
+        /// <summary>돌려 보는 속도 (1 = 그대로, 0.5 = 느리게)</summary>
+        public float PlaySpeed => myAvatar != null ? myAvatar.Speed : 1f;
+        /// <summary>지금 몇 초 전을 보고 있는가 (실시간이면 0)</summary>
+        public float Behind => myAvatar != null ? myAvatar.Behind : 0f;
+        /// <summary>되감을 수 있는 길이 (초)</summary>
+        public float HistorySeconds => myAvatar != null ? myAvatar.HistorySeconds : 0f;
+
+        /// <summary>나와 상대를 지금 자세로 멈춘다. 내 자세 기록이 없으면 false</summary>
+        public bool Pause()
+        {
+            if (myAvatar == null || !myAvatar.Pause()) return false;
+            if (peerAvatar != null) { peerAvatar.Pause(); peerAvatar.SeekBehind(myAvatar.Behind); }
+            return true;
+        }
+
+        /// <summary>돌려 보는 자리에서 재생한다 (1 = 그대로, 0.5 = 느리게). 실시간에서 부르면 지금부터 그 속도로 본다. 가장 새 기록을 따라잡으면 실시간으로 돌아간다</summary>
+        public bool Play(float speed = 1f)
+        {
+            if (myAvatar == null || !myAvatar.Play(speed)) return false;
+            if (peerAvatar != null) peerAvatar.Play(speed);
+            return true;
+        }
+
+        /// <summary>seconds초 앞으로 되감는다 (멈춤 · 재생 상태는 그대로)</summary>
+        public bool Rewind(float seconds) => SeekBehind(Behind + seconds);
+
+        /// <summary>seconds초 뒤로 간다. 가장 새 기록을 넘으면 실시간으로 돌아간다</summary>
+        public bool Forward(float seconds)
+        {
+            if (IsLive) return true;
+            if (Behind - seconds <= 0.01f) { GoLive(); return true; }
+            return SeekBehind(Behind - seconds);
+        }
+
+        /// <summary>가장 새 기록에서 seconds초 앞을 본다 (조작 막대를 끌 때)</summary>
+        public bool SeekBehind(float seconds)
+        {
+            if (myAvatar == null || !myAvatar.SeekBehind(seconds)) return false;
+            if (peerAvatar != null) peerAvatar.SeekBehind(myAvatar.Behind);
+            return true;
+        }
+
+        /// <summary>실시간으로 돌아간다</summary>
+        public void GoLive()
+        {
+            if (myAvatar != null) myAvatar.GoLive();
+            if (peerAvatar != null) peerAvatar.GoLive();
+        }
 
         RenderTexture texture;
         OrbitView orbit;
@@ -370,7 +428,8 @@ namespace Touching.View
 
         void Update()
         {
-            ShowPeer(view != View.MineOnly && peerAvatar != null && peerAvatar.IsConnected);
+            // 돌려 보는 중에는 상대가 끊겨도 기록에 있는 자세를 계속 보여 준다
+            ShowPeer(view != View.MineOnly && peerAvatar != null && (peerAvatar.IsConnected || (!peerAvatar.IsLive && peerAvatar.HistorySeconds > 0f)));
             if (devKeys)
             {
                 var kb = Keyboard.current;
