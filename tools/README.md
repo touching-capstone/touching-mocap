@@ -11,6 +11,7 @@
 | `front_video.py` | 실험 녹화 화면이 저장한 정면 폰 영상 `.front.vid` → mp4 (`--to3d`면 MediaPipe 3D CSV까지). 영상은 `data/`에만 (결정 0019) |
 | `compare_video.py` | 카메라 수 비교 영상: `<회차> <동작>` = 막대 인형 4칸 mp4 · `--export` = Unity 비교 재생용 데이터 · `--unity <폴더>` = Unity가 뽑은 캐릭터 그림으로 최종 mp4 · `--frames <폴더>` = PNG → mp4 · 폰 4대 회차는 `--triple` · `--onecam`으로 3대 · 1대 조합을 골라 5칸(4대 기준) · `--reel <회차> <동작,…>` = 동작 여러 개를 한 영상으로. 결과는 `data/results/` |
 | `recording.py` | 폰 수신 녹화 파일(`.tmr`, #117) 읽기: `info`(요약) · `csv` · `npz`(numpy 필요) · `send`(UDP로 다시 보내기). 나머지는 설치할 것 없음 |
+| `replay_pack.py` | 비상용 녹화 묶음 (#54): `<녹화.tmr>` → `data/replay_pack/`에 녹화 + 그 녹화를 찍을 때의 보정(같은 이름 `.cameras.json`). 시연 PC의 녹화 폴더에 복사해 두면 폰이 죽었을 때 녹화 재생으로 넘어간다. git에 올리지 않는다 |
 | `bodycheck_to_unity.py` | bodycheck 앱 JSON → Unity 클립 변환 |
 | `video_to_3d.py` | 춤 영상 하나 → 3D 관절 CSV (기본 MediaPipe, `--model rtmw3d`도 됨, #162). `.venv/bin/python tools/video_to_3d.py <영상.mp4>` → `data/video3d/`. Unity 메뉴 `Touching > 엔진 > 영상 춤 틀기 (Play 시작)`으로 재생. 준비: `pip install mediapipe` |
 
