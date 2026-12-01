@@ -26,7 +26,7 @@
    ↓        캡2: 학습된 lifting 모델 (1~2대 → 3D + 관절별 불확실성)                 ml → server/engine
 [보정]      뼈 길이 고정 · 관절 가동 범위 · 시간축 매끄러움 (제약 최적화)             server/engine
    ↓
-[리타게팅]  관절 위치 → 관절 회전값 (몸 17 + 손목·발 + 손가락, 결정 0007) → 캐릭터 리그   server/engine → apps/viewer
+[리타게팅]  관절 위치 → 관절 회전값 (몸 17 + 손바닥 뒤집힘·주먹, 결정 0021. 손가락별·발은 미룸) → 캐릭터 리그   server/engine → apps/viewer
    ↓
 [공유]      강사 ⇄ 학생 실시간 3D 뷰 + 영상통화 (WebRTC, LiveKit 등)                 apps/viewer, server/hub
    ↓

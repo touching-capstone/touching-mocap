@@ -2,13 +2,15 @@
 
 폰 3대의 2D → 시간 맞추기 → 카메라 위치 계산 → 삼각측량 → 133점 → 17관절 + 손·발 → 캐릭터 리타게팅. 출력은 `Core.PoseFrame`.
 
-## 손·발 (결정 0007) — 손가락을 버리지 않는다
-- 지금 코드는 17관절만 쓴다 (손가락 42점·발 6점은 아직 버림). W4에 아래로 늘린다
-- **1단계 (필수, W4)**: 손목·손바닥 방향(손목 + 검지·새끼 뿌리), 발 방향(엄지발가락·새끼발가락·뒤꿈치)
-- **2단계 (필수, W4)**: 손가락별 펴기·굽히기 0~1 (손가락 5개 × 양손)
-- **3단계 (목표, W5)**: 손가락 마디별 각도. 안 되면 2단계로 전시
-- 손가락은 몸보다 떨림이 클 것 → 떨림 줄이기 기준값을 따로 둔다 (W3 실제 녹화로 측정해서 정함)
-- 신뢰도 낮은 손가락은 직전 값 유지 + 신뢰도를 PoseFrame에 같이 넣는다 (받는 쪽 "확인 불가" 표시용)
+## 손 (결정 0021, 12/2) — 손바닥 뒤집힘 + 주먹
+- 0007의 범위를 줄였다: **손가락별 굽힘 · 마디 각도 · 발 방향은 하지 않는다** (전시 뒤에 다시 본다, #95). 발은 지금처럼 골반 방향만 따라간다
+- `MocapJoints.Hand(layout, xyz133, right, into, o)` — 133점 3D에서 손 한쪽 값 7개: 손가락 방향 · 손바닥 방향 · 주먹(0~1, 못 구하면 NaN). 손목 · 검지 뿌리 · 새끼 뿌리가 있어야 하고, 손 크기가 사람 손이 아니거나 아래팔에서 100° 넘게 꺾이면 false
+  - 주먹 = 손가락 4개 펴짐 비율(끝↔뿌리 ÷ 마디 길이 합)의 가운데 값. `FistOpen 0.90` · `FistClosed 0.55`는 **시작값** (주먹 녹화로 확정 전)
+- `PhoneMocap` — `hands` · `handCutoff 1.5` · `handBeta 0.3`(몸과 따로 떨림 줄이기) · `handHoldSec 0.5`(못 잡으면 직전 값, 넘으면 값 없음). 결과는 `PoseFrame.Hands` + `HandMask`
+- `BodycheckRetargeter.PushHands(hands14, mask)` — `RemoteAvatar`가 `PushLive` 뒤에 부른다. 손목 뼈를 두 방향에 맞추고(`wristLimit 80°`), 돈 만큼의 일부는 아래팔이 같이 돈다(`forearmTwist 0.4`), 주먹 값으로 손가락 뼈 15개를 쥔다. **Unity는 왼손 좌표계라 손바닥 방향 계산의 곱하는 순서가 데이터 쪽과 반대다.** 손가락 뼈가 없는 캐릭터 · 값이 없는 손은 팔만 따라간다
+- 멈춤 · 되감기(`PoseHistory`)와 거울 모드(반대쪽 손 값을 좌우로 뒤집어 씀)에서도 같이 움직인다
+- 확인: `FakePoseSource`가 왼손은 손바닥 뒤집기, 오른손은 주먹을 만든다 → `PlayShot -shotAction stage -shotClose 7,10 -shotCloseWho peer`로 손을 가까이 찍는다. 자동 확인은 `StageHistoryCheck`(형식 왕복 · 133점 → 손 값)
+- **아직 안 본 것**: 실제 폰 앞에서 주먹 · 손바닥 뒤집기 (녹화에 그런 구간이 없었다)
 
 ## 경계
 - 참조 가능: `Touching.Core` 만. App(화면) 코드를 모른다 → 화면이 바뀌어도 엔진은 그대로
@@ -59,8 +61,8 @@
 - `View/FrameRateCap.cs` — 노트북 앱(에디터 · Mac · Windows)을 60fps로 묶는다 (안 묶으면 그래픽 장치를 끝까지 써서 팬이 최고로 돈다, 11/23). 폰 빌드는 제외. 다른 코드가 `targetFrameRate`를 이미 정했으면 그대로 둔다
 - `Triangulate/PhoneMocap.AddTo(go, 캐릭터)` — 코드로 붙일 때는 이걸 쓴다 (그냥 `AddComponent` 하면 켜지는 순간 캐릭터를 스스로 골라 엉뚱한 캐릭터를 잡을 수 있다)
 - `View/EndToEndTest.cs` — **끝까지 연결 시험 (#41)**. 장면을 고치지 않고 캐릭터 2개(내 것·상대 것) 화면 위에 단추 3개: 진짜 3D(폰 3대 → `PhoneMocap`) · 영상 춤(`DanceClipPlayer`) · 돌려 보기 2칸(카메라를 반씩 나눠 칸마다 `OrbitView`). "내 캐릭터" = `FakePoseSource`가 움직이던 것. 에디터: `Sandbox_C` Play 중 메뉴 `Touching > 엔진 > 끝까지 연결 시험 켜기`. 통로 확인 빌드에는 자동으로 켜지고 주간 빌드에는 안 들어간다. 레슨 룸 화면(C)이 생기면 필요 없어진다
-- `Remote/RemoteAvatar.cs` + `Remote/RemoteAvatar.prefab` — **상대 캐릭터 (C에게 넘김, #66)**. `avatar.TryPush(bytes, length)`(PoseCodec 222바이트 그대로) 또는 `avatar.Push(PoseFrame)`. 늦게 온 프레임은 Seq로 버리고, 화면 프레임마다 최신 1개만 적용, 다른 스레드에서 불러도 됨. 1초 안 오면 `IsConnected = false`. `character`(Humanoid + `BodycheckRetargeter`)가 없으면 막대 인형
-- `Remote/FakePoseSource.cs` — 가짜 상대 (PoseCodec 바이트로 보냄, 잃어버림·늦게 도착·못 잡은 관절 섞기). `Sandbox_B`에서 시험. `OnPacket(data, length)`로 깨끗한 222바이트를 밖으로 꺼낼 수 있고(LiveKit 송신 시험용), `target` 없이도 돈다
+- `Remote/RemoteAvatar.cs` + `Remote/RemoteAvatar.prefab` — **상대 캐릭터 (C에게 넘김, #66)**. `avatar.TryPush(bytes, length)`(PoseCodec 280바이트 그대로) 또는 `avatar.Push(PoseFrame)`. 늦게 온 프레임은 Seq로 버리고, 화면 프레임마다 최신 1개만 적용, 다른 스레드에서 불러도 됨. 1초 안 오면 `IsConnected = false`. `character`(Humanoid + `BodycheckRetargeter`)가 없으면 막대 인형
+- `Remote/FakePoseSource.cs` — 가짜 상대 (PoseCodec 바이트로 보냄, 잃어버림·늦게 도착·못 잡은 관절 섞기). `Sandbox_B`에서 시험. `OnPacket(data, length)`로 깨끗한 280바이트를 밖으로 꺼낼 수 있고(LiveKit 송신 시험용), `target` 없이도 돈다
 - `TestAssets/Test_Ybot.fbx` — **시험용 캐릭터** (Mixamo, 비공개 저장소 안에서만). D 캐릭터(11/20)가 오면 바꾸고, 전시 빌드 전에 빠져 있어야 한다
 - 프리팹·Sandbox_B는 손으로 만들지 않고 메뉴 `Touching > 엔진 > …`(`Editor/RemoteAvatarBuilder.cs`)로 다시 만든다. 캐릭터를 바꿀 때는 `CharacterPath`만 고친다
 - 주의: 리타게터는 시작할 때 캐릭터 월드 위치를 기억한다 → Play 중에 프리팹을 옮기지 말고, 놓을 위치는 Play 전에 정한다
