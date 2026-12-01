@@ -50,6 +50,15 @@ namespace Touching.Triangulate
         [Tooltip("높을수록 빠른 동작을 덜 늦게 따라온다")]
         public float beta = 1.5f;
 
+        [Header("손 (결정 0021: 손바닥 뒤집힘 + 주먹)")]
+        [Tooltip("손 값을 계산해 자세에 넣는다")]
+        public bool hands = true;
+        [Tooltip("손 방향 떨림 줄이기 (낮을수록 부드럽지만 늦게 따라온다). 손 점은 몸보다 많이 튄다")]
+        public float handCutoff = 1.5f;
+        public float handBeta = 0.3f;
+        [Tooltip("손을 못 잡았을 때 직전 값을 유지하는 시간(초). 넘으면 손은 팔만 따라간다")]
+        public float handHoldSec = 0.5f;
+
         [Header("상태 (보기용)")]
         public string status = "대기";
         [Tooltip("이번에 쓴 카메라 수")]
@@ -90,6 +99,10 @@ namespace Touching.Triangulate
         readonly bool[] held = new bool[N];
         readonly PoseFrame frame = new PoseFrame();
         readonly OneEuro[] filters = new OneEuro[N * 3];
+        readonly OneEuro[] handFilters = new OneEuro[PoseFrame.HandFloats * 2];
+        readonly float[] handRaw = new float[PoseFrame.HandFloats * 2];
+        readonly bool[] handHas = new bool[2];
+        readonly double[] handSeen = new double[2];
         float[] cur = new float[N * 3], prev = new float[N * 3];
         bool hasPrev;
         MocapJoints.Layout layout;
@@ -121,6 +134,8 @@ namespace Touching.Triangulate
             for (int i = 0; i < K; i++) names[i] = i < CocoBody.Length ? CocoBody[i] : "kp" + i;
             layout = MocapJoints.Layout.FromNames(names);
             for (int i = 0; i < filters.Length; i++) filters[i] = new OneEuro();
+            for (int i = 0; i < handFilters.Length; i++) handFilters[i] = new OneEuro();
+            handHas[0] = handHas[1] = false;
             bundler.Reset();
             blend.Reset();
             fill.Reset();
@@ -300,7 +315,13 @@ namespace Touching.Triangulate
             hasPrev = true;
 
             float dt = lastTime > 0 ? (float)(time - lastTime) : 1f / 30f;
-            if (dt <= 0f || dt > 0.5f) { dt = 1f / 30f; for (int i = 0; i < filters.Length; i++) filters[i].Reset(); }
+            if (dt <= 0f || dt > 0.5f)
+            {
+                dt = 1f / 30f;
+                for (int i = 0; i < filters.Length; i++) filters[i].Reset();
+                for (int i = 0; i < handFilters.Length; i++) handFilters[i].Reset();
+                handHas[0] = handHas[1] = false;
+            }
             lastTime = time;
 
             heldJoints = 0;
@@ -314,12 +335,51 @@ namespace Touching.Triangulate
                     frame.Xyz[i] = smooth ? filters[i].Filter(prev[i], dt, minCutoff, beta) : prev[i];
                 }
             }
+            SolveHands(time, dt);
             frame.Seq = seq++;
             frame.Time = time;
             made++;
             if (target != null) target.Push(frame);
             var handler = OnPose;
             if (handler != null) handler(frame);
+        }
+
+        // 손 값: 잡히면 떨림을 줄여 넣고, 잠깐 못 잡으면 직전 값을 유지하고, 오래 못 잡으면 뺀다 (받는 쪽 손은 팔만 따라간다)
+        void SolveHands(double time, float dt)
+        {
+            const int H = PoseFrame.HandFloats;
+            for (int side = 0; side < 2; side++)
+            {
+                int o = side * H;
+                bool ok = hands && MocapJoints.Hand(layout, xyz, side == PoseFrame.RightHand, handRaw, o);
+                if (!ok)
+                {
+                    if (handHas[side] && (!hands || time - handSeen[side] > handHoldSec))
+                    {
+                        handHas[side] = false;
+                        for (int i = o; i < o + H; i++) handFilters[i].Reset();
+                    }
+                    frame.SetHand(side, handHas[side], true);
+                    continue;
+                }
+                var h = frame.Hands;
+                for (int i = o; i < o + 6; i++) h[i] = smooth ? handFilters[i].Filter(handRaw[i], dt, handCutoff, handBeta) : handRaw[i];
+                // 섞으면 길이가 1에서 벗어난다 → 다시 맞추고, 손바닥 방향은 손가락 방향과 직각으로
+                var d = new Vector3(h[o], h[o + 1], h[o + 2]);
+                var n = new Vector3(h[o + 3], h[o + 4], h[o + 5]);
+                if (d.sqrMagnitude > 1e-8f) d.Normalize();
+                n -= d * Vector3.Dot(n, d);
+                if (n.sqrMagnitude > 1e-8f) n.Normalize();
+                h[o] = d.x; h[o + 1] = d.y; h[o + 2] = d.z;
+                h[o + 3] = n.x; h[o + 4] = n.y; h[o + 5] = n.z;
+                // 주먹: 이번에 못 구했으면(NaN) 필터가 직전 값을 준다. 처음부터 없으면 편 손
+                float fist = smooth ? handFilters[o + 6].Filter(handRaw[o + 6], dt, handCutoff, handBeta) : handRaw[o + 6];
+                if (!float.IsNaN(fist)) h[o + 6] = Mathf.Clamp01(fist);
+                else if (!handHas[side]) h[o + 6] = 0f;
+                handHas[side] = true;
+                handSeen[side] = time;
+                frame.SetHand(side, true, false);
+            }
         }
 
         /// <summary>One Euro 필터: 느리게 움직일 때는 많이, 빠르게 움직일 때는 조금만 부드럽게 한다 (Casiez 2012)</summary>

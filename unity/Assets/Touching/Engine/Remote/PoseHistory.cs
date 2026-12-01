@@ -67,6 +67,14 @@ namespace Touching.Remote
             into.Time = a.Time + (b.Time - a.Time) * w;
             into.HeldMask = near.HeldMask;
             for (int i = 0; i < into.Xyz.Length; i++) into.Xyz[i] = a.Xyz[i] + (b.Xyz[i] - a.Xyz[i]) * w;
+            // 손: 두 프레임에 다 값이 있는 손만 섞는다 (방향 벡터는 쓰는 쪽이 길이를 다시 맞춘다). 아니면 가까운 쪽 그대로
+            into.HandMask = near.HandMask;
+            for (int side = 0; side < 2; side++)
+            {
+                bool both = a.HasHand(side) && b.HasHand(side);
+                for (int i = side * PoseFrame.HandFloats; i < (side + 1) * PoseFrame.HandFloats; i++)
+                    into.Hands[i] = both ? a.Hands[i] + (b.Hands[i] - a.Hands[i]) * w : near.Hands[i];
+            }
             return true;
         }
     }

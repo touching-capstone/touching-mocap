@@ -61,6 +61,74 @@ namespace Touching.EditorTools
 
         static float T => (float)(EditorApplication.timeSinceStartup - t0);
 
+        // 손 값 (결정 0021): 형식 2판 왕복 · 옛 패킷 거절 · 133점에서 손바닥 방향과 주먹 계산
+        static void HandChecks(RemoteAvatar me)
+        {
+            var a = new PoseFrame();
+            for (int i = 0; i < a.Hands.Length; i++) a.Hands[i] = 0.1f * (i + 1);
+            a.SetHand(PoseFrame.LeftHand, true, false);
+            a.SetHand(PoseFrame.RightHand, true, true);
+            var bytes = PoseCodec.Encode(a);
+            var b = new PoseFrame();
+            bool ok = PoseCodec.TryDecode(bytes, bytes.Length, b) && b.HandMask == a.HandMask && b.HasHand(0) && !b.IsHandHeld(0) && b.IsHandHeld(1);
+            for (int i = 0; i < a.Hands.Length; i++) ok &= b.Hands[i] == a.Hands[i];
+            Check(ok && PoseCodec.Size == 280, $"손 값이 패킷을 거쳐도 그대로 ({PoseCodec.Size}바이트)");
+            var old = new byte[222];
+            System.Array.Copy(bytes, old, 222);
+            old[1] = 1;
+            Check(!PoseCodec.TryDecode(old, old.Length, b), "옛 형식(1판 222바이트) 패킷은 받지 않음");
+
+            var cur = me.Shown;
+            var d = new Vector3(cur.Hands[0], cur.Hands[1], cur.Hands[2]);
+            var n = new Vector3(cur.Hands[3], cur.Hands[4], cur.Hands[5]);
+            Check(cur.HasHand(0) && cur.HasHand(1) && Mathf.Abs(d.magnitude - 1f) < 0.05f && Mathf.Abs(n.magnitude - 1f) < 0.05f,
+                $"가짜 동작의 손 값이 캐릭터까지 옴 (방향 길이 {d.magnitude:0.00} · {n.magnitude:0.00})");
+
+            // 133점으로 만든 손: 사람 기준 왼쪽 = +x, 앞 = +z. 왼손을 들어 손바닥을 앞으로 → 엄지(검지 쪽)가 몸 쪽(-x)
+            var names = new string[133];
+            for (int i = 0; i < 133; i++) names[i] = "kp" + i;
+            names[5] = "left_shoulder"; names[6] = "right_shoulder"; names[7] = "left_elbow"; names[8] = "right_elbow";
+            names[9] = "left_wrist"; names[10] = "right_wrist"; names[11] = "left_hip"; names[12] = "right_hip";
+            var L = Touching.Retarget.MocapJoints.Layout.FromNames(names);
+            var xyz = new float[133 * 3];
+            for (int i = 0; i < xyz.Length; i++) xyz[i] = float.NaN;
+            var into = new float[PoseFrame.HandFloats * 2];
+            for (int side = 0; side < 2; side++)
+            {
+                float sx = side == 0 ? 1f : -1f;         // 오른손은 좌우로 뒤집은 모양
+                int h = side == 0 ? 91 : 112;
+                var wrist = new Vector3(0.4f * sx, 1.5f, 0f);
+                Put(xyz, side == 0 ? 7 : 8, wrist + Vector3.down * 0.25f);
+                for (int pass = 0; pass < 2; pass++)     // 0 = 편 손, 1 = 주먹
+                {
+                    Put(xyz, h, wrist);
+                    for (int f = 0; f < 4; f++)
+                    {
+                        var root = wrist + new Vector3((-0.03f + 0.02f * f) * sx, 0.08f, 0f);
+                        Put(xyz, h + 5 + f * 4, root);
+                        if (pass == 0) for (int k = 1; k < 4; k++) Put(xyz, h + 5 + f * 4 + k, root + Vector3.up * 0.025f * k);
+                        else
+                        {
+                            // 쥔 손가락: 위 → 앞(손바닥 쪽) → 아래로 말린다
+                            Put(xyz, h + 6 + f * 4, root + new Vector3(0, 0.005f, 0.025f));
+                            Put(xyz, h + 7 + f * 4, root + new Vector3(0, -0.015f, 0.035f));
+                            Put(xyz, h + 8 + f * 4, root + new Vector3(0, -0.02f, 0.012f));
+                        }
+                    }
+                    bool got = Touching.Retarget.MocapJoints.Hand(L, xyz, side == 1, into, side * PoseFrame.HandFloats);
+                    int o = side * PoseFrame.HandFloats;
+                    string who = side == 0 ? "왼손" : "오른손";
+                    if (pass == 0) Check(got && into[o + 1] > 0.95f && into[o + 5] > 0.95f && into[o + 6] < 0.05f,
+                        $"133점 → {who}: 손가락 위 · 손바닥 앞 · 편 손 (위 {into[o + 1]:0.00} · 앞 {into[o + 5]:0.00} · 주먹 {into[o + 6]:0.00})");
+                    else Check(got && into[o + 5] > 0.95f && into[o + 6] > 0.95f, $"133점 → {who}: 쥐면 주먹 {into[o + 6]:0.00}");
+                }
+            }
+            Put(xyz, 91 + 17, new Vector3(0.4f, 1.9f, 0f));   // 새끼 뿌리가 손목에서 40cm = 잘못 잡은 점
+            Check(!Touching.Retarget.MocapJoints.Hand(L, xyz, false, into, 0), "사람 손 크기가 아니면 손 값을 내지 않음");
+        }
+
+        static void Put(float[] xyz, int k, Vector3 v) { xyz[k * 3] = v.x; xyz[k * 3 + 1] = v.y; xyz[k * 3 + 2] = v.z; }
+
         static void Check(bool ok, string what)
         {
             Debug.Log("[기록 확인] " + (ok ? "OK   " : "실패 ") + what);
@@ -143,6 +211,7 @@ namespace Touching.EditorTools
                         Check(!LessonSignalCodec.TryDecode(PoseCodec.Encode(new PoseFrame()), PoseCodec.Size, got) && !LessonSignalCodec.TryDecode(junk, junk.Length, got)
                               && !PoseCodec.TryDecode(buf, buf.Length, new PoseFrame()), "자세 패킷과 레슨 신호는 서로 받지 않음");
                     }
+                    HandChecks(me);
                     Debug.Log(fails.Count == 0 ? "[기록 확인] 통과" : "[기록 확인] 실패 " + fails.Count + "개: " + string.Join(" / ", fails));
                     Finish(); return;
             }

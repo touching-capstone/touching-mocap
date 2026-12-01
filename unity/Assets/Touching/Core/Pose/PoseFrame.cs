@@ -15,6 +15,28 @@ namespace Touching.Core
         /// <summary>비트 j가 1이면 관절 j는 이번에 못 잡아 이전 값을 유지한 것 (화면에서 흐리게 표시)</summary>
         public uint HeldMask;
 
+        /// <summary>손 한쪽의 값 개수: 손가락 방향 x,y,z · 손바닥 방향 x,y,z · 주먹(0 = 편 손 ~ 1 = 주먹)</summary>
+        public const int HandFloats = 7;
+        public const int LeftHand = 0, RightHand = 1;
+
+        /// <summary>
+        /// 손 값 (결정 0021): 왼손 7개 + 오른손 7개. 방향은 관절과 같은 좌표의 길이 1 벡터.
+        /// 손가락 방향 = 손목 → 손가락 뿌리 쪽, 손바닥 방향 = 손바닥이 향하는 쪽 (손등의 반대)
+        /// </summary>
+        public readonly float[] Hands = new float[HandFloats * 2];
+
+        /// <summary>비트 0 = 왼손 값 있음, 1 = 오른손 값 있음, 2 = 왼손은 이번에 못 잡아 직전 값, 3 = 오른손은 직전 값. 값이 없는 손은 받는 쪽이 팔을 따라가게만 둔다</summary>
+        public byte HandMask;
+
+        public bool HasHand(int side) => (HandMask & (1 << side)) != 0;
+        public bool IsHandHeld(int side) => (HandMask & (4 << side)) != 0;
+
+        public void SetHand(int side, bool has, bool held)
+        {
+            HandMask = (byte)(HandMask & ~(5 << side));
+            if (has) HandMask |= (byte)((held ? 5 : 1) << side);
+        }
+
         public bool IsHeld(int joint) => (HeldMask & (1u << joint)) != 0;
 
         public void SetHeld(int joint, bool held)
@@ -29,6 +51,8 @@ namespace Touching.Core
             Time = o.Time;
             HeldMask = o.HeldMask;
             System.Array.Copy(o.Xyz, Xyz, Xyz.Length);
+            HandMask = o.HandMask;
+            System.Array.Copy(o.Hands, Hands, Hands.Length);
         }
     }
 }
