@@ -145,8 +145,45 @@ namespace Touching.Triangulate
         [ContextMenu("보정 파일 다시 읽기")]
         public bool LoadCameras()
         {
+            return LoadCamerasFrom(string.IsNullOrWhiteSpace(camerasFile) ? NewestCamerasFile() : Resolve(camerasFile.Trim()));
+        }
+
+        /// <summary>지금 읽어 둔 보정 파일 이름 (없으면 빈 문자열)</summary>
+        public string LoadedCameras => loadedFile;
+
+        /// <summary>
+        /// 이 녹화(.tmr)를 찍을 때의 보정 파일을 찾는다 (#54 녹화 재생). 못 찾으면 빈 문자열.
+        ///   1) 녹화 옆의 같은 이름: rec_….tmr → rec_….cameras.json (비상용으로 짝지어 둔 것, tools/replay_pack.py)
+        ///   2) 같은 폴더에서 이름의 시각(rec_날짜_시각)이 녹화보다 앞선 보정 중 가장 늦은 것 (촬영 순서: 보정 → 동작)
+        /// 녹화와 다른 날 · 다른 배치의 보정으로 틀면 3D가 엉망이 된다 → 재생할 때는 가장 최근 보정이 아니라 이것을 쓴다
+        /// </summary>
+        public static string CamerasFor(string recording)
+        {
+            if (string.IsNullOrEmpty(recording) || !File.Exists(recording)) return "";
+            string side = Path.ChangeExtension(recording, null) + ".cameras.json";
+            if (File.Exists(side)) return side;
+            string name = Path.GetFileName(recording);
+            if (name.Length < 19 || !name.StartsWith("rec_")) return "";
+            string stamp = name.Substring(0, 19);                              // rec_20261127_013128
+            string best = "", bestStamp = "";
+            foreach (var f in Directory.GetFiles(Path.GetDirectoryName(recording), "rec_*.cameras.json"))
+            {
+                string n = Path.GetFileName(f);
+                if (n.Length < 19) continue;
+                string s = n.Substring(0, 19);
+                if (string.CompareOrdinal(s, stamp) <= 0 && string.CompareOrdinal(s, bestStamp) > 0) { bestStamp = s; best = f; }
+            }
+            return best;
+        }
+
+        /// <summary>이 보정 파일을 읽는다 (camerasFile 설정은 그대로 둔다 → LoadCameras()를 부르면 원래 것으로 돌아간다). 묶기 · 떨림 거르기도 처음부터</summary>
+        public bool LoadCamerasFrom(string path)
+        {
             rig.Clear();
-            string path = string.IsNullOrWhiteSpace(camerasFile) ? NewestCamerasFile() : Resolve(camerasFile.Trim());
+            bundler.Reset();
+            blend.Reset();
+            fill.Reset();
+            hasPrev = false;
             loadedFile = "";
             if (string.IsNullOrEmpty(path) || !File.Exists(path))
             {
