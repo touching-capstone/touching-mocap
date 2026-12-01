@@ -249,6 +249,26 @@ def angle_diff(X, Aref):
     return float(np.mean(d)) if len(d) else float("nan")
 
 
+VIEW_BONES = LIMBS + [(5, 6), (11, 12)]      # 팔다리 8 + 어깨선 + 골반선 (+ 몸통은 아래에서 따로)
+
+
+def view_diff(X, Xref, R, min_len=0.3):
+    """한 카메라가 보는 화면에서 뼈가 기울어진 각도가 기준과 얼마나 다른가 (도, 평균). 거울 모드처럼 한 방향에서만 볼 때 "틀려 보이는 정도".
+    R = 그 카메라의 방향(3×3, 세계 → 카메라). 화면 = 카메라의 가로 · 세로 축 (깊이는 버린다).
+    기준 뼈가 화면 쪽으로 누워 짧게 보이면(길이의 min_len 미만) 방향이 의미 없어 뺀다. 나머지는 보이는 길이로 가중"""
+    def bones(Y):
+        v = [Y[:, b] - Y[:, a] for a, b in VIEW_BONES]
+        v.append((Y[:, 5] + Y[:, 6]) / 2 - (Y[:, 11] + Y[:, 12]) / 2)       # 몸통
+        return np.stack(v, 1)                                                # (N, 뼈, 3)
+    vr, vx = bones(Xref), bones(X)
+    pr, px = vr @ R[:2].T, vx @ R[:2].T                                       # 화면에 비친 뼈 (N, 뼈, 2)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        frac = np.linalg.norm(pr, axis=2) / np.linalg.norm(vr, axis=2)
+        d = np.degrees(np.abs(np.arctan2(pr[..., 0] * px[..., 1] - pr[..., 1] * px[..., 0], np.sum(pr * px, 2))))
+    ok = np.isfinite(d) & np.isfinite(frac) & (frac >= min_len)
+    return float(np.sum(d[ok] * frac[ok]) / np.sum(frac[ok])) if ok.any() else float("nan")
+
+
 def row(name, X, Aref, Xref=None, check=None):
     rate = 100 * np.mean(np.isfinite(X[..., 0]))
     ad = angle_diff(X, Aref)
@@ -569,10 +589,12 @@ def cmd_combos(a):
             print(f"  (없음: {m})"); continue
         T, xy, sc, P, f, ids = prepare(rec, cal)
         ref = fill(solve(xy, sc, P, f, ids), xy, sc, P, ids)
-        Aref = angles(hold(ref))
+        Href = hold(ref)
+        Aref = angles(Href)
+        Rv = P[a.view][:, :3] if a.view in P else None                      # 정면 시점 = 이 폰이 보는 화면
         combos = [c for k in range(1, len(ids)) for c in itertools.combinations(ids, k)]
         for c in combos:
-            e = res.setdefault(c, {"cams": list(c), "name": label(c), "shown": {}, "rate": {}, "check": {}})
+            e = res.setdefault(c, {"cams": list(c), "name": label(c), "shown": {}, "front": {}, "rate": {}, "check": {}})
             if len(c) == 1:
                 csvp = os.path.join(a.video3d, f"{r}_{m}_rtmw1cam{'' if c[0] == 1 else c[0]}.csv")
                 if not os.path.exists(csvp):
@@ -581,9 +603,13 @@ def cmd_combos(a):
                 if len(tc) != len(T):
                     Xc = np.stack([np.stack([resample(tc, Xc[:, j, k], T) for k in range(3)], 1) for j in range(17)], 1)
                 e["shown"][m] = angle_diff(hold(Xc), Aref)
+                if Rv is not None:
+                    e["front"][m] = view_diff(hold(Xc), Href, Rv)
             else:
                 X = fill(solve(xy, sc, P, f, list(c)), xy, sc, P, list(c))
                 e["shown"][m] = angle_diff(hold(X), Aref)
+                if Rv is not None:
+                    e["front"][m] = view_diff(hold(X), Href, Rv)
                 e["rate"][m] = 100 * float(np.mean(np.isfinite(X[..., 0])))
                 h = holdout(X, xy, sc, P, [k for k in ids if k not in c])
                 e["check"][m] = float(np.median(h) * 100) if len(h) else float("nan")
@@ -591,6 +617,7 @@ def cmd_combos(a):
     for c, e in res.items():
         e["score"] = float(np.mean(list(e["shown"].values()))) if e["shown"] else float("nan")
         e["rate_mean"] = float(np.mean(list(e["rate"].values()))) if e["rate"] else None
+        e["front_mean"] = float(np.nanmean(list(e["front"].values()))) if e["front"] else None
         e["check_mean"] = float(np.nanmean(list(e["check"].values()))) if e["check"] else None
         rows.append(e)
     rows.sort(key=lambda e: (len(e["cams"]), e["score"]))
@@ -601,14 +628,17 @@ def cmd_combos(a):
         e["best"] = best[len(e["cams"])] is e
     ko = lambda m: MOTION_KO.get(m, m)
     N = len(ids)
-    lines = [f"| 조합 | 점수 (동작 평균) | " + " | ".join(ko(m) for m in a.motions) + " | 잡은 관절 (평균) | 남은 카메라 검사 |", "|---|---|" + "---|" * len(a.motions) + "---|---|"]
+    vname = names.get(a.view, f"폰{a.view}")
+    fr = lambda e: "-" if e.get("front_mean") is None else f"{e['front_mean']:.1f}°"
+    lines = [f"| 조합 | 점수 (동작 평균) | {vname}에서 본 점수 | " + " | ".join(ko(m) for m in a.motions) + " | 잡은 관절 (평균) | 남은 카메라 검사 |", "|---|---|---|" + "---|" * len(a.motions) + "---|---|"]
     for e in rows:
         mark = " ★" if e["best"] else ""
-        lines.append(f"| {e['name']}{mark} | **{e['score']:.1f}°** | " + " | ".join(f"{e['shown'].get(m, float('nan')):.1f}°" for m in a.motions) +
+        lines.append(f"| {e['name']}{mark} | **{e['score']:.1f}°** | {fr(e)} | " + " | ".join(f"{e['shown'].get(m, float('nan')):.1f}°" for m in a.motions) +
                      f" | {'-' if e['rate_mean'] is None else f'{e['rate_mean']:.1f}%'} | {'-' if e['check_mean'] is None else f'{e['check_mean']:.1f}cm'} |")
     md = "\n".join(lines) + f"""
 
 - 점수 = 화면에 보이는 자세가 기준({N}대 전부)과 다른 정도: 못 잡은 관절은 직전 자세로 멈춘 것으로 보고 잰 관절 각도 차이. 낮을수록 좋음. ★ = 대수별 가장 좋은 조합
+- {vname}에서 본 점수 = 한 방향에서만 볼 때(거울 모드) 틀려 보이는 정도: {vname} 폰의 화면에 비친 뼈(팔다리 · 어깨선 · 골반선 · 몸통)의 기울기가 기준과 다른 각도. 깊이가 틀린 것은 이 점수에 안 잡힌다
 - 1대 = 그 폰의 2D + 공개 모델(MotionBERT). 잡은 관절 칸이 없는 이유: 모델이 안 보이는 관절도 짐작해서 늘 다 내놓는다
 - 기준은 정답(슈트)이 아니다. 고른 조합과 점수를 같은 녹화에서 냈으므로 "가장 좋은 조합"의 점수는 조금 좋게 나온다 (조합 {len(rows)}개 중 고름)
 - 보정: {os.path.basename(cal)}
@@ -864,6 +894,7 @@ def main():
     b.add_argument("--motions", nargs="*", default=["T", "squat", "reach", "turn", "sit", "dance"])
     b.add_argument("--recordings", default="data/recordings"); b.add_argument("--video3d", default="data/video3d")
     b.add_argument("--out", default="data/results"); b.add_argument("--name")
+    b.add_argument("--view", type=int, default=1, help="한 방향에서 본 점수를 낼 폰 번호 (기본 1 = 정면, 거울 모드)")
     b.set_defaults(fn=cmd_combos)
     y = sub.add_parser("summary", help="table의 .json → 한눈에 보는 요약 그림")
     y.add_argument("json"); y.add_argument("--out"); y.add_argument("--title")
