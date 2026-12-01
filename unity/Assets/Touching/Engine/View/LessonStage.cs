@@ -531,8 +531,10 @@ namespace Touching.View
         public void UseMocap()
         {
             var rx = Receiver();
-            if (rx != null) rx.StopReplay();
+            bool wasReplay = rx != null && rx.StopReplay();
             StartMocap();
+            if (wasReplay || replayCameras) mocap.LoadCameras();   // 녹화의 보정으로 바꿔 두었으면 지금 폰 배치의 보정으로 되돌린다
+            replayCameras = false; replayNote = "";
         }
 
         /// <summary>
@@ -544,9 +546,20 @@ namespace Touching.View
             StartMocap();                       // 수신기가 없으면 여기서 생긴다
             var rx = Receiver();
             if (rx == null || !rx.StartReplay(string.IsNullOrEmpty(file) ? replayFile : file)) return false;
+            // 녹화를 찍을 때의 보정으로 바꾼다 (지금 폰 배치의 보정으로 틀면 3D가 엉망이 된다)
+            string cal = PhoneMocap.CamerasFor(rx.Receiver.ReplayPath);
+            if (cal.Length > 0 && mocap.LoadCamerasFrom(cal)) { replayCameras = true; replayNote = ""; }
+            else
+            {
+                replayNote = " · 이 녹화의 보정 파일을 못 찾음 (지금 보정 그대로 → 자세가 틀릴 수 있음)";
+                Debug.LogWarning("[3D 무대] 녹화 재생: " + rx.Receiver.ReplayPath + " 의 보정 파일을 못 찾았습니다. 녹화 옆에 같은 이름의 .cameras.json을 두세요 (tools/replay_pack.py).");
+            }
             RecenterMine();
             return true;
         }
+
+        bool replayCameras;
+        string replayNote = "";
 
         PhoneReceiverView Receiver()
         {
@@ -620,7 +633,7 @@ namespace Touching.View
                 var rx = Receiver();
                 bool replay = rx != null && rx.Receiver != null && rx.Receiver.Replaying;
                 status = replay
-                    ? string.Format("녹화 재생 (폰이 아니라 녹화 파일) · {0} · 카메라 {1}대 · {2:0}fps", System.IO.Path.GetFileName(rx.Receiver.ReplayPath), mocap.cameras, mocap.fps)
+                    ? string.Format("녹화 재생 (폰이 아니라 녹화 파일) · {0} · 카메라 {1}대 · {2:0}fps{3}", System.IO.Path.GetFileName(rx.Receiver.ReplayPath), mocap.cameras, mocap.fps, replayNote)
                     : string.Format("진짜 3D (폰 3대) · {0} · 카메라 {1}대 · {2:0}fps", mocap.status, mocap.cameras, mocap.fps);
             }
             else if (current == Source.Dance && dance != null)
