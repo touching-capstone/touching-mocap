@@ -8,7 +8,9 @@
 //   -shotAction  none | stage (3D 무대) | stage-dance (3D 무대 + 영상 춤) | dance (영상 춤만)
 //                | e2e-replay (끝까지 연결 시험 + 폰 3대 녹화 재생 + 2칸, Sandbox_C에서)
 //   -shotAt      Play 시작 뒤 찍을 시각(초), 쉼표로 여러 개 (기본 2)
-//   -shotView    (3D 무대) side = 나란히 · mine = 내 동작만 · 없으면 겹쳐      -shotRole teacher = 강사 색      -shotSource replay = 영상 춤 대신 녹화 재생
+//   -shotView    (3D 무대) side = 나란히 · mine = 내 동작만 · 없으면 겹쳐      -shotRole teacher = 강사 색      -shotSource replay = 영상 춤 대신 녹화 재생 (-shotReplayFile <녹화> 로 파일 지정)
+//   -shotClose   (3D 무대) 관절 번호를 쉼표로 (예: 7,10 = 양 손목) → 그 관절을 가까이서 한 장씩 더 찍는다      -shotCloseWho peer = 상대 캐릭터 (가짜 동작은 상대에게 들어간다)
+//   -shotPoint   (3D 무대) 가리킬 관절 번호(Joints17, 예: 7 = 왼손목)      -shotPointWho peer = 상대 캐릭터의 관절
 // 결과: data/shots/<action>_<초>s_*.png (git 제외), Play 중 에러는 data/shots/errors.txt
 // 주의: -quit, -nographics를 붙이지 않는다 (그림을 그려야 하고, 끝나면 스스로 꺼진다). 창이 없어서 OnGUI 글씨·단추는 안 찍힌다 — 카메라 그림만.
 using System;
@@ -106,7 +108,13 @@ namespace Touching.EditorTools
                 if (v == "side") stage.SetView(Touching.View.LessonStage.View.SideBySide);
                 else if (v == "mine") stage.SetView(Touching.View.LessonStage.View.MineOnly);
                 if (Arg("-shotRole", "") == "teacher") stage.SetRole(true);
-                if (Arg("-shotSource", "") == "replay") Debug.Log("[PlayShot] 무대 녹화 재생: " + stage.UseReplay());
+                if (int.TryParse(Arg("-shotPoint", ""), out int pj)) stage.Point(Arg("-shotPointWho", "") == "peer", pj);
+                if (Arg("-shotSource", "") == "replay")
+                {
+                    string rf = Arg("-shotReplayFile", "");
+                    bool ok = stage.UseReplay(rf.Length > 0 ? rf : null);
+                    Debug.Log("[PlayShot] 무대 녹화 재생: " + ok + " · 보정 " + (stage.Mocap != null ? stage.Mocap.LoadedCameras : "-"));
+                }
             }
             if (next >= times.Count) { Finish(errors.Count > 0 ? 1 : 0, "끝"); return; }
             if (Time.timeSinceLevelLoad < times[next]) return;
@@ -124,6 +132,19 @@ namespace Touching.EditorTools
             {
                 // 보기 3가지를 차례로 찍는다 (자리 옮김은 다음 자세가 들어올 때 반영되므로 바로 찍는 것은 지금 보기만 정확하다 → 보기 이름을 파일에 적는다)
                 Save(stage.viewCamera, stage.Texture, head + "_" + stage.view + ".png");
+                // 가까이 찍기: 관절 앞 0.7m로 카메라를 옮겨 한 장씩 (손처럼 작은 것 확인용). 찍은 뒤 카메라는 제자리로
+                foreach (var part in Arg("-shotClose", "").Split(','))
+                {
+                    if (!int.TryParse(part.Trim(), out int cj) || !stage.JointPosition(Arg("-shotCloseWho", "") == "peer", cj, out Vector3 at)) continue;
+                    var ct = stage.viewCamera.transform;
+                    Vector3 oldPos = ct.position;
+                    float oldFov = stage.viewCamera.fieldOfView;
+                    ct.position = at - ct.forward * 0.7f;
+                    stage.viewCamera.fieldOfView = 35f;
+                    Save(stage.viewCamera, stage.Texture, head + "_close" + cj + ".png");
+                    ct.position = oldPos;
+                    stage.viewCamera.fieldOfView = oldFov;
+                }
             }
             var main = Camera.main;
             if (main != null)

@@ -14,7 +14,7 @@
 |---|---|---|
 | `unity/Assets/Touching/Core` | 공통 약속: 17관절, PoseFrame, PoseCodec. **UnityEngine 참조 금지**(asmdef noEngineReferences) | B |
 | `unity/Assets/Touching/Phone` | 카메라(AR Foundation) → RTMW 2D → UDP 전송, QR, 시계 동기화 | A |
-| `unity/Assets/Touching/Engine` | 수신 → 시간 맞추기 → 보정 → 삼각측량 → 17관절 + 손·발·손가락(0007) → 리타게팅 | B |
+| `unity/Assets/Touching/Engine` | 수신 → 시간 맞추기 → 보정 → 삼각측량 → 17관절 + 손바닥 뒤집힘·주먹(0021) → 리타게팅 | B |
 | `unity/Assets/Touching/App` | 노트북 앱 화면, LiveKit, 서버 연결, 교육 기능 UI | C |
 | `unity/Assets/Touching/Editor` | 상단 `Touching` 메뉴 (처음 설정, 씬 열기, 빌드) | B |
 | `server/` | Spring Boot: 로그인, 레슨 방, LiveKit 토큰, 클립 저장 | C |

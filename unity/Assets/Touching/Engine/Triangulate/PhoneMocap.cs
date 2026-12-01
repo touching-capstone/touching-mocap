@@ -50,6 +50,15 @@ namespace Touching.Triangulate
         [Tooltip("높을수록 빠른 동작을 덜 늦게 따라온다")]
         public float beta = 1.5f;
 
+        [Header("손 (결정 0021: 손바닥 뒤집힘 + 주먹)")]
+        [Tooltip("손 값을 계산해 자세에 넣는다")]
+        public bool hands = true;
+        [Tooltip("손 방향 떨림 줄이기 (낮을수록 부드럽지만 늦게 따라온다). 손 점은 몸보다 많이 튄다")]
+        public float handCutoff = 1.5f;
+        public float handBeta = 0.3f;
+        [Tooltip("손을 못 잡았을 때 직전 값을 유지하는 시간(초). 넘으면 손은 팔만 따라간다")]
+        public float handHoldSec = 0.5f;
+
         [Header("상태 (보기용)")]
         public string status = "대기";
         [Tooltip("이번에 쓴 카메라 수")]
@@ -90,6 +99,10 @@ namespace Touching.Triangulate
         readonly bool[] held = new bool[N];
         readonly PoseFrame frame = new PoseFrame();
         readonly OneEuro[] filters = new OneEuro[N * 3];
+        readonly OneEuro[] handFilters = new OneEuro[PoseFrame.HandFloats * 2];
+        readonly float[] handRaw = new float[PoseFrame.HandFloats * 2];
+        readonly bool[] handHas = new bool[2];
+        readonly double[] handSeen = new double[2];
         float[] cur = new float[N * 3], prev = new float[N * 3];
         bool hasPrev;
         MocapJoints.Layout layout;
@@ -121,6 +134,8 @@ namespace Touching.Triangulate
             for (int i = 0; i < K; i++) names[i] = i < CocoBody.Length ? CocoBody[i] : "kp" + i;
             layout = MocapJoints.Layout.FromNames(names);
             for (int i = 0; i < filters.Length; i++) filters[i] = new OneEuro();
+            for (int i = 0; i < handFilters.Length; i++) handFilters[i] = new OneEuro();
+            handHas[0] = handHas[1] = false;
             bundler.Reset();
             blend.Reset();
             fill.Reset();
@@ -145,8 +160,45 @@ namespace Touching.Triangulate
         [ContextMenu("보정 파일 다시 읽기")]
         public bool LoadCameras()
         {
+            return LoadCamerasFrom(string.IsNullOrWhiteSpace(camerasFile) ? NewestCamerasFile() : Resolve(camerasFile.Trim()));
+        }
+
+        /// <summary>지금 읽어 둔 보정 파일 이름 (없으면 빈 문자열)</summary>
+        public string LoadedCameras => loadedFile;
+
+        /// <summary>
+        /// 이 녹화(.tmr)를 찍을 때의 보정 파일을 찾는다 (#54 녹화 재생). 못 찾으면 빈 문자열.
+        ///   1) 녹화 옆의 같은 이름: rec_….tmr → rec_….cameras.json (비상용으로 짝지어 둔 것, tools/replay_pack.py)
+        ///   2) 같은 폴더에서 이름의 시각(rec_날짜_시각)이 녹화보다 앞선 보정 중 가장 늦은 것 (촬영 순서: 보정 → 동작)
+        /// 녹화와 다른 날 · 다른 배치의 보정으로 틀면 3D가 엉망이 된다 → 재생할 때는 가장 최근 보정이 아니라 이것을 쓴다
+        /// </summary>
+        public static string CamerasFor(string recording)
+        {
+            if (string.IsNullOrEmpty(recording) || !File.Exists(recording)) return "";
+            string side = Path.ChangeExtension(recording, null) + ".cameras.json";
+            if (File.Exists(side)) return side;
+            string name = Path.GetFileName(recording);
+            if (name.Length < 19 || !name.StartsWith("rec_")) return "";
+            string stamp = name.Substring(0, 19);                              // rec_20261127_013128
+            string best = "", bestStamp = "";
+            foreach (var f in Directory.GetFiles(Path.GetDirectoryName(recording), "rec_*.cameras.json"))
+            {
+                string n = Path.GetFileName(f);
+                if (n.Length < 19) continue;
+                string s = n.Substring(0, 19);
+                if (string.CompareOrdinal(s, stamp) <= 0 && string.CompareOrdinal(s, bestStamp) > 0) { bestStamp = s; best = f; }
+            }
+            return best;
+        }
+
+        /// <summary>이 보정 파일을 읽는다 (camerasFile 설정은 그대로 둔다 → LoadCameras()를 부르면 원래 것으로 돌아간다). 묶기 · 떨림 거르기도 처음부터</summary>
+        public bool LoadCamerasFrom(string path)
+        {
             rig.Clear();
-            string path = string.IsNullOrWhiteSpace(camerasFile) ? NewestCamerasFile() : Resolve(camerasFile.Trim());
+            bundler.Reset();
+            blend.Reset();
+            fill.Reset();
+            hasPrev = false;
             loadedFile = "";
             if (string.IsNullOrEmpty(path) || !File.Exists(path))
             {
@@ -263,7 +315,13 @@ namespace Touching.Triangulate
             hasPrev = true;
 
             float dt = lastTime > 0 ? (float)(time - lastTime) : 1f / 30f;
-            if (dt <= 0f || dt > 0.5f) { dt = 1f / 30f; for (int i = 0; i < filters.Length; i++) filters[i].Reset(); }
+            if (dt <= 0f || dt > 0.5f)
+            {
+                dt = 1f / 30f;
+                for (int i = 0; i < filters.Length; i++) filters[i].Reset();
+                for (int i = 0; i < handFilters.Length; i++) handFilters[i].Reset();
+                handHas[0] = handHas[1] = false;
+            }
             lastTime = time;
 
             heldJoints = 0;
@@ -277,12 +335,51 @@ namespace Touching.Triangulate
                     frame.Xyz[i] = smooth ? filters[i].Filter(prev[i], dt, minCutoff, beta) : prev[i];
                 }
             }
+            SolveHands(time, dt);
             frame.Seq = seq++;
             frame.Time = time;
             made++;
             if (target != null) target.Push(frame);
             var handler = OnPose;
             if (handler != null) handler(frame);
+        }
+
+        // 손 값: 잡히면 떨림을 줄여 넣고, 잠깐 못 잡으면 직전 값을 유지하고, 오래 못 잡으면 뺀다 (받는 쪽 손은 팔만 따라간다)
+        void SolveHands(double time, float dt)
+        {
+            const int H = PoseFrame.HandFloats;
+            for (int side = 0; side < 2; side++)
+            {
+                int o = side * H;
+                bool ok = hands && MocapJoints.Hand(layout, xyz, side == PoseFrame.RightHand, handRaw, o);
+                if (!ok)
+                {
+                    if (handHas[side] && (!hands || time - handSeen[side] > handHoldSec))
+                    {
+                        handHas[side] = false;
+                        for (int i = o; i < o + H; i++) handFilters[i].Reset();
+                    }
+                    frame.SetHand(side, handHas[side], true);
+                    continue;
+                }
+                var h = frame.Hands;
+                for (int i = o; i < o + 6; i++) h[i] = smooth ? handFilters[i].Filter(handRaw[i], dt, handCutoff, handBeta) : handRaw[i];
+                // 섞으면 길이가 1에서 벗어난다 → 다시 맞추고, 손바닥 방향은 손가락 방향과 직각으로
+                var d = new Vector3(h[o], h[o + 1], h[o + 2]);
+                var n = new Vector3(h[o + 3], h[o + 4], h[o + 5]);
+                if (d.sqrMagnitude > 1e-8f) d.Normalize();
+                n -= d * Vector3.Dot(n, d);
+                if (n.sqrMagnitude > 1e-8f) n.Normalize();
+                h[o] = d.x; h[o + 1] = d.y; h[o + 2] = d.z;
+                h[o + 3] = n.x; h[o + 4] = n.y; h[o + 5] = n.z;
+                // 주먹: 이번에 못 구했으면(NaN) 필터가 직전 값을 준다. 처음부터 없으면 편 손
+                float fist = smooth ? handFilters[o + 6].Filter(handRaw[o + 6], dt, handCutoff, handBeta) : handRaw[o + 6];
+                if (!float.IsNaN(fist)) h[o + 6] = Mathf.Clamp01(fist);
+                else if (!handHas[side]) h[o + 6] = 0f;
+                handHas[side] = true;
+                handSeen[side] = time;
+                frame.SetHand(side, true, false);
+            }
         }
 
         /// <summary>One Euro 필터: 느리게 움직일 때는 많이, 빠르게 움직일 때는 조금만 부드럽게 한다 (Casiez 2012)</summary>
