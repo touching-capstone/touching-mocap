@@ -136,7 +136,7 @@
 - 손의 방향 두 개는 관절과 같은 좌표의 길이 1 벡터. 손가락 방향 = 손목 → 손가락 뿌리 쪽, 손바닥 방향 = 손바닥이 향하는 쪽
 - 값이 없는 손(bit0/1 = 0)의 7개 값은 뜻이 없다 → 받는 쪽은 손을 팔만 따라가게 둔다
 
-## 레슨 신호 — 노트북 앱(강사) → 상대 노트북 앱 — **v1 시험 중** ([결정 0020](../../docs/decisions/0020-lesson-signal.md), #70)
+## 레슨 신호 — 노트북 앱(강사) → 상대 노트북 앱 — **v1 시험 중** ([결정 0020](../../docs/decisions/0020-lesson-signal.md), #70) · v2 제안 ([결정 0023](../../docs/decisions/0023-lesson-record-checkpoint.md))
 코드가 곧 정의다: `unity/Assets/Touching/Core/Lesson/LessonSignal.cs` (`LessonSignal`, `LessonSignalCodec`)
 멈춤 · 되감기 · 느리게와 "이 관절 봐"를 상대 화면에도 똑같이. LiveKit 토픽 `lesson`, 확실히 도착하는 전송. **지금 상태**를 바뀔 때 + 0.5초마다 보낸다.
 
@@ -154,6 +154,48 @@
 
 - 리틀 엔디언, 총 16바이트. 값이 이상하면(관절 17 이상, 속도 0 이하 등) 받는 쪽이 버린다
 - 형식이 바뀌면 `LessonSignalCodec.Version`을 올린다
+
+### v2 (제안, 결정 0023 — 브랜치 `B-lesson-checkpoint`): 체크포인트
+위 표에서 Version = 2, 총 **32바이트**. Flags에 비트 두 개가 늘고 뒤에 16바이트가 붙는다. 1판(16바이트) 패킷은 받지 않는다.
+
+| 자리 | 바이트 | 내용 |
+|---|---|---|
+| 4 | 1 | Flags에 추가: bit3 체크포인트를 남기는 중(시작 ~ 정지 사이) · bit4 체크포인트를 보는 중 (이때 bit0은 0, bit1 재생 중 · Speed를 같이 쓴다) |
+| 16 | 2 | CheckpointNo (ushort): 남기는 중이면 그 번호, 보는 중이면 보는 번호 (1부터) |
+| 18 | 2 | 0 |
+| 20 | 4 | CheckpointPos (float, 초): 체크포인트 시작부터 몇 초 자리인가 |
+| 24 | 4 | LoopFrom (float, 초): 되풀이하는 구간의 시작 |
+| 28 | 4 | LoopTo (float, 초): 되풀이하는 구간의 끝. 0 = 체크포인트 끝까지 |
+
+### 핀 패킷 (제안, 결정 0023) — 같은 토픽 `lesson`, 확실히 도착하는 전송, 강사만 보낸다
+코드: `Core/Lesson/Checkpoint.cs` (`Pin`, `PinCodec`). 강사가 수강생의 관절을 잡아 옮긴 "바른 자세". 옮긴 관절만 담는다.
+
+| 자리 | 바이트 | 내용 |
+|---|---|---|
+| 0 | 1 | `'P'` (0x50) |
+| 1 | 1 | Version = 1 |
+| 2 | 2 | 체크포인트 번호 (ushort) |
+| 4 | 1 | Flags: bit0 = 이 순간의 핀을 지운다 (그러면 관절 값이 없다) |
+| 5 | 1 | 관절 수 n (0~17) |
+| 6 | 2 | 0 |
+| 8 | 4 | AtSec (float): 체크포인트 시작부터 몇 초 |
+| 12 | 4 | JointMask (uint): 비트 j = 관절 j를 옮겼다 |
+| 16 | 12 × n | 옮긴 관절마다 x,y,z float (관절 번호가 작은 것부터, 관절과 같은 좌표 · 미터) |
+
+## 수업 기록 파일 `.tpl` (TPL1) — 제안 ([결정 0023](../../docs/decisions/0023-lesson-record-checkpoint.md))
+코드: `Core/Lesson/PoseLog.cs`. 수업 내내 받은 자세를 사람마다 파일 하나로 (`me.tpl` · `peer.tpl`, 서버에서는 `teacher.tpl` · `student.tpl`). **관절 좌표만 — 영상 아님.** git에 올리지 않는다.
+
+| 자리 | 바이트 | 내용 |
+|---|---|---|
+| 0 | 4 | `'T','P','L','1'` |
+| 4 | 1 | 자세 형식 버전 (`PoseCodec.Version`, 지금 2). 다르면 읽지 않는다 |
+| 5 | 1 | 0 |
+| 6 | 2 | 한 칸 크기 (ushort, 지금 284) |
+| 8 | 8 | 시작 시각 (double, 유닉스 초) |
+| 16 | 한 칸 × n | `[0..3]` 수업 시작부터의 시각 (float, 초) · `[4..]` `PoseCodec` 바이트 그대로 |
+
+- 칸 크기가 같고 시각이 뒤로 갈수록 커진다 → 구간을 이분 탐색으로 바로 찾는다
+- 같은 폴더의 `checkpoints.json` (`touching-checkpoints-1`): `{"checkpoints":[{"number":1,"startSec":12.5,"endSec":20.0,"pins":[{"atSec":1.2,"joints":[7],"xyz":[x,y,z]}]}]}`
 
 ## 변경 규칙
 1. 스키마를 바꾸는 PR에는 보내는 쪽·받는 쪽 코드 수정을 **함께** 넣는다.

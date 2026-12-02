@@ -187,6 +187,7 @@ namespace Touching.App.UI
             {
                 if (link.myAvatar == null) link.myAvatar = stage.myAvatar;
                 if (link.peerAvatar == null) link.peerAvatar = stage.peerAvatar;
+                if (link.stage == null) link.stage = stage;                    // 레슨 신호 · 핀 (결정 0020 · 0023)
             }
             stage.SetRole(_teacher);
             SetSource(_dance);

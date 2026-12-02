@@ -3,7 +3,9 @@
 // 하는 일
 //   1. 서버 주소 + 입장권(토큰)으로 방에 들어간다
 //   2. (켜면) 내 웹캠 · 마이크를 방에 올린다. 상대 영상은 RemoteVideo로 꺼내 화면이 그리고, 음성은 스피커로
-//   3. 내 캐릭터(myAvatar)에 새 자세가 오면 PoseCodec 222바이트로 보내고(손실 허용), 받은 자세는 상대 캐릭터(peerAvatar)에 넣는다
+//   3. 내 캐릭터(myAvatar)에 새 자세가 오면 PoseCodec 280바이트로 보내고(손실 허용), 받은 자세는 상대 캐릭터(peerAvatar)에 넣는다
+//   4. 레슨 신호 · 핀 (토픽 lesson, 확실히 도착하는 전송, 결정 0020 · 0023): 무대(stage)가 강사 것이면 멈춤 · 가리키기 · 체크포인트 상태와
+//      핀을 보내고, 받은 쪽은 무대에 반영한다. 강사만 보낸다 (둘 다 보내면 서로 되돌린다)
 // 화면(LessonRoomScreen)은 Join · Leave를 부르고 Status · 숫자 · 영상을 읽기만 한다.
 // 입장권은 앱 서버가 만든다. LiveKit 키·시크릿은 이 앱에 넣지 않는다.
 
@@ -13,6 +15,7 @@ using LiveKit;
 using LiveKit.Proto;
 using Touching.Core;
 using Touching.Remote;
+using Touching.View;
 using UnityEngine;
 using RoomOptions = LiveKit.RoomOptions;
 
@@ -26,6 +29,8 @@ namespace Touching.App.Lesson
         [Tooltip("상대 캐릭터. 받은 자세를 여기에 넣는다 (3D 무대의 peerAvatar)")]
         public RemoteAvatar peerAvatar;
         public bool sendPose = true;
+        [Tooltip("3D 무대. 넣으면 레슨 신호 · 핀을 주고받는다 (무대의 teacher가 켜져 있을 때만 보낸다)")]
+        public LessonStage stage;
 
         [Header("내 장치")]
         public bool publishCamera = true;
@@ -36,6 +41,9 @@ namespace Touching.App.Lesson
         public int cameraFps = 30;
 
         const string PoseTopic = "pose";
+        const string LessonTopic = "lesson";
+        public int SignalSent { get; private set; }
+        public int SignalRecv { get; private set; }
 
         public string Status { get; private set; } = "연결 전";
         /// <summary>방에 들어갔거나 들어가는 중</summary>
@@ -85,6 +93,10 @@ namespace Touching.App.Lesson
         readonly PoseFrame _sendFrame = new PoseFrame();
         readonly byte[] _poseBuf = new byte[PoseCodec.Size];
         ushort _poseSeq;
+        readonly LessonSignal _signal = new LessonSignal(), _gotSignal = new LessonSignal();
+        readonly byte[] _signalBuf = new byte[LessonSignalCodec.Size];
+        readonly Queue<byte[]> _lessonIn = new Queue<byte[]>(), _pinOut = new Queue<byte[]>();   // 받은 것은 메인 스레드에서 무대에 넣는다
+        LessonRecord _pinSource;
         int _lastSrcSeq = -1;
 
         void Awake()
@@ -226,6 +238,36 @@ namespace Touching.App.Lesson
         }
 
         // 내 캐릭터에 새 자세가 적용되면(LateUpdate = 모든 Update 뒤) 222바이트로 보낸다. 새 자세가 없으면 보내지 않는다
+        // 레슨 신호 · 핀: 받은 것을 무대에 넣고, 내가 강사면 보낸다
+        void Update()
+        {
+            if (stage == null) return;
+            if (_pinSource != stage.Record)
+            {
+                if (_pinSource != null) _pinSource.OnPinPacket -= QueuePin;
+                _pinSource = stage.Record;
+                _pinSource.OnPinPacket += QueuePin;
+            }
+            while (true)
+            {
+                byte[] d;
+                lock (_lessonIn) { if (_lessonIn.Count == 0) break; d = _lessonIn.Dequeue(); }
+                if (stage.teacher) continue;                                   // 강사는 받지 않는다
+                if (LessonSignalCodec.TryDecode(d, d.Length, _gotSignal)) { stage.ApplySignal(_gotSignal); SignalRecv++; }
+                else if (stage.Record.ApplyPinPacket(d, d.Length)) SignalRecv++;
+            }
+            if (!_connected || _lost || !stage.teacher) { _pinOut.Clear(); return; }
+            if (stage.PollSignal(_signal))
+            {
+                LessonSignalCodec.Encode(_signal, _signalBuf);
+                _room.LocalParticipant.PublishData(_signalBuf, reliable: true, topic: LessonTopic);
+                SignalSent++;
+            }
+            while (_pinOut.Count > 0) { _room.LocalParticipant.PublishData(_pinOut.Dequeue(), reliable: true, topic: LessonTopic); SignalSent++; }
+        }
+
+        void QueuePin(byte[] packet) { if (packet != null) _pinOut.Enqueue(packet); }
+
         void LateUpdate()
         {
             if (!_connected || _lost || !sendPose || myAvatar == null) return;
@@ -244,6 +286,7 @@ namespace Touching.App.Lesson
 
         void OnDataReceived(byte[] data, Participant participant, DataPacketKind kind, string topic)
         {
+            if (topic == LessonTopic) { if (data != null && data.Length > 0) lock (_lessonIn) _lessonIn.Enqueue((byte[])data.Clone()); return; }
             if (topic != PoseTopic) return;
             if (peerAvatar != null && peerAvatar.TryPush(data, data.Length)) PoseRecv++;
             else PoseBad++;

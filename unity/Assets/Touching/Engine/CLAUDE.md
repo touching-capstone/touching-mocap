@@ -56,6 +56,15 @@
   - 돌려 보는 중에는 상대 연결이 끊겨도 기록에 있는 상대 자세를 계속 보여 준다
   - 한계: `내 동작만` 보기(실제 이동 반영)에서 1m 넘게 떨어진 자리로 되감으면 캐릭터가 그 자리로 가지 않고 지금 자리에서 이어 간다 (리타게터의 "입력 바뀜" 처리). 겹쳐 · 나란히 보기는 제자리라 상관없다
   - 시험: `Touching > 엔진 > 3D 무대 시험 (Play 시작)` 위 줄의 `◀ 2초 · 멈춤 · 2초 ▶ · 느리게 · 실시간` + 끄는 막대, 캐릭터 관절을 누르면 가리키기. 자동 확인(창 없이): `-executeMethod Touching.EditorTools.StageHistoryCheck.Run` → 로그의 "[기록 확인]" 줄 (무대 2개를 신호로 이어서 확인, 12/1 21개 통과). 가리킨 화면 찍기: `PlayShot … -shotPoint 7`
+- **수업 기록 · 체크포인트 · 다른 곳 · 핀 (결정 0023, 제안)** — `View/LessonRecord.cs`. 무대가 필요할 때 스스로 붙인다: `stage.Record`
+  - 기록: `Record.Begin()` ~ `End()` 사이에 내 동작 · 상대 동작을 `me.tpl` · `peer.tpl`로 쌓는다 (관절 좌표만, 에디터 = `data/lessons/`). `LessonSeconds` = 수업 시계
+  - 체크포인트: `StartCheckpoint()` · `StopCheckpoint()`(2초보다 짧으면 null) · `Checkpoints` · `IsMarking` · `MarkingSeconds` · `OnCheckpoint`
+  - 보기: `stage.ViewCheckpoint(번호)` · `stage.CloseCheckpoint()` · `stage.InCheckpoint`. 상대 = 녹화(`RemoteAvatar.ShowRecorded`), 나 = 지금 춤(`myRecorded`를 켜면 나도 녹화). `Record.Play(속도)` · `Pause()` · `Seek(초)` · `SetLoop(시작, 끝)` · `Position` · `Loops` · `CleanLoops`(다른 곳 없이 돈 바퀴)
+  - 다른 곳: `Record.DiffMask`(뼈 번호 비트, `PoseCompare.BoneA/BoneB`) · `DiffCount` · `DiffWorstDeg` · `diffThresholdDeg` 15(시작값) · `diffInLive`(실시간에서도 계산). 수강생 캐릭터의 `diffMask`에도 넣는다 — **지금은 막대 인형만 빨갛게 칠한다** (사람 모양 캐릭터는 아직)
+  - 핀: 강사가 보는 중에 멈추고 `Record.MovePin(관절, 데이터 좌표)` → 그 순간의 핀 (`ActivePin`, `RemovePin()`). 상대에게는 `OnPinPacket`(바이트) → 받는 쪽 `ApplyPinPacket`. 마우스로 잡아 끄는 조작은 없다 (화면 일)
+  - 신호: `stage.PollSignal` · `ApplySignal`이 체크포인트도 같이 맞춘다 (수강생 쪽은 같은 번호로 자기 시계에 남긴다)
+  - 자동 확인(창 없이): `-executeMethod Touching.EditorTools.LessonRecordCheck.Run` → 로그의 "[수업 기록 확인]" (12/3 42개 통과). 서버까지: `LessonServerCheck.Run -lessonServer http://127.0.0.1:8099` (서버를 먼저 켠다, 파일 머리말 참고, 12/3 25개 통과)
+  - **안 한 것**: 박자 맞추기 · 노트북 2대 · 실제 폰
 - `Sources/PhoneReceiver.TryPeek` **세워서 준다** (`PeekUpright`, 기본 켬) — 폰은 2D를 센서 방향(가로 1920×1440) 그대로 보내고 방향 값이 없어서, 세로로 세운 폰은 미리보기에서 사람이 옆으로 누워 보였다. 어깨·골반으로 몸통 방향을 보고 90도 단위로 돌려 준다 (카메라별, 12번 연속 같아야 바뀜). 돌린 횟수 = `PreviewTurn(cam)`, 안 돌린 값 = `TryPeekRaw`. 3D 계산(`TryTake`)은 돌리지 않는다
 - `Triangulate/CameraCalibrator.cs` — **Play 중에 카메라 위치 맞추기 (에디터 전용, 임시 화면)**. `PhoneMocap`이 켜질 때 같이 붙는다. F7 = 왼쪽 아래 임시 칸(키 cm 입력 + "시작 (30초)"). `Begin(키cm, 초)` → 3초 준비 → "보정용" 녹화 → `.venv/bin/python tools/calibrate.py <tmr> --height <m>` → 새 `.cameras.json`을 `PhoneMocap`에 다시 읽힌다. C가 화면에 넣을 때: `Begin` · `Cancel` · `State` · `Message` · `Remaining` · `ErrorPx`, 임시 칸은 `showOnScreen = false`. 빌드한 앱에서는 파이썬이 없어 안 된다 (C#으로 옮기는 일이 남음). 11/23 기준 단추로 끝까지 돌려 본 적은 없다
 - `View/FrameRateCap.cs` — 노트북 앱(에디터 · Mac · Windows)을 60fps로 묶는다 (안 묶으면 그래픽 장치를 끝까지 써서 팬이 최고로 돈다, 11/23). 폰 빌드는 제외. 다른 코드가 `targetFrameRate`를 이미 정했으면 그대로 둔다
