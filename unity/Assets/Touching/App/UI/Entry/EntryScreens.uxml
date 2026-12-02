@@ -261,7 +261,19 @@
                         </ui:VisualElement>
                         <ui:Label name="stage-status" text="대기" class="stage-card__status" />
                     </ui:VisualElement>
-                    <ui:Label text="드래그 = 돌리기 · 휠 = 확대 · 더블 클릭 = 처음 각도" class="stage-card__foot" />
+                    <!-- 멈춤 · 되감기 · 느리게 · 가리키기 (#46 · #166, B의 LessonStage). 강사가 누르면 수강생 화면도 같이 (레슨 신호, 결정 0020).
+                         수강생은 방 안에서는 강사를 따라가고, 방 밖에서는 혼자 돌려 볼 수 있다. 값은 LessonRoomScreen.cs 가 채운다 -->
+                    <ui:VisualElement name="play-bar" class="play-bar">
+                        <ui:Button name="pb-rewind" text="5초 뒤로" class="pb-btn" />
+                        <ui:Button name="pb-pause" text="멈춤" class="pb-btn pb-btn--main" />
+                        <ui:Button name="pb-forward" text="5초 앞으로" class="pb-btn" />
+                        <ui:Button name="pb-slow" text="느리게" class="pb-btn" />
+                        <ui:VisualElement name="pb-track" class="pb-track"><ui:VisualElement name="pb-fill" class="pb-fill" picking-mode="Ignore" /></ui:VisualElement>
+                        <ui:Label name="pb-time" text="실시간" class="pb-time" />
+                        <ui:Button name="pb-live" text="LIVE" class="pb-btn pb-live" />
+                        <ui:Button name="pb-clear" text="가리키기 지우기" class="pb-btn" />
+                    </ui:VisualElement>
+                    <ui:Label name="stage-foot" text="드래그 = 돌리기 · 클릭 = 관절 가리키기 · 휠 = 확대 · 더블 클릭 = 처음 각도" class="stage-card__foot" />
                 </ui:VisualElement>
 
                 <!-- 상대 얼굴 영상 + 내 영상(작은 창) + 마이크 · 녹화 · 영상 단추. 누르면 크게 -->

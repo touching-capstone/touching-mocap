@@ -1210,3 +1210,78 @@
     margin-top: 6px;
     height: 32px;
 }
+
+/* ── 레슨 룸 조작 막대: 멈춤 · 되감기 · 느리게 · 가리키기 (#46) ──── */
+.play-bar {
+    flex-direction: row;
+    align-items: center;
+    margin-top: 10px;
+    height: 34px;
+}
+
+.lesson-body--video .play-bar {
+    display: none;
+}
+
+.pb-btn {
+    height: 30px;
+    margin: 0 6px 0 0;
+    padding: 0 12px;
+    border-width: 1px;
+    border-color: var(--card-border);
+    border-radius: 15px;
+    background-color: var(--chip);
+    font-size: 12px;
+    color: var(--text-soft);
+}
+
+.pb-btn--main {
+    min-width: 64px;
+    background-color: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-ink);
+    -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf");
+}
+
+.pb-btn--on {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.pb-btn:disabled {
+    opacity: 0.35;
+}
+
+.pb-track {
+    flex-grow: 1;
+    height: 8px;
+    margin: 0 10px 0 4px;
+    border-radius: 4px;
+    background-color: var(--chip);
+    overflow: hidden;
+}
+
+.pb-fill {
+    height: 100%;
+    width: 100%;
+    background-color: var(--accent);
+}
+
+.pb-time {
+    min-width: 108px;
+    margin-right: 6px;
+    font-size: 12px;
+    color: var(--text-soft);
+    -unity-text-align: middle-right;
+}
+
+.pb-live {
+    color: #F26D6D;
+    -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf");
+}
+
+.pb-live--on {
+    background-color: #F26D6D;
+    border-color: #F26D6D;
+    color: #FFFFFF;
+}
