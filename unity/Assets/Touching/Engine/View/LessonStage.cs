@@ -269,6 +269,40 @@ namespace Touching.View
             markerRenderer.SetPropertyBlock(block);
         }
 
+        // ───────────────────────── 수업 기록 · 체크포인트 (결정 0023) ─────────────────────────
+
+        /// <summary>
+        /// 수업 기록 · 체크포인트 · 다른 곳 · 핀. 처음 부를 때 붙는다. 쓰는 법은 LessonRecord.cs 머리말.
+        /// 수업 시작 = Record.Begin(), 끝 = Record.End(). 체크포인트 시작 · 정지 · 보기는 아래 함수로 (상대 화면은 레슨 신호가 맞춘다)
+        /// </summary>
+        public LessonRecord Record
+        {
+            get
+            {
+                if (record == null)
+                {
+                    record = GetComponent<LessonRecord>();
+                    if (record == null) record = gameObject.AddComponent<LessonRecord>();
+                    record.myAvatar = myAvatar; record.peerAvatar = peerAvatar; record.teacher = teacher;
+                }
+                return record;
+            }
+        }
+        LessonRecord record;
+
+        /// <summary>체크포인트를 보는 중인가 (그 구간을 되풀이)</summary>
+        public bool InCheckpoint => record != null && record.IsViewing;
+
+        /// <summary>체크포인트 보기: 최근 30초 돌려 보기는 끝내고 그 구간을 되풀이한다</summary>
+        public bool ViewCheckpoint(int number)
+        {
+            if (!IsLive) GoLive();
+            return Record.View(number);
+        }
+
+        /// <summary>체크포인트 보기를 끝내고 실시간으로</summary>
+        public void CloseCheckpoint() { if (record != null) record.Close(); }
+
         // ───────────────────────── 레슨 신호 (결정 0020, #70): 상대 화면도 같이 멈추고 같은 관절을 보이게 ─────────────────────────
 
         [Header("레슨 신호")]
@@ -284,6 +318,14 @@ namespace Touching.View
             if (into == null) return false;
             scratch.Review = !IsLive; scratch.Playing = !IsLive && !IsPaused; scratch.Speed = PlaySpeed; scratch.Behind = Behind;
             scratch.Pointing = pointing; scratch.PointAtReceiver = pointing && pointOnPeer; scratch.PointJoint = pointJoint;
+            // 체크포인트 (결정 0023): 남기는 중 · 보는 중이면 그 번호와 자리도 같이
+            bool view = record != null && record.IsViewing, mark = record != null && record.IsMarking;
+            scratch.Marking = mark; scratch.InCheckpoint = view;
+            scratch.CheckpointNo = view ? record.Viewing.Number : mark ? record.MarkingNumber : 0;
+            scratch.CheckpointPos = view ? record.Position : 0f;
+            scratch.LoopFrom = view ? record.LoopFrom : 0f;
+            scratch.LoopTo = view && record.LoopTo < record.Viewing.Length - 0.001f ? record.LoopTo : 0f;
+            if (view) { scratch.Review = false; scratch.Playing = record.Playing; scratch.Speed = record.Speed; scratch.Behind = 0f; }
             bool changed = !sentOnce || !scratch.SameState(lastSent);
             if (!changed && Time.unscaledTime - lastSentAt < signalRepeatSec) return false;
             scratch.Seq = ++signalSeq;
@@ -300,7 +342,9 @@ namespace Touching.View
             if (gotSignal && Time.unscaledTime - lastGotAt < 5f && !PoseCodec.IsNewer(s.Seq, lastGotSeq)) return;   // 5초 넘게 끊겼으면 상대가 다시 시작한 것으로 보고 받는다
             gotSignal = true; lastGotSeq = s.Seq; lastGotAt = Time.unscaledTime;
 
-            if (!s.Review) { if (!IsLive) GoLive(); }
+            ApplyCheckpointSignal(s);
+            if (s.InCheckpoint) { }                                    // 체크포인트를 보는 중에는 최근 30초 돌려 보기를 쓰지 않는다
+            else if (!s.Review) { if (!IsLive) GoLive(); }
             else if (!s.Playing)
             {
                 if (!IsPaused) Pause();
@@ -314,6 +358,25 @@ namespace Touching.View
 
             if (s.Pointing) Point(!s.PointAtReceiver, s.PointJoint);   // 보낸 사람의 "받는 사람 캐릭터" = 내 캐릭터
             else ClearPoint();
+        }
+
+        // 강사가 체크포인트를 시작 · 정지하면 나도 같은 번호로 남기고, 강사가 보는 체크포인트와 자리를 따라간다
+        void ApplyCheckpointSignal(LessonSignal s)
+        {
+            if (record == null && !s.Marking && !s.InCheckpoint) return;
+            var r = Record;
+            if (s.Marking && !r.IsMarking) { if (r.IsViewing) r.Close(); r.StartCheckpoint(s.CheckpointNo); }
+            else if (!s.Marking && r.IsMarking) r.StopCheckpoint();
+
+            if (!s.InCheckpoint) { if (r.IsViewing) r.Close(); return; }
+            if (!r.IsViewing || r.Viewing.Number != s.CheckpointNo)
+            {
+                if (!IsLive) GoLive();
+                if (!r.View(s.CheckpointNo)) return;                   // 나에게 없는 체크포인트 (늦게 들어온 경우)
+            }
+            r.SetLoop(s.LoopFrom, s.LoopTo);
+            if (s.Playing) { if (!r.Playing || Mathf.Abs(r.Speed - s.Speed) > 0.001f) r.Play(s.Speed); if (Mathf.Abs(r.Position - s.CheckpointPos) > 0.3f) r.Seek(s.CheckpointPos); }
+            else { if (r.Playing) r.Pause(); if (Mathf.Abs(r.Position - s.CheckpointPos) > 0.02f) r.Seek(s.CheckpointPos); }
         }
 
         readonly LessonSignal scratch = new LessonSignal(), lastSent = new LessonSignal();
@@ -472,6 +535,7 @@ namespace Touching.View
         public void SetRole(bool isTeacher)
         {
             teacher = isTeacher;
+            if (record != null) record.teacher = isTeacher;
             ApplyColors();
         }
 
