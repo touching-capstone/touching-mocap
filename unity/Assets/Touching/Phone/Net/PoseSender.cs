@@ -13,7 +13,15 @@ namespace Touching.Phone.Net
 {
     /// <summary>
     /// #32: RTMW 133점을 노트북으로 UDP 전송 (Frame2D, 결정 0004) + 노트북 시계 맞추기 (ClockSync Ping/Pong).
-    /// 지금은 노트북 주소를 직접 입력한다 (livemocap 방식). QR(결정 0004)은 다음 단계에서 이 입력을 대신한다.
+    /// 지금은 노트북 주소·확인 번호를 개발자 화면에서 직접 입력한다. QR(#119)이 이 입력을 대신한다.
+    ///
+    /// #170 연결 인사 (HELLO, 결정 0012): 보내기를 시작하면 먼저 인사(확인 번호 + 희망 카메라 번호)를 보내고,
+    /// 노트북이 승인해야 시계 맞추기·관절 전송을 시작한다. 받은 세션 번호를 Frame2D.Session에 넣는다.
+    /// - 답이 올 때까지 0.5초마다 같은 인사. 3초 동안 답이 없으면 "노트북을 찾지 못함"을 보여 주고, 1초마다 계속 찾는다
+    ///   (노트북 앱을 나중에 켜도 저절로 붙게)
+    /// - 거절(확인 번호·카메라 번호)이면 멈추고 Hello.Message를 보여 준다 → 고쳐서 다시 시작
+    /// - 전송 중 "다시 인사하세요"(SessionEnded)가 오면 노트북이 다시 켜진 것 → 같은 값으로 스스로 다시 인사
+    /// - 확인 번호를 비워 두면 0으로 인사한다. 노트북이 확인 번호를 안 켰으면 그래도 승인된다
     ///
     /// 기준 (결정 0006)
     /// - 좌표·렌즈 정보·해상도 = 센서 원래 방향 CPU 이미지 (아이폰 1920×1440 가로). Runner 결과가 이미 이 좌표라 그대로 넣는다
@@ -29,6 +37,10 @@ namespace Touching.Phone.Net
     {
         public const int Port = 9870;
         const float PingInterval = 0.25f;          // 1초에 4번 (ClockSync.Window 16개 ≈ 4초)
+        const double SearchRetrySec = 1.0;         // "노트북을 찾지 못함" 뒤에는 1초마다 인사
+
+        /// <summary>노트북과의 연결 단계 (#170 인사)</summary>
+        public enum LinkState { Off, Hello, NotFound, Rejected, Joined }
 
         /// <summary>
         /// RTMW 점수(모델 점수 그대로, 사람 있으면 약 5)를 Frame2D의 0~1로 바꾸는 나눗수.
@@ -49,7 +61,16 @@ namespace Touching.Phone.Net
         EndPoint _from = new IPEndPoint(IPAddress.Any, 0);
 
         string _host;
+        string _code;                            // 확인 번호 (노트북 화면의 4자리, 결정 0012)
         int _cam;
+        // 인사: 전송 스레드가 쓰고 화면이 읽는다
+        volatile int _link;                      // LinkState
+        volatile int _rejected;                  // 마지막 거절 이유 (HelloResult)
+        volatile int _helloCount;                // 인사를 다시 한 횟수 (노트북이 다시 켜진 경우 등, 화면 표시용)
+        ushort _session;
+        uint _nonce;
+        readonly byte[] _hello = new byte[Hello.HelloSize];
+        readonly System.Random _rand = new System.Random();
         volatile bool _running;
         Thread _thread;
         uint _seq;
@@ -59,15 +80,73 @@ namespace Touching.Phone.Net
         // 렌즈 정보: ARCameraManager는 메인 스레드에서만 읽을 수 있어서 Update에서 읽어 두고 스레드가 쓴다
         readonly object _lensLock = new object();
         float _fx, _fy, _cx, _cy;
+        // 렌즈 값을 한 번 읽기 전에는 관절을 보내지 않는다 (PR #146 리뷰: fx = 0이면 노트북이 0으로 나눠 3D가 깨짐)
+        RtmwCoreMLRunner.CamSource _lensSource;   // 렌즈 값을 읽은 카메라. 카메라를 바꾸면 값을 비우고 새로 읽을 때까지 기다림 (#136)
+        int _noLens;                              // 렌즈 값이 없어서 안 보낸 결과 수 (화면 표시용)
+
+        /// <summary>
+        /// 06 카메라·마이크 준비 화면의 "카메라 Off": true면 관절을 노트북으로 보내지 않는다.
+        /// 관절 계산과 시계 맞추기(Ping)는 그대로 → 다시 켜면 바로 이어서 보냄. 앱을 새로 켜면 항상 On
+        /// </summary>
+        public static volatile bool Paused;
+        int _paused;                              // 카메라 Off라서 안 보낸 결과 수 (화면 표시용)
 
         // 1초마다 갱신하는 보낸 fps (화면 표시용)
         int _sentAtSecond; float _secondStart, _sendFps;
 
         const int PollMicros = 2000;            // 새 결과·Pong을 확인하는 간격 (2ms → 전송이 늦어지는 건 최대 2ms)
 
+        // #102 VideoSender가 같은 노트북 주소·카메라 번호·시계를 쓴다 (전송 스레드에서 불러도 됨)
+        public string Host => (_host ?? "").Trim();
+        public int Cam => _cam;
+        public bool ClockSynced => _clock.Synced;
+        /// <summary>노트북으로 보내기를 시작했는지 (07 장비 확인의 연결 상태 표시용)</summary>
+        public bool Running => _running;
+        /// <summary>노트북 승인까지 받았는지. 영상(#102)은 이때만 보낸다 (결정 0012)</summary>
+        public bool Joined => _running && _link == (int)LinkState.Joined;
+        public LinkState Link => _running ? (LinkState)_link : LinkState.Off;
+        /// <summary>거절됐을 때 화면에 보여 줄 말 (Core의 Hello.Message, 가짜 폰과 같은 말)</summary>
+        public string RejectMessage => Hello.Message((HelloResult)_rejected);
+        /// <summary>거절 이유 (07 칸처럼 좁은 곳에 짧게 쓸 때)</summary>
+        public HelloResult RejectResult => (HelloResult)_rejected;
+        public string ConfirmCode => _code ?? "";
+        /// <summary>마지막 오류 (주소 형식 등, 화면 표시용)</summary>
+        public string LastError => _lastError;
+
+        /// <summary>
+        /// 고를 수 있는 카메라 번호 1~MaxCam. 1~3은 기본 배치(결정 0009), 4는 카메라 수 실험의 오른앞 45° (#189,
+        /// docs/experiments/2026-11-26-camera-count.md). 노트북(엔진·녹화)은 1~7번까지 받는다.
+        /// 5번(왼앞)이 필요하면 MaxCam을 5로 올리고 CamName에 5 => "왼쪽 앞"을 더한다
+        /// </summary>
+        public const int MaxCam = 4;
+
+        /// <summary>카메라 번호 → 자리 이름 (1 정면 · 2 왼쪽 뒤 · 3 오른쪽 뒤 · 4 오른쪽 앞)</summary>
+        public static string CamName(int cam) => cam switch
+        {
+            1 => "정면", 2 => "왼쪽 뒤", 3 => "오른쪽 뒤", 4 => "오른쪽 앞", _ => "",
+        };
+
+        /// <summary>
+        /// #178 사용자 화면(07)에서 카메라 자리 고르기: 저장하고, 노트북 주소가 있으면 바로 인사부터 (다시) 시작.
+        /// 노트북 주소·확인 번호는 개발자 화면에서 넣어 둔 값(폰에 저장됨)을 쓴다. 반환 = 연결을 시작했는지
+        /// </summary>
+        public bool ChooseCam(int cam)
+        {
+            if (cam < 1 || cam > MaxCam) return false;
+            _cam = cam;
+            PlayerPrefs.SetInt("touching.cam", cam);
+            PlayerPrefs.Save();
+            if (!IPAddress.TryParse(Host, out _)) { Stop(); _lastError = "노트북 주소가 없어요"; return false; }
+            Begin();                                   // Begin이 먼저 Stop → 새 번호로 다시 인사
+            return _running;
+        }
+        /// <summary>폰 시계(촬영 시각, 초) → 노트북 시계. 아직 못 맞췄으면 그대로 (Frame2D.Time과 같은 규칙)</summary>
+        public double ToLaptopTime(double phoneTime) => _clock.Synced ? _clock.ToServer(phoneTime) : phoneTime;
+
         void Awake()
         {
             _host = PlayerPrefs.GetString("touching.laptop", "192.168.0.10");
+            _code = PlayerPrefs.GetString("touching.code", "");
             _cam = PlayerPrefs.GetInt("touching.cam", 1);
         }
 
@@ -81,28 +160,35 @@ namespace Touching.Phone.Net
         {
             Stop();
             if (!IPAddress.TryParse(_host.Trim(), out var ip)) { _lastError = "주소 형식이 틀림: " + _host; return; }
+            uint code = 0;
+            if (_code.Trim().Length > 0 && !Hello.TryParseCode(_code, out code)) { _lastError = "확인 번호는 숫자만 넣어 주세요"; return; }
             try
             {
                 _laptop = new IPEndPoint(ip, Port);
                 _sock = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp) { Blocking = false };
                 _sock.Bind(new IPEndPoint(IPAddress.Any, 0));
                 _clock.Reset();
-                _sent = _pongs = _errors = 0; _lastError = "";
+                _sent = _pongs = _errors = _noLens = _paused = _helloCount = 0; _lastError = "";
+                _link = (int)LinkState.Hello; _session = 0; _helloCode = code;
                 _sentAtSecond = 0; _secondStart = Time.unscaledTime;
                 _running = true;
                 _thread = new Thread(SendLoop) { IsBackground = true, Name = "Touching.PoseSender", Priority = System.Threading.ThreadPriority.AboveNormal };
                 _thread.Start();
                 PlayerPrefs.SetString("touching.laptop", _host.Trim());
                 PlayerPrefs.SetInt("touching.cam", _cam);
+                PlayerPrefs.SetString("touching.code", _code.Trim());
                 PlayerPrefs.Save();
-                Debug.Log($"[PoseSender] 시작 → {_laptop} · 카메라 {_cam}");
+                Debug.Log($"[PoseSender] 시작 → {_laptop} · 카메라 {_cam} · 인사부터");
             }
             catch (Exception e) { _lastError = e.Message; Stop(); }
         }
 
+        uint _helloCode;
+
         void Stop()
         {
             _running = false;
+            _link = (int)LinkState.Off;
             if (_thread != null && _thread.IsAlive) _thread.Join(200);
             _thread = null;
             _sock?.Close();
@@ -114,7 +200,18 @@ namespace Touching.Phone.Net
         {
             if (!_running) return;
             const int W = 1920, H = 1440;
-            if (_camera != null && _camera.TryGetIntrinsics(out var k) && k.resolution.x > 0)
+            if (RtmwCoreMLRunner.Source != _lensSource)
+            {
+                _lensSource = RtmwCoreMLRunner.Source;
+                lock (_lensLock) { _fx = 0; _fy = 0; _cx = 0; _cy = 0; }   // 다른 렌즈의 값이 섞이지 않게
+            }
+            if (RtmwCoreMLRunner.UsingAv)
+            {
+                // #136 AV 카메라: 렌즈 값은 Swift가 그림마다 받은 값 (이미 1920×1440 기준). 멈춘 AR 카메라 값은 쓰지 않는다
+                if (RtmwCoreMLRunner.TryGetAvIntrinsics(out var afx, out var afy, out var acx, out var acy))
+                    lock (_lensLock) { _fx = afx; _fy = afy; _cx = acx; _cy = acy; }
+            }
+            else if (_camera != null && _camera.TryGetIntrinsics(out var k) && k.resolution.x > 0)
             {
                 float sx = (float)W / k.resolution.x, sy = (float)H / k.resolution.y;
                 lock (_lensLock)
@@ -137,13 +234,30 @@ namespace Touching.Phone.Net
             var pts = new float[Frame2D.Keypoints * 3];
             var times = new double[11];
             int lastSeq = RtmwCoreMLRunner.ReadLatest(pts, times);   // 시작 전 결과는 보내지 않음
-            double nextPing = 0;
+            double nextPing = 0, helloStart = 0, nextHello = 0;
+            NewHello(Now(), ref helloStart, ref nextHello);
             while (_running)
             {
                 var sock = _sock;
                 if (sock == null) break;
                 double now = Now();
-                if (now >= nextPing)
+                int link = _link;
+
+                // ① 인사: 승인 전에는 인사만 보낸다 (시계 맞추기·관절은 승인 뒤)
+                if (link == (int)LinkState.Hello || link == (int)LinkState.NotFound)
+                {
+                    if (link == (int)LinkState.Hello && now - helloStart > Hello.GiveUpSec)
+                        _link = link = (int)LinkState.NotFound;      // 화면에 "노트북을 찾지 못함" (계속 찾음)
+                    if (now >= nextHello)
+                    {
+                        nextHello = now + (link == (int)LinkState.NotFound ? SearchRetrySec : Hello.RetrySec);
+                        Hello.WriteHello(_hello, (byte)_cam, 0, _helloCode, _nonce);
+                        SendBytes(sock, _hello, Hello.HelloSize);
+                    }
+                }
+
+                bool joined = link == (int)LinkState.Joined;
+                if (joined && now >= nextPing)
                 {
                     nextPing = now + PingInterval;
                     ClockSync.WritePing(_ping, (byte)_cam, Now());
@@ -151,12 +265,20 @@ namespace Touching.Phone.Net
                 }
 
                 int seq = RtmwCoreMLRunner.ReadLatest(pts, times);
-                if (seq > 0 && seq != lastSeq)     // 밀려서 여러 개가 지나갔어도 가장 최근 것 하나만 보낸다
+                if (!joined) lastSeq = seq;        // 승인 전 결과는 보내지 않고 넘김
+                else if (seq > 0 && seq != lastSeq)     // 밀려서 여러 개가 지나갔어도 가장 최근 것 하나만 보낸다
                 {
                     lastSeq = seq;
-                    Fill(pts, times[0]);
-                    Frame2DCodec.Encode(_frame, _out);
-                    if (SendBytes(sock, _out, Frame2DCodec.Size)) Interlocked.Increment(ref _sent);
+                    bool lens;
+                    lock (_lensLock) lens = _fx > 0 && _fy > 0;
+                    if (Paused) Interlocked.Increment(ref _paused);   // 06 화면에서 카메라 Off → 보내지 않음 (계산·Ping은 계속)
+                    else if (!lens) Interlocked.Increment(ref _noLens);   // 렌즈 값을 아직 못 읽음 → 이번 결과는 버림 (Ping은 계속)
+                    else
+                    {
+                        Fill(pts, times[0]);
+                        Frame2DCodec.Encode(_frame, _out);
+                        if (SendBytes(sock, _out, Frame2DCodec.Size)) Interlocked.Increment(ref _sent);
+                    }
                 }
 
                 try
@@ -166,11 +288,56 @@ namespace Touching.Phone.Net
                         {
                             int n = sock.ReceiveFrom(_in, ref _from);
                             double t3 = Now();                     // 받자마자 (화면 프레임을 기다리지 않음)
-                            if (_clock.OnPong(_in, n, t3)) Interlocked.Increment(ref _pongs);
+                            if (Hello.TryReadAck(_in, n, out byte ackCam, out HelloResult result, out ushort session, out uint ackNonce))
+                                OnAck(ackCam, result, session, ackNonce, t3, ref helloStart, ref nextHello);
+                            else if (_clock.OnPong(_in, n, t3)) Interlocked.Increment(ref _pongs);
                         }
                 }
                 catch (ObjectDisposedException) { break; }
                 catch (SocketException e) { Interlocked.Increment(ref _errors); _lastError = e.SocketErrorCode.ToString(); Thread.Sleep(5); }
+            }
+        }
+
+        /// <summary>새 인사 시작: 새 난수(Nonce) → 예전 인사의 늦은 답장은 버려진다</summary>
+        void NewHello(double now, ref double helloStart, ref double nextHello)
+        {
+            uint nonce;
+            lock (_rand) nonce = (uint)_rand.Next(1, int.MaxValue);
+            _nonce = nonce;
+            helloStart = now; nextHello = now;
+            _link = (int)LinkState.Hello;
+            Interlocked.Increment(ref _helloCount);
+        }
+
+        /// <summary>노트북 답장 (전송 스레드)</summary>
+        void OnAck(byte cam, HelloResult result, ushort session, uint nonce, double now, ref double helloStart, ref double nextHello)
+        {
+            int link = _link;
+            if (result == HelloResult.SessionEnded)
+            {
+                // 노트북이 다시 켜져서 이 폰을 모름 → 같은 주소·번호로 다시 인사. 시계도 새로 맞춘다
+                if (link == (int)LinkState.Joined)
+                {
+                    _clock.Reset();
+                    NewHello(now, ref helloStart, ref nextHello);
+                    Debug.Log("[PoseSender] 노트북이 다시 켜짐 → 다시 인사");
+                }
+                return;
+            }
+            if (link != (int)LinkState.Hello && link != (int)LinkState.NotFound) return;
+            if (nonce != _nonce) return;                // 예전 인사의 늦은 답장
+            if (result == HelloResult.Ok)
+            {
+                _session = session;
+                if (cam >= 1 && cam <= MaxCam) _cam = cam;   // 노트북이 확정한 번호
+                _link = (int)LinkState.Joined;
+                Debug.Log($"[PoseSender] 인사 승인 · 카메라 {_cam} · 세션 {session}");
+            }
+            else
+            {
+                _rejected = (int)result;
+                _link = (int)LinkState.Rejected;        // 멈춤: 사용자가 번호를 고쳐서 다시 시작
+                Debug.Log($"[PoseSender] 인사 거절: {Hello.Message(result)}");
             }
         }
 
@@ -201,7 +368,7 @@ namespace Touching.Phone.Net
             }
 
             _frame.Cam = (byte)_cam;
-            _frame.Session = 0;                    // QR 단계에서 세션 코드
+            _frame.Session = _session;             // 인사 승인 때 노트북이 준 세션 번호 (결정 0012)
             _frame.Seq = ++_seq;
             _frame.PersonFound = found;
             _frame.ClockSynced = _clock.Synced;
@@ -219,6 +386,7 @@ namespace Touching.Phone.Net
 
         void OnGUI()
         {
+            if (!Touching.Phone.UI.PhoneScreens.DevHud) return;   // 디자인 화면일 땐 시험용 화면을 숨김 (세 손가락 톡으로 전환)
             var area = HudLayout.Sender;
             float x = area.x, y = area.y, w = area.width;
             var label = new GUIStyle(GUI.skin.label) { fontSize = 34 };
@@ -234,24 +402,33 @@ namespace Touching.Phone.Net
             GUI.Label(new Rect(x, y, 230, 60), "노트북 주소", label);
             GUI.enabled = !_running;
             _host = GUI.TextField(new Rect(x + 230, y, w - 230, 64), _host, field);
-            for (int c = 1; c <= 3; c++)
+            GUI.Label(new Rect(x, y + 74, 230, 60), "확인 번호", label);
+            _code = GUI.TextField(new Rect(x + 230, y + 74, 200, 64), _code, 9, field);
+            GUI.Label(new Rect(x + 450, y + 74, w - 450, 60), "노트북 화면의 4자리", label);
+            for (int c = 1; c <= MaxCam; c++)
             {
-                string name = c == 1 ? "1 정면" : c == 2 ? "2 왼쪽 뒤" : "3 오른쪽 뒤";
+                string name = c + " " + CamName(c).Replace("쪽 ", "");    // 1 정면 · 2 왼뒤 · 3 오른뒤 · 4 오른앞 (한 줄에 들어가게)
                 var s = new GUIStyle(btn);
                 if (_cam == c) s.normal.textColor = Color.green;
-                if (GUI.Button(new Rect(x + (c - 1) * (w / 3), y + 74, w / 3 - 8, 70), name, s)) _cam = c;
+                if (GUI.Button(new Rect(x + (c - 1) * (w / MaxCam), y + 148, w / MaxCam - 8, 70), name, s)) _cam = c;
             }
             GUI.enabled = true;
-            if (GUI.Button(new Rect(x, y + 154, w, 70), _running ? "■ 보내기 멈춤" : "▶ 노트북으로 보내기 시작", btn))
+            if (GUI.Button(new Rect(x, y + 228, w, 70), _running ? "■ 보내기 멈춤" : "▶ 노트북으로 보내기 시작", btn))
             {
                 if (_running) Stop(); else Begin();
             }
 
+            var link = Link;
             string status = !_running ? (_lastError.Length > 0 ? "오류: " + _lastError : $"멈춤 · 포트 {Port}") :
-                $"보냄 {_sent}개 · {_sendFps:F0}fps · " +
+                link == LinkState.Hello ? "노트북에 인사하는 중…" :
+                link == LinkState.NotFound ? "노트북을 찾지 못함 · 주소·와이파이 확인 (계속 찾는 중)" :
+                link == LinkState.Rejected ? "거절: " + RejectMessage :
+                $"승인 · 세션 {_session} · 보냄 {_sent}개 · {_sendFps:F0}fps · " +
                 (_clock.Synced ? $"시계 맞춤 ±{_clock.ErrorMs:F1}ms · 왕복 {_clock.Rtt * 1000:F0}ms" : $"시계 맞추는 중 (답 {_pongs})") +
-                (_errors > 0 ? $" · 오류 {_errors} {_lastError}" : "");
-            GUI.Label(new Rect(x, y + 230, w, 60), status, label);
+                (_errors > 0 ? $" · 오류 {_errors} {_lastError}" : "") +
+                (_noLens > 0 ? $" · 렌즈 값 기다리며 안 보냄 {_noLens}" : "") +
+                (Paused ? $" · 카메라 Off(06 화면)라 안 보냄 {_paused}" : "");
+            GUI.Label(new Rect(x, y + 304, w, 60), status, label);
         }
     }
 }

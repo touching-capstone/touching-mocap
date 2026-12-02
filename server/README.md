@@ -21,7 +21,7 @@
 | `POST /api/livekit/token` `{"room":"touching-dev","identity":"instructor"}` | LiveKit 입장권 발급 → `{"serverUrl","token","room","identity"}`. 이름은 영문·숫자·`-`·`_` 1~64자 (아니면 400) |
 | `GET /actuator/health` | 서버가 살아 있는지 |
 
-### 로그인 · 레슨 방 (#48, 결정 0016)
+### 로그인 · 레슨 방 (#48, 결정 0022)
 로그인하면 받는 **출입증(token)**을 다음 요청마다 `Authorization: Bearer <출입증>`으로 보낸다. 실패하면 응답 `message`에 한국어 이유.
 
 | 요청 | 하는 일 |

@@ -10,7 +10,8 @@ namespace Touching.Phone.Editor
     /// iOS 빌드 후 Xcode 프로젝트 설정을 고친다 (Xcode 26 + Unity 6.3에서 빌드 실패 방지).
     /// - User Script Sandboxing: Unity IL2CPP 스크립트가 폴더를 만들다 "Sandbox: mkdir deny"로 실패
     /// - Module Verifier: UnityFramework 헤더 검사(VerifyModule)에서 실패
-    /// - Info.plist: 로컬 네트워크 권한 문구 (#32 UDP 전송)
+    /// - Info.plist: 로컬 네트워크 권한 문구 (#32 UDP 전송), 마이크 권한 문구 (06·07 입력 레벨)
+    /// - 서명 Team·번들 ID: 이 컴퓨터 EditorPrefs에 있으면 넣는다 (ProbeSetup)
     /// 근거: docs/decisions/0005-phone-inference-sentis.md
     /// </summary>
     public static class IosBuildFix
@@ -42,6 +43,11 @@ namespace Touching.Phone.Editor
                     proj.SetBuildProperty(guid, "CODE_SIGN_STYLE", "Automatic");
                 }
 
+            // 번들 ID: 이 컴퓨터에서 쓰는 것 (ProbeSetup.BundleKey). 무료 계정 Mac끼리 같은 ID를 빼앗지 않게
+            string bundle = EditorPrefs.GetString(ProbeSetup.BundleKey, "");
+            if (!string.IsNullOrEmpty(bundle))
+                proj.SetBuildProperty(proj.GetUnityMainTargetGuid(), "PRODUCT_BUNDLE_IDENTIFIER", bundle);
+
             File.WriteAllText(projPath, proj.WriteToString());
 
             // #32: 같은 와이파이의 노트북으로 UDP를 보내려면 "로컬 네트워크" 권한 문구가 있어야 한다 (없으면 조용히 안 보내짐)
@@ -49,6 +55,8 @@ namespace Touching.Phone.Editor
             var plist = new PlistDocument();
             plist.ReadFromFile(plistPath);
             plist.root.SetString("NSLocalNetworkUsageDescription", "같은 와이파이의 노트북으로 관절 좌표를 보내기 위해 필요합니다.");
+            // 06·07 화면의 마이크 입력 레벨 표시용 (ProjectSettings를 건드리지 않으려고 여기서 넣음). 레슨 음성은 노트북 마이크 (결정 0015 보류)
+            plist.root.SetString("NSMicrophoneUsageDescription", "장비 확인 화면에서 마이크 소리가 잘 들어오는지 보여 주기 위해 필요합니다. 저장하거나 보내지 않습니다.");
             plist.WriteToFile(plistPath);
         }
     }

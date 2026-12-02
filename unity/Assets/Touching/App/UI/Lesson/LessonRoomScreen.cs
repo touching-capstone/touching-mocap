@@ -1,0 +1,479 @@
+// ③ 레슨 룸 화면 (#41, 11/23 촬영용 1차). 모양은 Entry/EntryScreens.uxml 의 "screen-lesson" + Theme/WeivTheme.uss
+//
+// 하는 일
+//   - B의 3D 무대(LessonStage, 칸 하나에 나 + 상대)를 화면 칸에 넣는다
+//       입장 전 미리보기의 "내 3D 캐릭터" 칸 = 내 동작만(MineOnly) · 레슨 룸의 3D 칸 = 겹쳐 / 나란히 / 내 동작만
+//       무대는 하나만 쓴다 → 화면이 바뀌어도 3D 계산이 끊기지 않는다
+//   - 내 동작: 폰 3대(UseMocap) 또는 영상 춤(UseDance). 무대의 status 문구("영상에서 뽑은 춤 …")를 꼭 보여 준다
+//   - 방 연결: 앱 서버(개발용 /api/livekit/token, #34) → 입장권 → LessonLiveKit.Join → 내 자세 보내기 · 상대 자세 받기
+//     로그인 · 방 코드(#48, PR #163)가 합쳐지면 /api/rooms/{code}/join 으로 바꾼다
+// 설정(앱 서버 주소 · 이름 · 역할 · 내 동작)은 PlayerPrefs에 남겨 다음에 그대로 쓴다.
+
+using System;
+using System.Collections;
+using System.Net.Http;
+using System.Text;
+using Touching.App.Lesson;
+using Touching.View;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace Touching.App.UI
+{
+    [RequireComponent(typeof(UIDocument))]
+    public class LessonRoomScreen : MonoBehaviour
+    {
+        [SerializeField] EntryScreens entry;
+        [Tooltip("B의 3D 무대 (Engine/View/LessonStage.prefab)")]
+        [SerializeField] LessonStage stage;
+        [SerializeField] LessonLiveKit link;
+
+        [Header("방 연결 (처음 값, 바꾸면 PlayerPrefs에 남는다)")]
+        [SerializeField] string appServerUrl = "http://127.0.0.1:8080";
+        [SerializeField] string room = "touching-dev";
+
+        const string KeyServer = "Touching.App.Lesson.Server";
+        const string KeyName = "Touching.App.Lesson.Name";
+        const string KeyTeacher = "Touching.App.Lesson.Teacher";
+        const string KeyDance = "Touching.App.Lesson.Dance";
+        const string KeyCamera = "Touching.App.Lesson.Camera";
+        const string KeyMic = "Touching.App.Lesson.Mic";
+
+        static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+
+        [Serializable] class TokenRequest { public string room; public string identity; }
+        [Serializable] class TokenResponse { public string serverUrl; public string token; }
+
+        VisualElement _root, _stageRender, _charRender, _active, _peerVideo, _myVideo, _legendMe, _lesson, _body, _joinCard, _videoCard, _micDots, _silhouette, _branch;
+        Label _stageStatus, _message, _peerName, _peerHint, _legendMeText, _legendPeerText, _rolePill, _sizeHint, _branchEyebrow, _branchTitle, _branchDesc, _myLabel;
+        Button _roomState, _viewOverlay, _viewSide, _viewMine, _roleTeacher, _roleStudent, _srcMocap, _srcDance, _join;
+        Button _preMic, _preCam, _preRec, _btnMic, _btnCam, _angleFront, _angleSide, _angleTop, _leave;
+        bool _videoBig;            // 상대 영상을 크게 (3D와 자리 바꿈, Figma "08 · 영상 확대")
+        bool _joinOpen = true;     // 방 연결 칸이 열려 있나 (개발용 칸. 방에 들어가면 스스로 닫는다)
+        bool _wasConnected, _recConsent;
+        int _angle;                // 0 정면 · 1 옆 · 2 위 (단추 표시용. 드래그로 돌리면 실제 각도와 달라질 수 있다)
+        Texture2D _branchStudent, _branchTeacher;
+        TextField _server, _name;
+        Toggle _camera, _mic;
+        Image _peerImage, _myImage;
+
+        bool _teacher, _dance, _busy;
+        LessonStage.View _lessonView = LessonStage.View.Overlay;
+        RenderTexture _boundTexture;
+        Rect _boundRect;
+        float _nextRefresh;
+
+        void OnEnable()
+        {
+            if (entry == null) entry = GetComponent<EntryScreens>();
+            if (stage == null) stage = FindFirstObjectByType<LessonStage>();
+            if (link == null) link = GetComponent<LessonLiveKit>();
+
+            _root = GetComponent<UIDocument>().rootVisualElement;
+            var lesson = _root.Q("screen-lesson");
+            if (lesson == null) { Debug.LogWarning("[레슨 룸] 화면 파일에 screen-lesson 이 없습니다"); enabled = false; return; }
+
+            _stageRender = _root.Q("stage-render");
+            _charRender = _root.Q("char-render");
+            _lesson = lesson;
+            _body = _root.Q("lesson-body");
+            _joinCard = _root.Q("join-card");
+            _videoCard = _root.Q("video-card");
+            _micDots = _root.Q("mic-dots");
+            _silhouette = _root.Q("peer-silhouette");
+            _branch = _root.Q("branch-card");
+            _myLabel = _root.Q<Label>("my-video-label");
+            _roomState = _root.Q<Button>("room-state");
+            _rolePill = _root.Q<Label>("role-pill");
+            _sizeHint = _root.Q<Label>("video-size-hint");
+            _branchEyebrow = _root.Q<Label>("branch-eyebrow");
+            _branchTitle = _root.Q<Label>("branch-title");
+            _branchDesc = _root.Q<Label>("branch-desc");
+            _preMic = _root.Q<Button>("pre-mic");
+            _preCam = _root.Q<Button>("pre-cam");
+            _preRec = _root.Q<Button>("pre-rec");
+            _btnMic = _root.Q<Button>("btn-mic");
+            _btnCam = _root.Q<Button>("btn-cam");
+            _angleFront = _root.Q<Button>("angle-front");
+            _angleSide = _root.Q<Button>("angle-side");
+            _angleTop = _root.Q<Button>("angle-top");
+            if (_micDots != null && _micDots.childCount == 0)
+                for (int i = 0; i < 12; i++) { var d = new VisualElement(); d.AddToClassList("mic-dots__dot"); _micDots.Add(d); }
+            // 다음 단계 카드 바탕: 가로로 번지는 색 (USS는 그라데이션을 못 그려서 작은 그림으로)
+            _branchStudent = Gradient(new Color32(0xA9, 0xC4, 0x5A, 255), new Color32(0xDD, 0xEB, 0xA5, 255));
+            _branchTeacher = Gradient(new Color32(0xF0, 0x6F, 0xB4, 255), new Color32(0xC8, 0x1F, 0x7C, 255));
+            _stageStatus = _root.Q<Label>("stage-status");
+            _message = _root.Q<Label>("join-message");
+            _peerName = _root.Q<Label>("peer-video-name");
+            _peerHint = _root.Q<Label>("peer-video-hint");
+            _legendMe = _root.Q("legend-me");
+            _legendMeText = _root.Q<Label>("legend-me-text");
+            _legendPeerText = _root.Q<Label>("legend-peer-text");
+            _peerVideo = _root.Q("peer-video");
+            _myVideo = _root.Q("my-video");
+            _viewOverlay = _root.Q<Button>("view-overlay");
+            _viewSide = _root.Q<Button>("view-side");
+            _viewMine = _root.Q<Button>("view-mine");
+            _roleTeacher = _root.Q<Button>("role-teacher");
+            _roleStudent = _root.Q<Button>("role-student");
+            _srcMocap = _root.Q<Button>("src-mocap");
+            _srcDance = _root.Q<Button>("src-dance");
+            _join = _root.Q<Button>("join");
+            _server = _root.Q<TextField>("server-url");
+            _name = _root.Q<TextField>("my-name");
+            _camera = _root.Q<Toggle>("use-camera");
+            _mic = _root.Q<Toggle>("use-mic");
+
+            // 영상은 Image 칸에 그린다 (웹캠 · LiveKit 영상은 RenderTexture가 아니라서 배경 그림으로 못 넣는다)
+            _peerImage = new Image { scaleMode = ScaleMode.ScaleAndCrop, pickingMode = PickingMode.Ignore };
+            _peerImage.style.position = Position.Absolute;
+            _peerImage.style.left = 0; _peerImage.style.top = 0; _peerImage.style.right = 0; _peerImage.style.bottom = 0;
+            // 맨 아래에 깐다. 맨 위에 얹으면(Add) 같은 칸 안의 내 영상(작은 창)과 마이크 · 녹화 · 영상 단추를 덮어 버린다
+            // (11/23 Windows 빌드 시험: 상대 영상만 보이고 내 영상과 단추가 안 보이던 원인)
+            _peerVideo.Insert(0, _peerImage);
+            _myImage = new Image { scaleMode = ScaleMode.ScaleAndCrop, pickingMode = PickingMode.Ignore };
+            _myImage.style.position = Position.Absolute;
+            _myImage.style.left = 0; _myImage.style.top = 0; _myImage.style.right = 0; _myImage.style.bottom = 0;
+            _myVideo.Add(_myImage);
+
+            _viewOverlay.clicked += () => SetLessonView(LessonStage.View.Overlay);
+            _viewSide.clicked += () => SetLessonView(LessonStage.View.SideBySide);
+            _viewMine.clicked += () => SetLessonView(LessonStage.View.MineOnly);
+            // 정면 · 옆 · 위 (Figma 08): B의 OrbitView를 처음 각도로 돌린 뒤 그만큼 더 돌린다
+            Hook("angle-front", () => SetAngle(0));
+            Hook("angle-side", () => SetAngle(1));
+            Hook("angle-top", () => SetAngle(2));
+            // 상대 영상을 누르면 크게 / 다시 누르면 작게. 단추(마이크 등)를 누른 것은 빼고
+            _videoCard?.RegisterCallback<ClickEvent>(e => { if (!(e.target is Button)) SetVideoBig(!_videoBig); });
+            // 제목 줄 끝의 상태 칩 = 방 연결 칸 열고 닫기
+            if (_roomState != null) _roomState.clicked += () => SetJoinOpen(!_joinOpen);
+            // 방에 들어가면 방 연결 칸이 닫혀 "나가기"가 안 보인다 → 제목 줄에 나가기 단추를 따로 둔다 (방 안에서만 보임)
+            _leave = _root.Q<Button>("leave");
+            if (_leave != null) _leave.clicked += () => { if (link != null && link.IsInRoom) { link.Leave(); _message.text = "방에서 나왔어요"; } };
+            // 마이크 · 영상 스위치(미리보기 화면)와 둥근 단추(레슨 룸)는 방 연결 칸의 체크와 같은 값이다
+            Hook("pre-mic", () => _mic.value = !_mic.value);
+            Hook("btn-mic", () => _mic.value = !_mic.value);
+            Hook("pre-cam", () => _camera.value = !_camera.value);
+            Hook("btn-cam", () => _camera.value = !_camera.value);
+            Hook("pre-rec", () => { _recConsent = !_recConsent; RefreshButtons(); });   // 녹화 기능이 아직 없어 화면에만 남는다
+            _mic.RegisterValueChangedCallback(_ => RefreshButtons());
+            _camera.RegisterValueChangedCallback(_ => RefreshButtons());
+            _roleTeacher.clicked += () => SetRole(true);
+            _roleStudent.clicked += () => SetRole(false);
+            _srcMocap.clicked += () => SetSource(false);
+            _srcDance.clicked += () => SetSource(true);
+            _join.clicked += OnJoinClicked;
+
+            // 칸 크기가 정해지거나 바뀌면 무대 그림 크기 · 조작 영역을 다시 맞춘다
+            _stageRender.RegisterCallback<GeometryChangedEvent>(_ => Bind());
+            _charRender?.RegisterCallback<GeometryChangedEvent>(_ => Bind());
+            if (entry != null) entry.ScreenShown += OnScreenShown;
+
+            LoadPrefs();
+        }
+
+        void OnDisable()
+        {
+            if (_branchStudent != null) { Destroy(_branchStudent); _branchStudent = null; }
+            if (_branchTeacher != null) { Destroy(_branchTeacher); _branchTeacher = null; }
+            if (entry != null) entry.ScreenShown -= OnScreenShown;
+            SavePrefs();
+        }
+
+        void Start()
+        {
+            if (stage == null) { Debug.LogWarning("[레슨 룸] 3D 무대(LessonStage)가 장면에 없습니다 — 메뉴 Touching > 개발 (C) > Desktop 씬에 입장 준비 · 레슨 룸 만들기"); return; }
+            if (link != null)
+            {
+                if (link.myAvatar == null) link.myAvatar = stage.myAvatar;
+                if (link.peerAvatar == null) link.peerAvatar = stage.peerAvatar;
+            }
+            stage.SetRole(_teacher);
+            SetSource(_dance);
+            OnScreenShown(entry != null ? entry.Current : "lesson");
+            RefreshButtons();
+        }
+
+        // ───────────────────────── 화면 · 무대 그림 ─────────────────────────
+
+        void OnScreenShown(string screen)
+        {
+            if (stage == null) return;
+            _active = screen == "lesson" ? _stageRender : screen == "preview" ? _charRender : null;
+            stage.SetView(screen == "lesson" ? _lessonView : LessonStage.View.MineOnly);
+            Bind();
+        }
+
+        /// <summary>지금 보이는 칸에 무대 그림을 넣고, 그 칸 안의 드래그 · 휠만 받게 한다</summary>
+        void Bind()
+        {
+            if (stage == null) return;
+            if (stage.Orbit != null) stage.Orbit.inputEnabled = _active != null;
+            if (_active == null || _active.panel == null) return;
+
+            var wb = _active.worldBound;
+            var screen = _active.panel.visualTree.layout;   // 화면 전체 (패널 좌표)
+            if (!(wb.width >= 2f) || !(wb.height >= 2f) || !(screen.width >= 1f) || !(screen.height >= 1f)) return;   // 아직 배치 전(0 · NaN)
+
+            // 패널 좌표 → 화면 비율 0~1 (왼쪽 아래가 0,0) · 실제 픽셀
+            var rect = new Rect(wb.x / screen.width, 1f - wb.yMax / screen.height, wb.width / screen.width, wb.height / screen.height);
+            stage.Resize(Mathf.RoundToInt(rect.width * Screen.width), Mathf.RoundToInt(rect.height * Screen.height));
+            stage.SetViewport(rect);
+            _boundRect = rect;
+
+            if (_boundTexture != stage.Texture || _active.style.backgroundImage.value.renderTexture != stage.Texture)
+            {
+                _boundTexture = stage.Texture;
+                var bg = new StyleBackground(Background.FromRenderTexture(_boundTexture));
+                _active.style.backgroundImage = bg;
+            }
+            // 안 보이는 칸은 그림을 비운다 (같은 그림을 두 칸에 넣지 않는다)
+            var other = _active == _stageRender ? _charRender : _stageRender;
+            if (other != null) other.style.backgroundImage = StyleKeyword.None;
+        }
+
+        void Hook(string name, Action onClick)
+        {
+            var b = _root.Q<Button>(name);
+            if (b != null) b.clicked += onClick;
+        }
+
+        static Texture2D Gradient(Color32 left, Color32 right)
+        {
+            const int n = 64;
+            var tex = new Texture2D(n, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+            var px = new Color32[n];
+            for (int i = 0; i < n; i++) px[i] = Color32.Lerp(left, right, i / (float)(n - 1));
+            tex.SetPixels32(px);
+            tex.Apply();
+            return tex;
+        }
+
+        void SetAngle(int which)
+        {
+            _angle = which;
+            var orbit = stage != null ? stage.Orbit : null;
+            if (orbit != null)
+            {
+                orbit.ResetView();
+                if (which == 1 && orbit.rotateSpeed > 0f) orbit.Rotate(90f / orbit.rotateSpeed, 0f);
+                if (which == 2) orbit.Rotate(0f, -10000f);   // 위에서 내려다보기: 올릴 수 있는 끝까지 (OrbitView가 maxPitch에서 멈춘다)
+            }
+            RefreshButtons();
+        }
+
+        void SetVideoBig(bool big)
+        {
+            _videoBig = big;
+            _body?.EnableInClassList("lesson-body--video", big);
+            if (_sizeHint != null) _sizeHint.text = big ? "눌러서 작게" : "눌러서 크게";
+            // 칸 크기가 바뀌면 GeometryChangedEvent → Bind()가 3D 그림 크기를 다시 맞춘다
+        }
+
+        void SetJoinOpen(bool open)
+        {
+            _joinOpen = open;
+            _joinCard?.EnableInClassList("join-card--hidden", !open);
+        }
+
+        static void Switch(Button sw, bool on)
+        {
+            if (sw == null) return;
+            sw.EnableInClassList("sw--off", !on);
+            var text = sw.Q<Label>();
+            if (text != null) text.text = on ? "On" : "Off";
+        }
+
+        void SetLessonView(LessonStage.View v)
+        {
+            _lessonView = v;
+            if (stage != null && _active == _stageRender) stage.SetView(v);
+            RefreshButtons();
+        }
+
+        void SetRole(bool teacher)
+        {
+            bool nameIsDefault = _name.value == "" || _name.value == DefaultName(_teacher);
+            _teacher = teacher;
+            if (nameIsDefault) _name.SetValueWithoutNotify(DefaultName(teacher));
+            if (stage != null) stage.SetRole(teacher);
+            RefreshButtons();
+        }
+
+        static string DefaultName(bool teacher) => teacher ? "instructor" : "student";
+
+        void SetSource(bool dance)
+        {
+            _dance = dance;
+            if (stage != null)
+            {
+                if (dance) stage.UseDance();
+                else stage.UseMocap();
+            }
+            RefreshButtons();
+        }
+
+        void RefreshButtons()
+        {
+            On(_viewOverlay, _lessonView == LessonStage.View.Overlay);
+            On(_viewSide, _lessonView == LessonStage.View.SideBySide);
+            On(_viewMine, _lessonView == LessonStage.View.MineOnly);
+            On(_roleTeacher, _teacher);
+            On(_roleStudent, !_teacher);
+            On(_srcMocap, !_dance);
+            On(_srcDance, _dance);
+            _legendMe.EnableInClassList("legend__dot--teacher", _teacher);
+            _legendMe.EnableInClassList("legend__dot--student", !_teacher);
+            _legendMeText.text = "나";
+            _legendPeerText.text = _teacher ? "수강생" : "강사";
+
+            On(_angleFront, _angle == 0);
+            On(_angleSide, _angle == 1);
+            On(_angleTop, _angle == 2);
+            _lesson?.EnableInClassList("role-teacher", _teacher);
+            if (_rolePill != null) _rolePill.text = _teacher ? "강사 · 호스트" : "수강생";
+            if (_branchEyebrow != null) _branchEyebrow.text = _teacher ? "Teacher · 호스트" : "Student";
+            if (_branchTitle != null) _branchTitle.text = _teacher ? "강사 피드백" : "틀린 곳 보기";
+            if (_branchDesc != null) _branchDesc.text = _teacher ? "수강생 검토 → 포인트 마크 → 코멘트 전송" : "교정 지점 → 구간 재시도 → 완료";
+            if (_branch != null) _branch.style.backgroundImage = new StyleBackground(_teacher ? _branchTeacher : _branchStudent);
+            Switch(_preMic, _mic.value);
+            Switch(_preCam, _camera.value);
+            Switch(_preRec, _recConsent);
+            _btnMic?.EnableInClassList("round--off", !_mic.value);
+            _btnCam?.EnableInClassList("round--off", !_camera.value);
+            // 마이크 점: 아직 실제 소리 크기를 재지 않는다. 켜면 디자인처럼 7칸, 끄면 0칸
+            if (_micDots != null)
+                for (int i = 0; i < _micDots.childCount; i++) _micDots[i].EnableInClassList("mic-dots__dot--on", _mic.value && i < 7);
+        }
+
+        static void On(Button b, bool on) => b?.EnableInClassList("seg__item--on", on);
+
+        // ───────────────────────── 방 연결 ─────────────────────────
+
+        void OnJoinClicked()
+        {
+            if (link == null) { _message.text = "LiveKit 연결 부품(LessonLiveKit)이 없어요"; return; }
+            if (link.IsInRoom) { link.Leave(); _message.text = "방에서 나왔어요"; return; }
+            if (_busy) return;
+            link.publishCamera = _camera.value;
+            link.publishMicrophone = _mic.value;
+            SavePrefs();
+            StartCoroutine(FetchAndJoin());
+        }
+
+        // 앱 서버(개발용 #34) → LiveKit 주소 + 입장권 → 방에 들어가기
+        IEnumerator FetchAndJoin()
+        {
+            _busy = true;
+            _message.text = "앱 서버에서 입장권 받는 중…";
+            var body = JsonUtility.ToJson(new TokenRequest { room = room.Trim(), identity = _name.value.Trim() });
+            var url = _server.value.Trim().TrimEnd('/') + "/api/livekit/token";
+            // UnityWebRequest는 프로젝트 설정이 http://를 막아서 C# 기본 HttpClient를 쓴다 (AppServerTokenPanel과 같음)
+            var task = Http.PostAsync(url, new StringContent(body, Encoding.UTF8, "application/json"));
+            while (!task.IsCompleted) yield return null;
+            if (task.IsFaulted || task.IsCanceled)
+            {
+                _message.text = "앱 서버에 연결하지 못했어요. 서버가 켜져 있는지, 주소·포트가 맞는지 확인해 주세요";
+                _busy = false;
+                yield break;
+            }
+            using var res = task.Result;
+            var read = res.Content.ReadAsStringAsync();
+            while (!read.IsCompleted) yield return null;
+            _busy = false;
+            if (!res.IsSuccessStatusCode)
+            {
+                _message.text = (int)res.StatusCode == 400 ? "이름은 영문 · 숫자 · - · _ 로 1~64자예요" : $"입장권을 받지 못했어요 (HTTP {(int)res.StatusCode})";
+                yield break;
+            }
+            var data = JsonUtility.FromJson<TokenResponse>(read.Result);
+            _message.text = $"LiveKit {data.serverUrl} 에 들어가는 중…";
+            link.Join(data.serverUrl, data.token);
+        }
+
+        // ───────────────────────── 매 프레임 ─────────────────────────
+
+        void Update()
+        {
+            if (link != null)
+            {
+                _peerImage.image = link.RemoteVideo;
+                _myImage.image = link.LocalVideo;
+
+                _peerHint.style.display = link.RemoteVideo != null ? DisplayStyle.None : DisplayStyle.Flex;
+            }
+
+            // 화면 크기가 바뀌면(창 크기 조절) 다시 맞춘다
+            if (_active != null && _active.panel != null)
+            {
+                var wb = _active.worldBound;
+                var s = _active.panel.visualTree.layout;
+                if (s.width > 0 && s.height > 0 && wb.width >= 2f && wb.height >= 2f)
+                {
+                    var r = new Rect(wb.x / s.width, 1f - wb.yMax / s.height, wb.width / s.width, wb.height / s.height);
+                    if (r != _boundRect) Bind();
+                }
+            }
+
+            if (Time.unscaledTime < _nextRefresh) return;
+            _nextRefresh = Time.unscaledTime + 0.25f;
+
+            if (stage != null) _stageStatus.text = stage.status;
+
+            bool inRoom = link != null && link.IsInRoom;
+            bool connected = link != null && link.IsConnected;
+            _join.text = inRoom ? "나가기" : "방에 들어가기";
+            if (_leave != null) _leave.style.display = inRoom ? DisplayStyle.Flex : DisplayStyle.None;
+            _join.EnableInClassList("join-button--leave", inRoom);
+            _join.SetEnabled(!_busy);
+            _server.SetEnabled(!inRoom);
+            _name.SetEnabled(!inRoom);
+            _camera.SetEnabled(!inRoom);
+            _mic.SetEnabled(!inRoom);
+            // 마이크 · 영상은 방에 들어갈 때 정해진다 (들어간 뒤에 켜고 끄는 기능은 아직 없다) → 방 안에서는 못 누르게
+            _preMic?.SetEnabled(!inRoom); _preCam?.SetEnabled(!inRoom);
+            _btnMic?.SetEnabled(!inRoom); _btnCam?.SetEnabled(!inRoom);
+            // 방에 들어간 순간 방 연결 칸을 닫고, 나오면 다시 연다
+            if (connected != _wasConnected) { _wasConnected = connected; SetJoinOpen(!connected); }
+            if (_silhouette != null) _silhouette.style.display = link != null && link.RemoteVideo != null ? DisplayStyle.None : DisplayStyle.Flex;
+            if (_myLabel != null) _myLabel.style.display = link != null && link.LocalVideo != null ? DisplayStyle.None : DisplayStyle.Flex;
+
+            string state = link == null ? "연결 부품 없음" : !inRoom ? "연결 전" : !connected ? link.Status
+                : link.PeerCount == 0 ? $"연결됨 · 상대를 기다리는 중" : $"연결됨 · {link.PeerName}";
+            _roomState.text = state;
+            foreach (var k in new[] { "chip--waiting", "chip--connected", "chip--lost" })
+                _roomState.EnableInClassList(k, k == (connected ? "chip--connected" : inRoom ? "chip--lost" : "chip--waiting"));
+
+            if (connected)
+                _message.text = $"방 '{link.RoomName}' · 관절 보냄 {link.PoseSent} · 받음 {link.PoseRecv}" + (link.PoseBad > 0 ? $" · 못 읽음 {link.PoseBad}" : "");
+            else if (inRoom && !_busy) _message.text = link.Status;
+
+            _peerName.text = connected && link.PeerCount > 0 ? $"{link.PeerName} · 라이브" : (_teacher ? "수강생" : "강사") + " · 기다리는 중";
+
+        }
+
+        // ───────────────────────── 설정 남기기 ─────────────────────────
+
+        void LoadPrefs()
+        {
+            _teacher = PlayerPrefs.GetInt(KeyTeacher, 0) == 1;
+            _dance = PlayerPrefs.GetInt(KeyDance, 0) == 1;
+            _server.SetValueWithoutNotify(PlayerPrefs.GetString(KeyServer, appServerUrl));
+            _name.SetValueWithoutNotify(PlayerPrefs.GetString(KeyName, DefaultName(_teacher)));
+            _camera.SetValueWithoutNotify(PlayerPrefs.GetInt(KeyCamera, 1) == 1);
+            _mic.SetValueWithoutNotify(PlayerPrefs.GetInt(KeyMic, 0) == 1);
+        }
+
+        void SavePrefs()
+        {
+            if (_server == null) return;
+            PlayerPrefs.SetString(KeyServer, _server.value.Trim());
+            PlayerPrefs.SetString(KeyName, _name.value.Trim());
+            PlayerPrefs.SetInt(KeyTeacher, _teacher ? 1 : 0);
+            PlayerPrefs.SetInt(KeyDance, _dance ? 1 : 0);
+            PlayerPrefs.SetInt(KeyCamera, _camera.value ? 1 : 0);
+            PlayerPrefs.SetInt(KeyMic, _mic.value ? 1 : 0);
+            PlayerPrefs.Save();
+        }
+    }
+}

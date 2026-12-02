@@ -34,6 +34,8 @@ namespace Touching.Retarget
         {
             public int count;
             public int nose, lEar, rEar, lSh, rSh, lEl, rEl, lWr, rWr, lHip, rHip, lKn, rKn, lAn, rAn;
+            /// <summary>손 21점이 시작하는 번호 (없으면 -1). 133점 표준 순서에서 왼손 91, 오른손 112</summary>
+            public int lHand = -1, rHand = -1;
 
             // 머리 대체 계산(0 왼귀만, 1 오른귀만, 2 코만)이 '양 귀 가운데'와 어긋나는 양 (몸 기준 좌표, 스트림마다 학습)
             internal readonly Vector3[] headBias = new Vector3[3];
@@ -58,6 +60,7 @@ namespace Touching.Retarget
                 };
                 if (L.lSh < 0 || L.rSh < 0 || L.lHip < 0 || L.rHip < 0)
                     throw new ArgumentException("관절 이름에 어깨·골반이 없습니다 (mocap.py skeleton.py와 다른 형식).");
+                if (names.Count == 133) { L.lHand = 91; L.rHand = 112; }   // COCO-WholeBody: 몸 17 · 발 6 · 얼굴 68 · 왼손 21 · 오른손 21
                 return L;
             }
         }
@@ -190,6 +193,68 @@ namespace Touching.Retarget
                     held[q] = true;
                     Hold(q, prev, out51);
                 }
+            }
+            return true;
+        }
+
+        // ── 손 (결정 0021): 손바닥 뒤집힘 + 주먹. 손가락 하나하나는 보지 않는다 ──
+        // 손 21점: 0 손목 · 1~4 엄지 · 5~8 검지 · 9~12 중지 · 13~16 약지 · 17~20 새끼 (뿌리 → 끝)
+        const float PalmMin = 0.04f, PalmMax = 0.14f;   // 손목 → 손가락 뿌리 길이(m). 벗어나면 잘못 잡은 것
+        const float WristMaxCos = -0.17f;               // 손이 아래팔 방향에서 100° 넘게 꺾이면 잘못 잡은 것
+        /// <summary>펴짐 비율(손가락 끝↔뿌리 거리 ÷ 마디 길이 합)이 이 값 이상이면 편 손(0), FistClosed 이하면 주먹(1). 시작값 — 주먹 녹화로 확정한다</summary>
+        public const float FistOpen = 0.90f, FistClosed = 0.55f;
+
+        /// <summary>
+        /// 손 한쪽 값. into[o..o+6] = 손가락 방향 xyz · 손바닥 방향 xyz · 주먹(0~1, 이번에 못 구했으면 NaN).
+        /// 손목 · 검지 뿌리 · 새끼 뿌리가 다 있어야 한다. 없거나 사람 손으로 볼 수 없으면 false
+        /// </summary>
+        public static bool Hand(Layout L, float[] xyz133, bool right, float[] into, int o)
+        {
+            int h = right ? L.rHand : L.lHand;
+            if (h < 0) return false;
+            Vector3 w, idx, pky, mid, el;
+            if (!Get(xyz133, h, out w) && !Get(xyz133, right ? L.rWr : L.lWr, out w)) return false;
+            if (!Get(xyz133, h + 5, out idx) || !Get(xyz133, h + 17, out pky)) return false;
+            Vector3 knuckle = Get(xyz133, h + 9, out mid) ? (idx + pky + mid) / 3f : Mid(idx, pky);
+            Vector3 dir = knuckle - w;
+            float len = dir.magnitude;
+            if (len < PalmMin || len > PalmMax) return false;
+            dir /= len;
+            // 손바닥이 향하는 쪽. 오른손 좌표계에서 왼손은 (새끼 - 손목) × (검지 - 손목), 오른손은 반대
+            Vector3 n = right ? Vector3.Cross(idx - w, pky - w) : Vector3.Cross(pky - w, idx - w);
+            if (n.sqrMagnitude < 1e-10f) return false;
+            n = (n - dir * Vector3.Dot(n, dir)).normalized;
+            if (Get(xyz133, right ? L.rEl : L.lEl, out el))
+            {
+                Vector3 fore = w - el;
+                if (fore.sqrMagnitude > 1e-6f && Vector3.Dot(fore.normalized, dir) < WristMaxCos) return false;
+            }
+            into[o] = dir.x; into[o + 1] = dir.y; into[o + 2] = dir.z;
+            into[o + 3] = n.x; into[o + 4] = n.y; into[o + 5] = n.z;
+
+            // 주먹: 엄지를 뺀 손가락 4개의 펴짐 비율 중 가운데 값 (점 하나가 튀어도 덜 흔들린다). 2개 이상 구해져야 한다
+            float r0 = 0, r1 = 0, r2 = 0, r3 = 0;
+            int cnt = 0;
+            for (int f = 0; f < 4; f++)
+            {
+                int b = h + 5 + f * 4;
+                Vector3 p0, p1, p2, p3;
+                if (!Get(xyz133, b, out p0) || !Get(xyz133, b + 1, out p1) || !Get(xyz133, b + 2, out p2) || !Get(xyz133, b + 3, out p3)) continue;
+                float seg = Vector3.Distance(p0, p1) + Vector3.Distance(p1, p2) + Vector3.Distance(p2, p3);
+                if (seg < 0.02f || seg > 0.16f) continue;
+                float r = Vector3.Distance(p0, p3) / seg;
+                // 작은 값부터 차례로 끼워 넣는다
+                if (cnt == 0) r0 = r;
+                else if (cnt == 1) { if (r < r0) { r1 = r0; r0 = r; } else r1 = r; }
+                else if (cnt == 2) { if (r < r0) { r2 = r1; r1 = r0; r0 = r; } else if (r < r1) { r2 = r1; r1 = r; } else r2 = r; }
+                else { if (r < r0) { r3 = r2; r2 = r1; r1 = r0; r0 = r; } else if (r < r1) { r3 = r2; r2 = r1; r1 = r; } else if (r < r2) { r3 = r2; r2 = r; } else r3 = r; }
+                cnt++;
+            }
+            if (cnt < 2) into[o + 6] = float.NaN;
+            else
+            {
+                float open = cnt == 2 ? (r0 + r1) * 0.5f : cnt == 3 ? r1 : (r1 + r2) * 0.5f;
+                into[o + 6] = Mathf.Clamp01((FistOpen - open) / (FistOpen - FistClosed));
             }
             return true;
         }

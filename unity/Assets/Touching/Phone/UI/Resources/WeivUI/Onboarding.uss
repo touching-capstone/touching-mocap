@@ -1,0 +1,30 @@
+/* 03·04 온보딩 공통 (Figma 03 Profile · 04 Role select): 위쪽 제목 줄 · 단계 막대 · 큰 제목 · "다음" 버튼 위치 */
+
+/* ════════ 세로 393×852 ════════ */
+.ob__back { left: 18px; top: 62px; }
+.ob__title { left: 0; right: 0; top: 72px; -unity-text-align: upper-center; }
+.ob__step { left: 348px; top: 75px; }
+.ob__bar { top: 122px; width: 113.67px; }
+.ob__bar--1 { left: 18px; }
+.ob__bar--2 { left: 139.67px; }
+.ob__bar--3 { left: 261.33px; }
+.ob__kicker { left: 18px; top: 156px; font-size: 11px; letter-spacing: 1.76px; }
+.ob__h1 { left: 18px; font-size: 28px; letter-spacing: -0.48px; }
+.ob__h1--1 { top: 175px; }
+.ob__h1--2 { top: 211px; }
+.ob__desc { left: 18px; top: 256px; font-size: 14px; letter-spacing: -0.16px; }
+.ob__label { font-size: 13px; letter-spacing: -0.13px; }
+
+/* ════════ 가로 852×393 ════════ */
+.landscape .ob__back { left: 19.2px; top: 18px; scale: 0.6 0.6; }
+.landscape .ob__title { left: 54px; right: auto; top: 19.2px; font-size: 10.2px; -unity-text-align: upper-left; }
+.landscape .ob__step { left: 780px; top: 19.2px; font-size: 7.8px; letter-spacing: 0.31px; }
+.landscape .ob__bar { top: 60px; width: 68.2px; height: 3px; border-radius: 1.8px; }
+.landscape .ob__bar--1 { left: 54px; }
+.landscape .ob__bar--2 { left: 132px; }
+.landscape .ob__bar--3 { left: 210px; }
+.landscape .ob__kicker { font-size: 6.6px; letter-spacing: 1.06px; }
+.landscape .ob__h1 { font-size: 16.8px; }
+.landscape .ob__desc { font-size: 8.4px; }
+.landscape .ob__label { font-size: 7.8px; }
+.landscape .ob__cta { left: 550px; top: 326px; scale: 0.78 0.78; }

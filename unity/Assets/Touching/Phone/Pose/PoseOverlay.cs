@@ -129,8 +129,44 @@ namespace Touching.Phone.Pose
             }
         }
 
+        // #136 AV 카메라일 때 폰 화면 배경 (AR 배경 대신). Swift가 센서 방향 그대로 960×720으로 그린 Metal 텍스처를
+        // 뼈대와 같은 식(Fit + 화면 방향)으로 돌려 꽉 채워 그린다 → 배경·뼈대가 늘 같은 자리
+        Texture2D _pvTex;
+        IntPtr _pvPtr;
+        readonly int[] _pvInfo = new int[5];
+
+        void UpdatePreview()
+        {
+            if (!RtmwCoreMLRunner.UsingAv) return;
+            IntPtr p = RtmwCoreMLRunner.PreviewTexture(_pvInfo);
+            if (p == IntPtr.Zero) return;
+            int w = _pvInfo[0], h = _pvInfo[1];
+            if (_pvTex == null || _pvTex.width != w || _pvTex.height != h)
+                _pvTex = Texture2D.CreateExternalTexture(w, h, TextureFormat.BGRA32, false, false, p);   // sRGB (Linear 프로젝트)
+            else if (p != _pvPtr)
+                _pvTex.UpdateExternalTexture(p);
+            _pvPtr = p;
+        }
+
+        void DrawPreview()
+        {
+            GUI.color = Color.black;
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+            if (_pvTex == null) return;
+            Fit();
+            float s = _scale * SensorW / _pvTex.width;                // 미리보기는 센서 크기의 절반
+            float dw = _pvTex.width * s, dh = _pvTex.height * s;       // 돌리기 전 (센서 방향)
+            var center = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
+            var saved = GUI.matrix;
+            GUIUtility.RotateAroundPivot(_screenRot * 90f, center);   // 센서 → 화면 방향 (센터 스테이지 화면과 같은 방식)
+            GUI.DrawTexture(new Rect(center.x - dw * 0.5f, center.y - dh * 0.5f, dw, dh), _pvTex);
+            GUI.matrix = saved;
+        }
+
         void Update()
         {
+            UpdatePreview();
             if (_runner == null || !_runner.CenterStageView) return;
             IntPtr p = RtmwCoreMLRunner.CenterStageTexture(_csInfo);
             if (p == IntPtr.Zero) return;
@@ -177,8 +213,11 @@ namespace Touching.Phone.Pose
 
         void OnGUI()
         {
-            if (_runner == null || _runner.Seq == 0 || Event.current.type != EventType.Repaint) return;
+            if (!Touching.Phone.UI.PhoneScreens.DevHud) return;   // 디자인 화면일 땐 시험용 화면을 숨김 (세 손가락 톡으로 전환)
+            if (_runner == null || Event.current.type != EventType.Repaint) return;
             GUI.depth = 1;                                   // 버튼(깊이 0)보다 뒤에 그림
+            if (RtmwCoreMLRunner.UsingAv && !_runner.CenterStageView) DrawPreview();   // #136 AR 배경 대신
+            if (_runner.Seq == 0) return;
             if (_runner.CenterStageView) { DrawCenterStageView(); return; }
             var p = _runner.Points;
 

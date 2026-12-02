@@ -1,0 +1,11 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <!-- 06 Camera·Mic prep (Figma 29:15 세로 · 500:46668 가로).
+         틀만 여기 두고 카드·스위치·버튼은 CameraPrepScreen.cs가 채운다 -->
+    <Style src="Theme.uss" />
+    <Style src="CameraPrep.uss" />
+    <ui:VisualElement name="screen" class="screen prep">
+        <ui:VisualElement class="bg" picking-mode="Ignore" />
+        <ui:VisualElement name="statusbar" class="prep__status" picking-mode="Ignore" />
+        <ui:VisualElement name="footer" class="prep__footer" picking-mode="Ignore" />
+    </ui:VisualElement>
+</ui:UXML>

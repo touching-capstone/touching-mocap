@@ -2,13 +2,15 @@
 
 폰 3대의 2D → 시간 맞추기 → 카메라 위치 계산 → 삼각측량 → 133점 → 17관절 + 손·발 → 캐릭터 리타게팅. 출력은 `Core.PoseFrame`.
 
-## 손·발 (결정 0007) — 손가락을 버리지 않는다
-- 지금 코드는 17관절만 쓴다 (손가락 42점·발 6점은 아직 버림). W4에 아래로 늘린다
-- **1단계 (필수, W4)**: 손목·손바닥 방향(손목 + 검지·새끼 뿌리), 발 방향(엄지발가락·새끼발가락·뒤꿈치)
-- **2단계 (필수, W4)**: 손가락별 펴기·굽히기 0~1 (손가락 5개 × 양손)
-- **3단계 (목표, W5)**: 손가락 마디별 각도. 안 되면 2단계로 전시
-- 손가락은 몸보다 떨림이 클 것 → 떨림 줄이기 기준값을 따로 둔다 (W3 실제 녹화로 측정해서 정함)
-- 신뢰도 낮은 손가락은 직전 값 유지 + 신뢰도를 PoseFrame에 같이 넣는다 (받는 쪽 "확인 불가" 표시용)
+## 손 (결정 0021, 12/2) — 손바닥 뒤집힘 + 주먹
+- 0007의 범위를 줄였다: **손가락별 굽힘 · 마디 각도 · 발 방향은 하지 않는다** (전시 뒤에 다시 본다, #95). 발은 지금처럼 골반 방향만 따라간다
+- `MocapJoints.Hand(layout, xyz133, right, into, o)` — 133점 3D에서 손 한쪽 값 7개: 손가락 방향 · 손바닥 방향 · 주먹(0~1, 못 구하면 NaN). 손목 · 검지 뿌리 · 새끼 뿌리가 있어야 하고, 손 크기가 사람 손이 아니거나 아래팔에서 100° 넘게 꺾이면 false
+  - 주먹 = 손가락 4개 펴짐 비율(끝↔뿌리 ÷ 마디 길이 합)의 가운데 값. `FistOpen 0.90` · `FistClosed 0.55`는 **시작값** (주먹 녹화로 확정 전)
+- `PhoneMocap` — `hands` · `handCutoff 1.5` · `handBeta 0.3`(몸과 따로 떨림 줄이기) · `handHoldSec 0.5`(못 잡으면 직전 값, 넘으면 값 없음). 결과는 `PoseFrame.Hands` + `HandMask`
+- `BodycheckRetargeter.PushHands(hands14, mask)` — `RemoteAvatar`가 `PushLive` 뒤에 부른다. 손목 뼈를 두 방향에 맞추고(`wristLimit 80°`), 돈 만큼의 일부는 아래팔이 같이 돈다(`forearmTwist 0.4`), 주먹 값으로 손가락 뼈 15개를 쥔다. **Unity는 왼손 좌표계라 손바닥 방향 계산의 곱하는 순서가 데이터 쪽과 반대다.** 손가락 뼈가 없는 캐릭터 · 값이 없는 손은 팔만 따라간다
+- 멈춤 · 되감기(`PoseHistory`)와 거울 모드(반대쪽 손 값을 좌우로 뒤집어 씀)에서도 같이 움직인다
+- 확인: `FakePoseSource`가 왼손은 손바닥 뒤집기, 오른손은 주먹을 만든다 → `PlayShot -shotAction stage -shotClose 7,10 -shotCloseWho peer`로 손을 가까이 찍는다. 자동 확인은 `StageHistoryCheck`(형식 왕복 · 133점 → 손 값)
+- **아직 안 본 것**: 실제 폰 앞에서 주먹 · 손바닥 뒤집기 (녹화에 그런 구간이 없었다)
 
 ## 경계
 - 참조 가능: `Touching.Core` 만. App(화면) 코드를 모른다 → 화면이 바뀌어도 엔진은 그대로
@@ -20,6 +22,9 @@
 - `Sources/MocapStream*.cs` — mocap.py 웹소켓 수신 (개발용 입력)
 - `Sources/PhoneReceiver.cs` — 폰 UDP 수신 (9870, 결정 0004, #32). 순수 C#. Ping에 받은 스레드에서 바로 Pong, Frame2D는 카메라별 최근 1개만 남김(`TryTake` = 3D 계산용, 가져가면 지워짐 · `TryPeek` = 화면처럼 보기만 할 때, 지우지 않음 #143). 렌즈 값(fx·fy)이 0인 프레임은 버림(`BadLens`), 카메라별 fps·빠짐·시계 오차·지연(`GetStatus`). 노트북 시계는 `LaptopClock.Now`(Stopwatch) 하나만 쓴다. 카메라 번호는 0~7을 받고 폰 앱은 1~3을 쓴다. **폰 연결 인사(HELLO, 결정 0012, #116)**: `SetConfirmCode("1234")`를 부르면 그 확인 번호로 인사한 폰(주소+포트)의 패킷만 받고, 승인 답장에 세션 번호를 실어 준다(번호 겹침·틀린 번호는 거절, 인사 안 한 폰에는 "다시 인사하세요"). 부르지 않으면 인사 없이 다 받는다. 형식은 `Core/Capture/Hello.cs`
 - `Sources/PhoneReceiverView.cs` — 위 수신기를 켜고 상태를 화면에 보여 주는 컴포넌트. 폰 없이 시험: `python3 tools/fake_phone.py --cams 1,2,3` (인사부터: `--code 1234`). 확인 번호는 Inspector `Confirm Code` 또는 `SetConfirmCode`(C의 연결 화면이 부른다). 화면의 "● 녹화 시작"으로 녹화, Inspector `Replay File`에 `.tmr`을 넣으면 폰 대신 그 녹화를 튼다
+- `Sources/LaptopAddress.cs` — **폰이 찾아올 노트북 주소 고르기 (#172, 순수 C#)**. `Best()` · `Candidates()`(그럴듯한 순서) · `Toward(폰 IP)`(폰이 붙은 뒤에는 이게 정답). 집·공유기 주소(192.168 · 10 · 172.16~31)를 먼저, VPN(100.64~127) · 아이폰 테더링 가짜 주소(192.0.0.x) · 169.254는 뺀다. 공유기가 없는 어댑터(맥 인터넷 공유 192.168.2.1)도 후보에 넣는다 — 11/23에 화면이 틀린 주소를 보여 준 원인
+- `View/QrTexture.Make(글자)` — **노트북 QR 그림 (#172, C에게 넘김)**. `LaptopQr.Text(주소, 확인 번호)`(Core)로 만든 글자를 흰 바탕 QR 텍스처로. 확인 번호나 주소가 바뀌면 다시 만들고 예전 것은 `Destroy`. QR 칸 계산은 `Core/Capture/QrCode.cs`(바깥 라이브러리 없음, OpenCV 판독기로 21~37칸 모두 읽히는 것 확인)
+- `Sources/PhoneReceiverView.StartReplay(파일)` · `StopReplay()` · `PickRecording()` — Play 중에 녹화 다시 틀기를 켜고 끈다 (무대 · 끝까지 연결 시험이 쓴다). 파일을 안 주면 녹화 폴더에서 이름에 dance가 있고 fast가 없는 가장 최근 것
 - `Sources/PhoneRecording.cs` — 녹화 파일 `.tmr` 쓰기·읽기 (#117, 순수 C#). 받은 패킷을 그대로 + 받은 시각. 형식은 `shared/schema/README.md` 1-3. 저장 위치는 `data/recordings/`(git 제외). `PhoneReceiver.StartRecording` / `StopRecording` / `StartReplay`
 - **시계 주의**: Frame2D.Time과 비교할 때는 `LaptopClock.Now`가 아니라 **`receiver.Now`** 를 쓴다. 다시 틀 때는 녹화 때의 시계로 흐른다 (그래야 지연·시간 묶기가 녹화 때와 똑같이 나온다)
 - `Sources/PhoneReceiverPathCheck.cs` — 통로 확인 빌드(메뉴 `Touching > 빌드 > 시험용 (통로 확인)`, #125)에서만 수신기 화면을 자동으로 켠다. 주간 빌드·에디터에는 영향 없음
@@ -31,8 +36,33 @@
   - `PhoneMocap.cs` — 수신 → 묶기 → 삼각측량(133점) → `MocapJoints.To17` → One Euro → `PoseFrame` → `RemoteAvatar.Push`. 보정 파일을 안 정하면 `data/` 아래 가장 최근 것, 캐릭터를 안 정하면 `FakePoseSource`가 움직이던 것을 물려받고 그 가짜 동작은 끈다
   - 시험: `python3 tools/fake_phone.py --cams 1,2,3 --scene` (정답을 아는 가짜 장면, `tools/fake_scene.py`). 가짜 장면에서 정답 카메라로 3D 오차 평균 0.6cm, 직접 보정한 카메라로 4cm (11/15)
   - 아직 없음: 손·발·손가락(0007), 뼈 길이 고정, mocap.py와 비교(#38). 카메라 위치 계산은 Unity 안이 아니라 파이썬 도구로 한다
-- `Remote/RemoteAvatar.cs` + `Remote/RemoteAvatar.prefab` — **상대 캐릭터 (C에게 넘김, #66)**. `avatar.TryPush(bytes, length)`(PoseCodec 222바이트 그대로) 또는 `avatar.Push(PoseFrame)`. 늦게 온 프레임은 Seq로 버리고, 화면 프레임마다 최신 1개만 적용, 다른 스레드에서 불러도 됨. 1초 안 오면 `IsConnected = false`. `character`(Humanoid + `BodycheckRetargeter`)가 없으면 막대 인형
-- `Remote/FakePoseSource.cs` — 가짜 상대 (PoseCodec 바이트로 보냄, 잃어버림·늦게 도착·못 잡은 관절 섞기). `Sandbox_B`에서 시험. `OnPacket(data, length)`로 깨끗한 222바이트를 밖으로 꺼낼 수 있고(LiveKit 송신 시험용), `target` 없이도 돈다
+- `Triangulate/SingleViewFill.cs` — **한 카메라만 본 몸 관절 채우기 (결정 0017, #141)**. 삼각측량 뒤 · 17관절 앞. 그 카메라 시선 + 이웃 관절까지의 뼈 길이로 채우고, 직전 자세가 없으면 비워 둔다. `PhoneMocap.singleViewFill`(기본 켬) · `fillGuard` 0.12m · 화면 글 "채움 n"
+- `Triangulate/FrameBundler.cs` **묶는 시각 (결정 0018)**: 카메라 3대 이상이면 두 번째로 늦은 카메라의 최신 시각에 묶고, 가장 늦은 카메라는 직전 두 프레임으로 이어서 짐작(`MaxExtrap` 0.05초, 넘으면 그 순간에서 뺌). 폰 하나가 30fps로 떨어져도 3D가 띄엄띄엄 나오지 않게. 끄기 `DontWaitSlowest = false`
+- `Triangulate/PhoneMocap.skipCams` — 3D 계산에서만 뺄 카메라 (비트 = 카메라 번호). 수신 · 녹화는 그대로 (대수 비교 · 데모용)
+- `Sources/PhoneVideoReceiver.cs` — **폰 영상 받기 (TCP 9871, 결정 0009 · 0019, 순수 C#)**. 폰 `VideoSender`의 JPEG를 카메라별 마지막 한 장만 들고 있는다(저장 안 함). `Allow`로 인사 승인된 주소만. `TryTake(cam, ref 번호, out JPEG, out 찍은 시각)` · `Frames(cam)`. 형식은 `shared/schema` 1-5. **영상은 정면 폰만 보내게 한다** — 3대가 다 보내면 관절 패킷이 몰려 도착한다 (11/26 측정)
+- `View/ExperimentScreen.cs` — **실험 녹화 화면 (B 개발 도구)**. 메뉴 `Touching > 엔진 > 실험 녹화 화면 (Play 시작)` (Sandbox_B 권장, 장면에 남지 않음). 왼쪽 3D 무대 · 오른쪽 폰 칸(영상, 없으면 2D 관절) · 위 회차(A~D) · 동작 · 녹화 단추(이름 = `<회차>_<동작>`) · 아래 숫자 줄. `배치 맞추기` = 2D로 폰 각도 · 거리 짐작 + 빠른 위치 확인(20초 보정). 폰 칸 `3D에 씀 / 뺌`. 녹화 중 정면 폰 영상을 `<녹화>.front.vid`로 저장(실험용 예외, 결정 0019). Tab = 단추 숨김. 폰 수는 회차의 `Layout` 길이(D = 4대)
+- `View/CompareScreen.cs` + `Editor/CompareRender.cs` — **카메라 수 비교 재생 · 영상 뽑기**. 데이터 = `tools/compare_video.py <회차> <동작> --export` → `data/results/compare/`. 화면: 사람 영상 · 1대 · 2대 · 3대 캐릭터, 처음 2초 스켈레톤 → 캐릭터, 3대 고스트(회색), 떨림 거르기는 엔진과 같은 One Euro. 메뉴 `비교 재생 화면 (Play 시작)`. 창 없이 뽑기: `-executeMethod Touching.EditorTools.CompareRender.Run -compare <폴더>` → PNG + 뼈 위치 → `tools/compare_video.py --unity <폴더>`가 글씨 · 효과를 붙여 mp4 (창 없는 실행은 IMGUI가 안 찍힌다). 아직 4대 칸은 없다
+- `Sources/DanceClipPlayer.cs` — **영상에서 뽑은 춤 재생 (#162, 결정 0016)**. `tools/video_to_3d.py <영상>`이 만든 CSV(`data/video3d/`)를 읽어 `PoseFrame`으로 내보낸다(`RemoteAvatar.Push`, `OnPose` — `PhoneMocap`과 같은 출구). `Load(path)` · `Seek(초)` · `play` · `speed`. 키보드: Space = 멈춤·재생, ← → = 2초 이동. 같은 캐릭터를 움직이던 `PhoneMocap`·`FakePoseSource`는 끈다. 시험: 메뉴 `Touching > 엔진 > 영상 춤 틀기 (Play 시작)` (장면에 저장되지 않음)
+- `View/OrbitView.cs` — **캐릭터 잡고 돌려 보기 (#69 3D 보기 1차)**. 카메라에 붙이면 캐릭터 골반을 따라가며 드래그 = 회전, 휠·두 손가락 스크롤·오른쪽 드래그·↑↓ = 확대, 더블 클릭·R = 처음 각도. **가까이 할 때는 커서(터치는 두 손가락 가운데)가 가리키는 곳이 커진다** — 손·발을 크게 보려고. 멀리 하면 캐릭터 가운데로 돌아온다(처음 거리에서 완전히 가운데), 벗어나는 한계 `maxPan` 1.2m. 터치 화면: 한 손가락 드래그 = 회전, 두 손가락 벌리기 = 확대, 두 번 톡톡 = 처음 각도 (터치 기기로 시험한 적 없음, 11/23). C가 화면에 넣을 때: `Rotate(dx, dy)` · `Zoom(steps)` · `ZoomAt(steps, 화면 좌표)` · `PinchAt(배율, 화면 좌표)` · `ResetView()` · `inputEnabled` · `viewport`(이 화면 칸 안의 조작만 받기). 화면 좌표 = 픽셀, 왼쪽 아래 (0,0). 입력은 새 Input System(`Unity.InputSystem` 참조). 시험: Play 중 메뉴 `Touching > 엔진 > 캐릭터 돌려 보기 켜기` (영상 춤 메뉴는 같이 켠다). 자세 기록 · 프리팹은 아래 `LessonStage` 줄
+- `View/LessonStage.cs` + `View/LessonStage.prefab` — **레슨 화면의 3D 무대 (C에게 넘김, #41 · #166)**. 디자인(클릭 프로토타입)대로 **3D 칸 하나**에 나(역할 색: 수강생 라임 · 강사 핑크)와 상대(회색 반투명, `View/LessonGhost.mat`)를 같이 보여 준다. 보기 `SetView(Overlay 겹쳐 · SideBySide 나란히 · MineOnly 내 동작만)`, 색 `SetRole(강사인가)`. 그림은 `Texture`(RenderTexture)로 나오고 C가 UI 칸에 넣는다. `Resize(가로, 세로)` · `SetViewport(칸)`(화면 비율, 왼쪽 아래 0,0) · `Orbit`(돌려 보기) · `UseMocap()`(폰 3대) · `UseDance(파일)`(영상 춤) · `UseReplay(파일)`(폰 없이 폰 3대 녹화 `.tmr`을 다시 틀어 같은 3D 계산, `status`에 "녹화 재생" 표시, 끝내기 = `UseMocap()`, 단추가 생기기 전까지 F8 또는 Option/Alt+P) · `UseNothing()` · `status`(화면에 보여 줄 문구). LiveKit: 보낼 자세 = `myAvatar`, 받은 자세 = `peerAvatar.TryPush` (상대는 자세가 오는 동안에만 보인다). 입장 준비 화면의 "내 3D" 칸도 `MineOnly`로 같은 프리팹을 쓴다. 프리팹은 메뉴 `Touching > 엔진 > 3D 무대 프리팹 다시 만들기`로 만든다. 시험: `Touching > 엔진 > 3D 무대 시험 (Play 시작)` (`LessonStagePreview` = 쓰는 법 예시). 나란히 보기는 `BodycheckRetargeter.placeOffset`으로 캐릭터를 벌린다
+- **녹화 재생 = 비상 대책 (#54)** — `stage.UseReplay(파일)`은 **그 녹화를 찍을 때의 보정**으로 바꿔서 튼다 (`PhoneMocap.CamerasFor(녹화)` → `LoadCamerasFrom`): ① 녹화 옆의 같은 이름 `rec_….cameras.json` ② 같은 폴더에서 이름의 시각이 녹화보다 앞선 보정 중 가장 늦은 것. `stage.UseMocap()`으로 돌아오면 지금 폰 배치의 보정으로 되돌린다. 못 찾으면 `status`에 "이 녹화의 보정 파일을 못 찾음"이 붙는다. 예전에는 가장 최근 보정으로 틀어서, 현장에서 보정을 새로 한 뒤 옛 녹화를 틀면 3D가 엉망이 됐다 (12/2 고침, 11/26 녹화 + 11/27 보정이 최신인 상태에서 확인)
+  - 시연 PC 준비: `.venv/bin/python tools/replay_pack.py <녹화.tmr>` → `data/replay_pack/`에 녹화 + 짝지은 보정 2개 → 시연 PC의 녹화 폴더(빌드한 앱 = 앱 데이터 폴더의 `recordings/`)에 복사. 녹화는 참가자 자료라 git에 올리지 않는다
+  - 아직 없음: 화면의 전환 단추(C, 지금은 F8 · Option/Alt+P) · 빌드한 앱에서 끝까지 해 보기
+- **멈춤 · 되감기 · 느리게 (#166, C에게 넘김)** — `Remote/PoseHistory.cs`(순수 C#, 최근 자세를 시각과 함께 쌓고 앞뒤 프레임을 섞어 돌려줌) + `RemoteAvatar`(`historySec` 30초). C는 **무대의 함수만 부르면 된다** (나와 상대를 같이 움직인다): `stage.Pause()` · `Play(속도)`(1 = 그대로, 0.5 = 느리게, 2 = 빠르게) · `Rewind(초)` · `Forward(초)` · `SeekBehind(초)`(조작 막대를 끌 때, 0 = 가장 새 것) · `GoLive()`. 조작 막대에 보여 줄 값: `IsLive` · `IsPaused` · `PlaySpeed` · `Behind`(지금 몇 초 전) · `HistorySeconds`(되감을 수 있는 길이)
+  - 멈춰 둔 동안은 기록이 흐르지 않는다 → 오래 멈춰 두고 설명해도 그 앞 장면이 남는다. 재생 중에는 다시 쌓인다 → 1배 재생은 "그만큼 늦은 화면"이 이어지고, 2배로 따라잡거나 `GoLive()`로 돌아온다. 가장 새 기록을 따라잡으면 스스로 실시간
+  - **돌려 보는 동안에도 상대에게는 내 실시간 자세가 간다**: `myAvatar.Current` = 실시간(보낼 것), `myAvatar.Shown` = 화면에 보이는 것
+  - **가리키기 (#46)**: `stage.PickJoint(화면 좌표, out 상대 것인가, out 관절)`(3D 칸을 누른 자리에서 가장 가까운 관절, `pickRadiusPx` 45 안) → `stage.Point(상대 것인가, 관절)` · `ClearPoint()`. 표시 = 관절을 따라다니는 파란 공(`pointColor` · `pointSize`, 모양은 D와 정하면 바꾼다). 드래그(돌려 보기)와 구분은 부르는 쪽이: 누른 자리에서 거의 안 움직이고 뗐을 때만 `PickJoint`. 관절 17개만 (손가락 · 발끝은 안 됨)
+  - **레슨 신호 (결정 0020, #70) — 상대 화면도 같이 멈추고 같은 관절을 보이게**: 강사 쪽 `if (stage.PollSignal(signal)) { LessonSignalCodec.Encode(signal, buf); PublishData(buf, reliable: true, topic: "lesson"); }`(매 프레임 불러도 바뀔 때 + 0.5초마다만 true), 받는 쪽 `if (LessonSignalCodec.TryDecode(data, length, signal)) stage.ApplySignal(signal);`(메인 스레드에서). 가리키는 대상의 내 것 · 상대 것은 `ApplySignal`이 뒤집어 준다. **강사만 보낸다** (둘 다 보내면 서로 되돌린다). 보는 순간은 "몇 초 앞"으로 맞춰서 전송 지연만큼 어긋날 수 있다 (노트북 2대로는 아직 안 해 봄)
+  - 돌려 보는 중에는 상대 연결이 끊겨도 기록에 있는 상대 자세를 계속 보여 준다
+  - 한계: `내 동작만` 보기(실제 이동 반영)에서 1m 넘게 떨어진 자리로 되감으면 캐릭터가 그 자리로 가지 않고 지금 자리에서 이어 간다 (리타게터의 "입력 바뀜" 처리). 겹쳐 · 나란히 보기는 제자리라 상관없다
+  - 시험: `Touching > 엔진 > 3D 무대 시험 (Play 시작)` 위 줄의 `◀ 2초 · 멈춤 · 2초 ▶ · 느리게 · 실시간` + 끄는 막대, 캐릭터 관절을 누르면 가리키기. 자동 확인(창 없이): `-executeMethod Touching.EditorTools.StageHistoryCheck.Run` → 로그의 "[기록 확인]" 줄 (무대 2개를 신호로 이어서 확인, 12/1 21개 통과). 가리킨 화면 찍기: `PlayShot … -shotPoint 7`
+- `Sources/PhoneReceiver.TryPeek` **세워서 준다** (`PeekUpright`, 기본 켬) — 폰은 2D를 센서 방향(가로 1920×1440) 그대로 보내고 방향 값이 없어서, 세로로 세운 폰은 미리보기에서 사람이 옆으로 누워 보였다. 어깨·골반으로 몸통 방향을 보고 90도 단위로 돌려 준다 (카메라별, 12번 연속 같아야 바뀜). 돌린 횟수 = `PreviewTurn(cam)`, 안 돌린 값 = `TryPeekRaw`. 3D 계산(`TryTake`)은 돌리지 않는다
+- `Triangulate/CameraCalibrator.cs` — **Play 중에 카메라 위치 맞추기 (에디터 전용, 임시 화면)**. `PhoneMocap`이 켜질 때 같이 붙는다. F7 = 왼쪽 아래 임시 칸(키 cm 입력 + "시작 (30초)"). `Begin(키cm, 초)` → 3초 준비 → "보정용" 녹화 → `.venv/bin/python tools/calibrate.py <tmr> --height <m>` → 새 `.cameras.json`을 `PhoneMocap`에 다시 읽힌다. C가 화면에 넣을 때: `Begin` · `Cancel` · `State` · `Message` · `Remaining` · `ErrorPx`, 임시 칸은 `showOnScreen = false`. 빌드한 앱에서는 파이썬이 없어 안 된다 (C#으로 옮기는 일이 남음). 11/23 기준 단추로 끝까지 돌려 본 적은 없다
+- `View/FrameRateCap.cs` — 노트북 앱(에디터 · Mac · Windows)을 60fps로 묶는다 (안 묶으면 그래픽 장치를 끝까지 써서 팬이 최고로 돈다, 11/23). 폰 빌드는 제외. 다른 코드가 `targetFrameRate`를 이미 정했으면 그대로 둔다
+- `Triangulate/PhoneMocap.AddTo(go, 캐릭터)` — 코드로 붙일 때는 이걸 쓴다 (그냥 `AddComponent` 하면 켜지는 순간 캐릭터를 스스로 골라 엉뚱한 캐릭터를 잡을 수 있다)
+- `View/EndToEndTest.cs` — **끝까지 연결 시험 (#41)**. 장면을 고치지 않고 캐릭터 2개(내 것·상대 것) 화면 위에 단추 3개: 진짜 3D(폰 3대 → `PhoneMocap`) · 영상 춤(`DanceClipPlayer`) · 돌려 보기 2칸(카메라를 반씩 나눠 칸마다 `OrbitView`). "내 캐릭터" = `FakePoseSource`가 움직이던 것. 에디터: `Sandbox_C` Play 중 메뉴 `Touching > 엔진 > 끝까지 연결 시험 켜기`. 통로 확인 빌드에는 자동으로 켜지고 주간 빌드에는 안 들어간다. 레슨 룸 화면(C)이 생기면 필요 없어진다
+- `Remote/RemoteAvatar.cs` + `Remote/RemoteAvatar.prefab` — **상대 캐릭터 (C에게 넘김, #66)**. `avatar.TryPush(bytes, length)`(PoseCodec 280바이트 그대로) 또는 `avatar.Push(PoseFrame)`. 늦게 온 프레임은 Seq로 버리고, 화면 프레임마다 최신 1개만 적용, 다른 스레드에서 불러도 됨. 1초 안 오면 `IsConnected = false`. `character`(Humanoid + `BodycheckRetargeter`)가 없으면 막대 인형
+- `Remote/FakePoseSource.cs` — 가짜 상대 (PoseCodec 바이트로 보냄, 잃어버림·늦게 도착·못 잡은 관절 섞기). `Sandbox_B`에서 시험. `OnPacket(data, length)`로 깨끗한 280바이트를 밖으로 꺼낼 수 있고(LiveKit 송신 시험용), `target` 없이도 돈다
 - `TestAssets/Test_Ybot.fbx` — **시험용 캐릭터** (Mixamo, 비공개 저장소 안에서만). D 캐릭터(11/20)가 오면 바꾸고, 전시 빌드 전에 빠져 있어야 한다
 - 프리팹·Sandbox_B는 손으로 만들지 않고 메뉴 `Touching > 엔진 > …`(`Editor/RemoteAvatarBuilder.cs`)로 다시 만든다. 캐릭터를 바꿀 때는 `CharacterPath`만 고친다
 - 주의: 리타게터는 시작할 때 캐릭터 월드 위치를 기억한다 → Play 중에 프리팹을 옮기지 말고, 놓을 위치는 Play 전에 정한다

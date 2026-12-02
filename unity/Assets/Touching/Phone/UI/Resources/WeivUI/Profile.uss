@@ -1,0 +1,65 @@
+/* 03 Profile (Figma 세로 184:1355 · 가로 500:836). 위치는 Figma 좌표 그대로 */
+
+/* ════════ 세로 393×852 ════════ (제목 줄·막대·큰 제목은 Onboarding.uss) */
+.prof__desc { width: 340px; white-space: normal; }
+.prof__label--name { left: 18px; top: 318px; }
+.prof__label--age { left: 18px; top: 424px; }
+.prof__note { left: 315px; top: 424px; font-size: 12px; letter-spacing: -0.16px; color: rgba(244, 244, 241, 0.3); }
+
+/* 이름 칸 (361×58) */
+.prof__field {
+    position: absolute; left: 16px; top: 340px; width: 361px; height: 58px;
+    border-radius: 29px; border-width: 1px; border-color: rgba(255, 255, 255, 0.12);
+    background-color: rgba(255, 255, 255, 0.06);
+    transform-origin: left top;
+}
+.name-field { position: absolute; left: 0; top: 0; right: 0; bottom: 0; margin: 0; padding: 0; }
+.name-field .unity-base-text-field__input, .name-field .unity-text-field__input {
+    background-color: rgba(0, 0, 0, 0); border-width: 0;
+    padding-left: 22px; padding-right: 22px; margin: 0; flex-grow: 1;
+    font-size: 17px; color: #F4F4F1; -unity-text-align: middle-left;
+    --unity-cursor-color: #BCD77A;
+    justify-content: center;          /* 폰: 글자 상자가 위에 붙지 않게 세로 가운데 (11/21 폰 확인) */
+}
+.name-field .unity-text-element { -unity-text-align: middle-left; }
+.prof__hint { position: absolute; left: 22px; top: 16px; font-size: 17px; letter-spacing: -0.16px; }
+
+/* 나이 휠 (361×262) */
+.prof__wheel {
+    position: absolute; left: 16px; top: 446px; width: 361px; height: 262px;
+    border-radius: 28px; border-width: 1px; border-color: rgba(255, 255, 255, 0.12);
+    background-color: rgba(255, 255, 255, 0.055);
+    overflow: hidden;
+    transform-origin: left top;
+}
+.wheel__band {
+    position: absolute; left: 95.5px; top: 106px; width: 170px; height: 50px;
+    border-radius: 25px; border-width: 1.5px; border-color: #BCD77A;
+    background-color: rgba(188, 215, 122, 0.16);
+}
+.wheel__host { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.wheel__item { position: absolute; left: 0; right: 0; height: 34px; font-size: 26px; -unity-text-align: middle-center; }
+.wheel__unit { position: absolute; left: 210px; top: 119px; font-size: 15px; letter-spacing: -0.15px; }
+
+.prof__cta { left: 16px; top: 762px; }
+
+/* ════════ 가로 852×393 ════════ */
+.landscape .prof__kicker { left: 54px; top: 87px; }
+.landscape .prof__h1 { left: 54px; }
+.landscape .ob__h1--1.prof__h1 { top: 104.5px; }
+.landscape .ob__h1--2.prof__h1 { top: 126.1px; }
+.landscape .prof__desc { left: 54px; top: 150px; width: 204px; }
+.landscape .prof__label--name { left: 54px; top: 192px; }
+.landscape .prof__label--age { left: 450px; top: 65px; }
+.landscape .prof__note { left: 630px; top: 65px; font-size: 7.2px; }
+
+/* 부품은 세로 모양 그대로 줄인다 (Figma 가로 = 이름 칸·휠 0.84배, 다음 버튼 0.78배는 Onboarding.uss) */
+.landscape .prof__field { left: 54px; top: 207px; scale: 0.84 0.84; }
+.landscape .prof__wheel { left: 450px; top: 80px; scale: 0.84 0.84; }
+
+/* ════════ 라이트 (Figma 184:1626) ════════ */
+.light .prof__note { color: rgba(10, 10, 10, 0.28); }
+.light .prof__field { background-color: rgba(255, 255, 255, 0.7); border-color: rgba(10, 10, 10, 0.07); }
+.light .name-field .unity-base-text-field__input, .light .name-field .unity-text-field__input { color: #0A0A0A; --unity-cursor-color: #6F8A2E; }
+.light .prof__wheel { background-color: rgba(255, 255, 255, 0.72); border-color: rgba(10, 10, 10, 0.07); }
+.light .wheel__band { border-color: #0A0A0A; background-color: rgba(10, 10, 10, 0.06); }
