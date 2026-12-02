@@ -1131,3 +1131,82 @@
     color: var(--text-muted);
     white-space: normal;
 }
+
+/* ── ⓪ 로그인 · 가입 (#48, Figma 디자인 전 1차) ──── */
+.login-screen {
+    align-items: center;
+    justify-content: center;
+}
+
+.login-card {
+    width: 420px;
+    padding: 32px 36px 28px 36px;
+    border-radius: 28px;
+}
+
+.login-card__logo {
+    font-size: 14px;
+    letter-spacing: 4px;
+    color: var(--accent);
+    -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf");
+}
+
+.login-card__title {
+    margin-top: 6px;
+}
+
+.login-card .screen-desc {
+    margin-bottom: 8px;
+    white-space: normal;
+}
+
+.login-card__links {
+    flex-direction: row;
+    justify-content: space-between;
+    margin-top: 14px;
+}
+
+.login-card__link {
+    margin-left: 0;
+}
+
+.login-card__server-label {
+    margin-top: 22px;
+}
+
+/* ── 레슨 룸 방 연결 칸: 로그인했을 때 · 개발용 ──── */
+.join-section--hidden {
+    display: none;
+}
+
+.join-account {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 6px;
+}
+
+.join-account__name {
+    font-size: 13px;
+    color: var(--text-soft);
+}
+
+.code-entry {
+    flex-direction: row;
+    align-items: center;
+}
+
+.code-entry__field {
+    flex-grow: 1;
+}
+
+.code-entry__field > #unity-text-input {
+    font-size: 18px;
+    letter-spacing: 4px;
+    color: var(--accent);
+}
+
+.code-entry__make {
+    margin-top: 6px;
+    height: 32px;
+}

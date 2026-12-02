@@ -6,8 +6,29 @@
     <ui:VisualElement name="app-root" class="app-root">
         <ui:VisualElement name="glow-layer" class="glow-layer" picking-mode="Ignore" />
 
+        <!-- ⓪ 로그인 · 가입 (#48, 결정 0022). Figma 디자인 전 1차 — WEIV 테마로만 맞춤. 값은 Login/LoginScreen.cs 가 채운다 -->
+        <ui:VisualElement name="screen-login" class="screen screen--hidden login-screen">
+            <ui:VisualElement class="card login-card">
+                <ui:Label text="WEIV" class="login-card__logo" />
+                <ui:Label name="login-title" text="로그인" class="screen-title login-card__title" />
+                <ui:Label name="login-desc" text="강사 · 수강생 계정으로 로그인하세요. 한 번 로그인하면 다음에도 그대로예요." class="screen-desc" />
+                <ui:Label text="아이디" class="label-sm" />
+                <ui:TextField name="login-user" max-length="20" class="field" />
+                <ui:Label text="비밀번호" class="label-sm" />
+                <ui:TextField name="login-pass" password="true" max-length="64" class="field" />
+                <ui:Button name="login-go" text="로그인" class="join-button" />
+                <ui:Label name="login-message" text="" class="join-card__message" />
+                <ui:VisualElement class="login-card__links">
+                    <ui:Button name="login-switch" text="계정이 없어요 · 가입하기" class="ghost-button login-card__link" />
+                    <ui:Button name="login-dev" text="로그인 없이 (개발용)" class="ghost-button login-card__link" />
+                </ui:VisualElement>
+                <ui:Label text="앱 서버 주소" class="label-sm login-card__server-label" />
+                <ui:TextField name="login-server" class="field" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
         <!-- ① 휴대폰 카메라 연결 -->
-        <ui:VisualElement name="screen-connect" class="screen">
+        <ui:VisualElement name="screen-connect" class="screen screen--hidden">
             <ui:VisualElement class="topnav">
                 <ui:Button text="홈" class="topnav__item" enabled="false" />
                 <ui:Button text="입장 준비" class="topnav__item topnav__item--selected" />
@@ -283,20 +304,39 @@
                 <!-- 방 연결 (개발용, 디자인에는 없음). 제목 줄 끝의 상태 칩을 누르면 열고 닫는다. 방에 들어가면 스스로 닫힌다 -->
                 <ui:VisualElement name="join-card" class="card join-card">
                     <ui:Label text="방 연결" class="connect-card__title" />
-                    <ui:Label text="내 역할" class="label-sm" />
-                    <ui:VisualElement class="seg seg--wide">
-                        <ui:Button name="role-teacher" text="강사" class="seg__item" />
-                        <ui:Button name="role-student" text="수강생" class="seg__item" />
+                    <!-- 로그인했을 때 (#48): 강사는 방 만들기 → 6자리 코드, 수강생은 코드 입력. 역할은 서버가 정한다 (방을 만든 계정 = 강사) -->
+                    <ui:VisualElement name="join-login" class="join-section">
+                        <ui:VisualElement class="join-account">
+                            <ui:Label name="join-user" text="" class="join-account__name" />
+                            <ui:Button name="join-logout" text="로그아웃" class="ghost-button" />
+                        </ui:VisualElement>
+                        <ui:Label text="방 코드 (6자리)" class="label-sm" />
+                        <ui:VisualElement class="code-entry">
+                            <ui:TextField name="room-code" max-length="6" class="field code-entry__field" />
+                            <ui:Button name="room-create" text="방 만들기" class="ghost-button code-entry__make" />
+                        </ui:VisualElement>
+                        <ui:Label text="화면에 보일 이름 (한글 가능, 1~20자)" class="label-sm" />
+                        <ui:TextField name="display-name" max-length="20" class="field" />
+                    </ui:VisualElement>
+                    <!-- 로그인 없이 (개발용 /api/livekit/token, #34) -->
+                    <ui:VisualElement name="join-dev" class="join-section">
+                        <ui:Label text="내 역할" class="label-sm" />
+                        <ui:VisualElement class="seg seg--wide">
+                            <ui:Button name="role-teacher" text="강사" class="seg__item" />
+                            <ui:Button name="role-student" text="수강생" class="seg__item" />
+                        </ui:VisualElement>
                     </ui:VisualElement>
                     <ui:Label text="내 동작" class="label-sm" />
                     <ui:VisualElement class="seg seg--wide">
                         <ui:Button name="src-mocap" text="폰 3대" class="seg__item" />
                         <ui:Button name="src-dance" text="영상 춤" class="seg__item" />
                     </ui:VisualElement>
-                    <ui:Label text="앱 서버 주소" class="label-sm" />
-                    <ui:TextField name="server-url" class="field" />
-                    <ui:Label text="내 이름 (영문 · 숫자, 상대와 달라야 해요)" class="label-sm" />
-                    <ui:TextField name="my-name" class="field" />
+                    <ui:VisualElement name="join-dev-2" class="join-section">
+                        <ui:Label text="앱 서버 주소" class="label-sm" />
+                        <ui:TextField name="server-url" class="field" />
+                        <ui:Label text="내 이름 (영문 · 숫자, 상대와 달라야 해요)" class="label-sm" />
+                        <ui:TextField name="my-name" class="field" />
+                    </ui:VisualElement>
                     <ui:VisualElement class="toggle-row">
                         <ui:Toggle name="use-camera" label="웹캠" class="toggle" />
                         <ui:Toggle name="use-mic" label="마이크" class="toggle" />
