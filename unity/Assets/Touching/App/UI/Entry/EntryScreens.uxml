@@ -107,6 +107,8 @@
             </ui:VisualElement>
             <ui:Label name="connect-hint" text="카메라 세 대의 상태가 모두 ‘연결됨’으로 바뀌면 다음 단계로 이동할 수 있어요." class="hint" />
 
+            <!-- 폰이 없는 노트북(원격 수강생 · 보기만)은 폰 연결 없이 레슨 룸으로 (전시: 강사 쪽만 폰 3대) -->
+            <ui:Button name="skip-phones" text="폰 없이 레슨 룸으로 (보기만)" class="ghost-button skip-phones" />
             <ui:Button name="next" class="primary-action">
                 <ui:Label text="다음" class="primary-action__label" />
                 <ui:Label text="→" class="primary-action__arrow" />
