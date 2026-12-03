@@ -16,7 +16,7 @@ class TokenControllerTests {
 
     @Test
     void 토큰에_방과_이름과_권한이_들어간다() {
-        var c = new TokenController(new LiveKitProperties("devkey", "secret", "", 60));
+        var c = new TokenController(new LiveKitTokens(new LiveKitProperties("devkey", "secret", "", 60)));
         var http = new MockHttpServletRequest();
         http.setServerName("192.168.0.10");
 
@@ -31,7 +31,7 @@ class TokenControllerTests {
 
     @Test
     void 설정에_주소가_있으면_그것을_알려_준다() {
-        var c = new TokenController(new LiveKitProperties("k", "s", "wss://example.livekit.cloud", 60));
+        var c = new TokenController(new LiveKitTokens(new LiveKitProperties("k", "s", "wss://example.livekit.cloud", 60)));
         var res = c.token(new TokenController.TokenRequest("r", "u"), new MockHttpServletRequest());
         assertThat(res.serverUrl()).isEqualTo("wss://example.livekit.cloud");
     }
