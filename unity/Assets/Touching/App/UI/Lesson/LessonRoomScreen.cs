@@ -5,8 +5,9 @@
 //       입장 전 미리보기의 "내 3D 캐릭터" 칸 = 내 동작만(MineOnly) · 레슨 룸의 3D 칸 = 겹쳐 / 나란히 / 내 동작만
 //       무대는 하나만 쓴다 → 화면이 바뀌어도 3D 계산이 끊기지 않는다
 //   - 내 동작: 폰 3대(UseMocap) 또는 영상 춤(UseDance). 무대의 status 문구("영상에서 뽑은 춤 …")를 꼭 보여 준다
-//   - 방 연결: 앱 서버(개발용 /api/livekit/token, #34) → 입장권 → LessonLiveKit.Join → 내 자세 보내기 · 상대 자세 받기
-//     로그인 · 방 코드(#48, PR #163)가 합쳐지면 /api/rooms/{code}/join 으로 바꾼다
+//   - 방 연결 (로그인했을 때, #48): 강사 = "방 만들기" → 6자리 코드 / 수강생 = 코드 입력 + 화면에 보일 이름
+//       → 앱 서버 /api/rooms/{code}/join → LiveKit 주소 + 입장권 + 역할(방을 만든 계정 = 강사) → LessonLiveKit.Join
+//   - 방 연결 (로그인 없이, 개발용): 앱 서버 /api/livekit/token(#34) + 역할 · 영문 이름을 직접 고른다
 // 설정(앱 서버 주소 · 이름 · 역할 · 내 동작)은 PlayerPrefs에 남겨 다음에 그대로 쓴다.
 
 using System;
@@ -14,6 +15,7 @@ using System.Collections;
 using System.Net.Http;
 using System.Text;
 using Touching.App.Lesson;
+using Touching.App.Server;
 using Touching.View;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -38,6 +40,8 @@ namespace Touching.App.UI
         const string KeyDance = "Touching.App.Lesson.Dance";
         const string KeyCamera = "Touching.App.Lesson.Camera";
         const string KeyMic = "Touching.App.Lesson.Mic";
+        const string KeyCode6 = "Touching.App.Lesson.RoomCode";
+        const string KeyDisplay = "Touching.App.Lesson.DisplayName";
 
         static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
 
@@ -53,7 +57,11 @@ namespace Touching.App.UI
         bool _wasConnected, _recConsent;
         int _angle;                // 0 정면 · 1 옆 · 2 위 (단추 표시용. 드래그로 돌리면 실제 각도와 달라질 수 있다)
         Texture2D _branchStudent, _branchTeacher;
-        TextField _server, _name;
+        TextField _server, _name, _roomCode, _displayName;
+        VisualElement _joinLogin, _joinDev, _joinDev2;
+        Label _joinUser;
+        Button _roomCreate;
+        string _joinedCode = "";
         Toggle _camera, _mic;
         Image _peerImage, _myImage;
 
@@ -123,6 +131,16 @@ namespace Touching.App.UI
             _name = _root.Q<TextField>("my-name");
             _camera = _root.Q<Toggle>("use-camera");
             _mic = _root.Q<Toggle>("use-mic");
+            _joinLogin = _root.Q("join-login");
+            _joinDev = _root.Q("join-dev");
+            _joinDev2 = _root.Q("join-dev-2");
+            _joinUser = _root.Q<Label>("join-user");
+            _roomCode = _root.Q<TextField>("room-code");
+            _displayName = _root.Q<TextField>("display-name");
+            _roomCreate = _root.Q<Button>("room-create");
+            if (_roomCreate != null) _roomCreate.clicked += OnCreateRoom;
+            Hook("join-logout", OnLogout);
+            AppServerClient.Changed += RefreshMode;
 
             // 영상은 Image 칸에 그린다 (웹캠 · LiveKit 영상은 RenderTexture가 아니라서 배경 그림으로 못 넣는다)
             _peerImage = new Image { scaleMode = ScaleMode.ScaleAndCrop, pickingMode = PickingMode.Ignore };
@@ -177,12 +195,13 @@ namespace Touching.App.UI
             if (_branchStudent != null) { Destroy(_branchStudent); _branchStudent = null; }
             if (_branchTeacher != null) { Destroy(_branchTeacher); _branchTeacher = null; }
             if (entry != null) entry.ScreenShown -= OnScreenShown;
+            AppServerClient.Changed -= RefreshMode;
             SavePrefs();
         }
 
         void Start()
         {
-            if (stage == null) { Debug.LogWarning("[레슨 룸] 3D 무대(LessonStage)가 장면에 없습니다 — 메뉴 Touching > 개발 (C) > Desktop 씬에 입장 준비 · 레슨 룸 만들기"); return; }
+            if (stage == null) { Debug.LogWarning("[레슨 룸] 3D 무대(LessonStage)가 장면에 없습니다 — 메뉴 Touching > 개발 (C) > Desktop 씬에 로그인 · 입장 준비 · 레슨 룸 만들기"); return; }
             if (link != null)
             {
                 if (link.myAvatar == null) link.myAvatar = stage.myAvatar;
@@ -191,7 +210,42 @@ namespace Touching.App.UI
             stage.SetRole(_teacher);
             SetSource(_dance);
             OnScreenShown(entry != null ? entry.Current : "lesson");
+            RefreshMode();
             RefreshButtons();
+        }
+
+        // 로그인했으면 방 코드 · 이름 칸, 아니면 개발용 칸 (역할 · 영문 이름 · 서버 주소)
+        void RefreshMode()
+        {
+            bool login = AppServerClient.LoggedIn;
+            _joinLogin?.EnableInClassList("join-section--hidden", !login);
+            _joinDev?.EnableInClassList("join-section--hidden", login);
+            _joinDev2?.EnableInClassList("join-section--hidden", login);
+            if (_joinUser != null) _joinUser.text = login ? $"로그인: {AppServerClient.Username}" : "";
+            // 서버 주소는 로그인 화면과 같은 값 (로그인 화면에서 바꿨을 수 있다)
+            if (_server != null && !(link != null && link.IsInRoom)) _server.SetValueWithoutNotify(AppServerClient.ServerUrl);
+        }
+
+        void OnLogout()
+        {
+            if (link != null && link.IsInRoom) link.Leave();
+            StartCoroutine(AppServerClient.Logout(_ => entry?.ShowScreen("login")));
+        }
+
+        // 강사: 방 만들기 → 서버가 6자리 코드를 정해 준다 → 수강생에게 알려 준다
+        void OnCreateRoom()
+        {
+            if (_busy) return;
+            _busy = true;
+            _message.text = "방 만드는 중…";
+            StartCoroutine(AppServerClient.CreateRoom(r =>
+            {
+                _busy = false;
+                if (!r.Ok) { _message.text = r.Error; if (!AppServerClient.LoggedIn) entry?.ShowScreen("login"); return; }
+                _roomCode.value = r.Data.code;
+                _message.text = $"방 코드 {r.Data.code} — 수강생에게 알려 주고 '방에 들어가기'를 누르세요";
+                SavePrefs();
+            }));
         }
 
         // ───────────────────────── 화면 · 무대 그림 ─────────────────────────
@@ -358,7 +412,30 @@ namespace Touching.App.UI
             link.publishCamera = _camera.value;
             link.publishMicrophone = _mic.value;
             SavePrefs();
-            StartCoroutine(FetchAndJoin());
+            StartCoroutine(AppServerClient.LoggedIn ? JoinWithLogin() : FetchAndJoin());
+        }
+
+        // 로그인했을 때: 방 코드 + 화면에 보일 이름 → 앱 서버가 역할 · 입장권을 정해 준다 (#48)
+        IEnumerator JoinWithLogin()
+        {
+            string code = _roomCode.value.Trim();
+            string name = _displayName.value.Trim();
+            if (code.Length != 6 || !int.TryParse(code, out _)) { _message.text = "방 코드 6자리 숫자를 넣어 주세요 (강사는 '방 만들기')"; yield break; }
+            if (name.Length == 0) { _message.text = "화면에 보일 이름을 넣어 주세요"; yield break; }
+            _busy = true;
+            _message.text = "앱 서버에서 입장권 받는 중…";
+            AppServerClient.JoinData data = null;
+            yield return AppServerClient.Join(code, name, r => { if (r.Ok) data = r.Data; else _message.text = r.Error; });
+            _busy = false;
+            if (data == null) { if (!AppServerClient.LoggedIn) entry?.ShowScreen("login"); yield break; }
+
+            bool teacher = data.role == "instructor";
+            _teacher = teacher;
+            if (stage != null) stage.SetRole(teacher);
+            RefreshButtons();
+            _joinedCode = data.code;
+            _message.text = $"방 {data.code}에 {(teacher ? "강사" : "수강생")}로 들어가는 중…";
+            link.Join(data.serverUrl, data.token);
         }
 
         // 앱 서버(개발용 #34) → LiveKit 주소 + 입장권 → 방에 들어가기
@@ -428,6 +505,9 @@ namespace Touching.App.UI
             _join.SetEnabled(!_busy);
             _server.SetEnabled(!inRoom);
             _name.SetEnabled(!inRoom);
+            _roomCode?.SetEnabled(!inRoom);
+            _displayName?.SetEnabled(!inRoom);
+            _roomCreate?.SetEnabled(!inRoom && !_busy);
             _camera.SetEnabled(!inRoom);
             _mic.SetEnabled(!inRoom);
             // 마이크 · 영상은 방에 들어갈 때 정해진다 (들어간 뒤에 켜고 끄는 기능은 아직 없다) → 방 안에서는 못 누르게
@@ -445,7 +525,7 @@ namespace Touching.App.UI
                 _roomState.EnableInClassList(k, k == (connected ? "chip--connected" : inRoom ? "chip--lost" : "chip--waiting"));
 
             if (connected)
-                _message.text = $"방 '{link.RoomName}' · 관절 보냄 {link.PoseSent} · 받음 {link.PoseRecv}" + (link.PoseBad > 0 ? $" · 못 읽음 {link.PoseBad}" : "");
+                _message.text = (AppServerClient.LoggedIn && _joinedCode.Length > 0 ? $"방 코드 {_joinedCode}" : $"방 '{link.RoomName}'") + $" · 관절 보냄 {link.PoseSent} · 받음 {link.PoseRecv}" + (link.PoseBad > 0 ? $" · 못 읽음 {link.PoseBad}" : "");
             else if (inRoom && !_busy) _message.text = link.Status;
 
             _peerName.text = connected && link.PeerCount > 0 ? $"{link.PeerName} · 라이브" : (_teacher ? "수강생" : "강사") + " · 기다리는 중";
@@ -462,17 +542,21 @@ namespace Touching.App.UI
             _name.SetValueWithoutNotify(PlayerPrefs.GetString(KeyName, DefaultName(_teacher)));
             _camera.SetValueWithoutNotify(PlayerPrefs.GetInt(KeyCamera, 1) == 1);
             _mic.SetValueWithoutNotify(PlayerPrefs.GetInt(KeyMic, 0) == 1);
+            _roomCode?.SetValueWithoutNotify(PlayerPrefs.GetString(KeyCode6, ""));
+            _displayName?.SetValueWithoutNotify(PlayerPrefs.GetString(KeyDisplay, ""));
         }
 
         void SavePrefs()
         {
             if (_server == null) return;
-            PlayerPrefs.SetString(KeyServer, _server.value.Trim());
+            if (!AppServerClient.LoggedIn) PlayerPrefs.SetString(KeyServer, _server.value.Trim());   // 로그인했으면 로그인 화면의 주소를 쓴다
             PlayerPrefs.SetString(KeyName, _name.value.Trim());
             PlayerPrefs.SetInt(KeyTeacher, _teacher ? 1 : 0);
             PlayerPrefs.SetInt(KeyDance, _dance ? 1 : 0);
             PlayerPrefs.SetInt(KeyCamera, _camera.value ? 1 : 0);
             PlayerPrefs.SetInt(KeyMic, _mic.value ? 1 : 0);
+            if (_roomCode != null) PlayerPrefs.SetString(KeyCode6, _roomCode.value.Trim());
+            if (_displayName != null) PlayerPrefs.SetString(KeyDisplay, _displayName.value.Trim());
             PlayerPrefs.Save();
         }
     }
