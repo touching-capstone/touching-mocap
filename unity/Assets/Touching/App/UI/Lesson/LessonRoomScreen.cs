@@ -179,6 +179,7 @@ namespace Touching.App.UI
             _chatList = _root.Q<ScrollView>("chat-list");
             _chatText = _root.Q<TextField>("chat-text");
             _chatLast = _root.Q<Label>("chat-last");
+            if (_chatLast != null) Plain(_chatLast);
             _chatPill = _root.Q<Label>("chat-pill");
             _chatState = _root.Q<Label>("chat-state");
             _chatHint = _root.Q<Label>("chat-hint");
@@ -405,10 +406,10 @@ namespace Touching.App.UI
             var card = new VisualElement();
             card.AddToClassList("schat-msg");
             if (me) card.AddToClassList("schat-msg--me");
-            var who = new Label(name);
+            var who = Plain(new Label(name));
             who.AddToClassList("schat-msg__name");
             if (teacher) who.AddToClassList("schat-msg__name--teacher");
-            var body = new Label(text);
+            var body = Plain(new Label(text));
             body.AddToClassList("schat-msg__text");
             body.selection.isSelectable = true;
             var time = new Label(DateTime.Now.ToString("HH:mm"));
@@ -416,6 +417,15 @@ namespace Touching.App.UI
             card.Add(who); card.Add(body); card.Add(time);
             AppendChat(card);
             if (_chatLast != null) _chatLast.text = $"{name}: {text}";
+        }
+
+        // 채팅 글 · 이름은 서식 없이 글자 그대로 보인다. 서식이 켜져 있으면 상대가 <color> · <size> 같은 태그를 보내
+        // 내 화면의 글자를 키우거나 숨길 수 있다 (12/4)
+        static Label Plain(Label label)
+        {
+            label.enableRichText = false;
+            label.parseEscapeSequences = false;
+            return label;
         }
 
         void AddChatInfo(string text)
@@ -455,88 +465,6 @@ namespace Touching.App.UI
             if (_chatLast != null && _chatLast.text.Length == 0) _chatLast.text = "아직 대화가 없어요 · 눌러서 열기";
             if (_chatState != null && link != null)
                 _chatState.text = !connected ? "" : link.PeerCount == 0 ? "상대가 아직 방에 없어요. 들어오면 글이 전해져요" : $"{link.PeerName}님과 대화 중";
-        }
-
-        /// <summary>내가 멈춤 · 가리키기를 할 수 있나: 방 밖이면 누구나, 방 안이면 강사만 (수강생은 강사 신호를 따라간다)</summary>
-        bool CanControl => stage != null && (_teacher || link == null || !link.IsConnected);
-
-        // 패널 좌표(왼쪽 위 0,0) → 화면 픽셀(왼쪽 아래 0,0) → 가장 가까운 관절
-        void PickAt(Vector2 panelPos)
-        {
-            if (!CanControl || _stageRender.panel == null) return;
-            var screen = _stageRender.panel.visualTree.layout;
-            if (screen.width <= 0f || screen.height <= 0f) return;
-            var px = new Vector2(panelPos.x / screen.width * Screen.width, (1f - panelPos.y / screen.height) * Screen.height);
-            if (stage.PickJoint(px, out bool onPeer, out int joint)) stage.Point(onPeer, joint);
-            else stage.ClearPoint();
-        }
-
-        // 레슨 신호 (결정 0020): 강사는 바뀔 때 + 0.5초마다 보내고, 수강생은 받은 것으로 화면을 맞춘다
-        void SyncSignal()
-        {
-            if (stage == null || link == null || !link.IsConnected) return;
-            if (_teacher)
-            {
-                if (stage.PollSignal(_signal)) { LessonSignalCodec.Encode(_signal, _signalBuf); link.SendLesson(_signalBuf); }
-            }
-            else if (link.TryTakeLesson(_signalBuf) && LessonSignalCodec.TryDecode(_signalBuf, _signalBuf.Length, _signal))
-                stage.ApplySignal(_signal);
-        }
-
-        void RefreshPlayBar()
-        {
-            if (stage == null || _pbPause == null) return;
-            bool live = stage.IsLive, paused = !live && stage.IsPaused, slow = stage.PlaySpeed < 0.99f;
-            bool can = CanControl;
-            _pbPause.text = paused ? "재생" : "멈춤";
-            _pbSlow.EnableInClassList("pb-btn--on", slow);
-            _pbLive.EnableInClassList("pb-live--on", live);
-            _pbAll ??= new[] { _pbRewind, _pbPause, _pbForward, _pbSlow, _pbLive, _pbClear };
-            foreach (var b in _pbAll) b?.SetEnabled(can);
-            _pbForward?.SetEnabled(can && !live);
-            _pbClear?.SetEnabled(can && stage.IsPointing);
-            float hist = stage.HistorySeconds;
-            if (_pbFill != null) _pbFill.style.width = Length.Percent(live || hist <= 0f ? 100f : Mathf.Clamp01(1f - stage.Behind / hist) * 100f);
-            if (_pbTime != null)
-                _pbTime.text = live ? (slow ? "실시간 · 느리게" : "실시간")
-                    : $"{stage.Behind:0.0}초 전 · {(paused ? "멈춤" : slow ? "느리게" : "재생")}";
-            if (_stageFoot != null)
-                _stageFoot.text = can ? "드래그 = 돌리기 · 클릭 = 관절 가리키기 · 휠 = 확대 · 더블 클릭 = 처음 각도"
-                    : "강사가 멈춤 · 되감기 · 가리키기를 하면 내 화면도 같이 움직여요 · 드래그 = 돌리기";
-        }
-
-        // 로그인했으면 방 코드 · 이름 칸, 아니면 개발용 칸 (역할 · 영문 이름 · 서버 주소)
-        void RefreshMode()
-        {
-            bool login = AppServerClient.LoggedIn;
-            _joinLogin?.EnableInClassList("join-section--hidden", !login);
-            _joinDev?.EnableInClassList("join-section--hidden", login);
-            _joinDev2?.EnableInClassList("join-section--hidden", login);
-            if (_joinUser != null) _joinUser.text = login ? $"로그인: {AppServerClient.Username}" : "";
-            // 서버 주소는 로그인 화면과 같은 값 (로그인 화면에서 바꿨을 수 있다)
-            if (_server != null && !(link != null && link.IsInRoom)) _server.SetValueWithoutNotify(AppServerClient.ServerUrl);
-        }
-
-        void OnLogout()
-        {
-            if (link != null && link.IsInRoom) link.Leave();
-            StartCoroutine(AppServerClient.Logout(_ => entry?.ShowScreen("login")));
-        }
-
-        // 강사: 방 만들기 → 서버가 6자리 코드를 정해 준다 → 수강생에게 알려 준다
-        void OnCreateRoom()
-        {
-            if (_busy) return;
-            _busy = true;
-            _message.text = "방 만드는 중…";
-            StartCoroutine(AppServerClient.CreateRoom(r =>
-            {
-                _busy = false;
-                if (!r.Ok) { _message.text = r.Error; if (!AppServerClient.LoggedIn) entry?.ShowScreen("login"); return; }
-                _roomCode.value = r.Data.code;
-                _message.text = $"방 코드 {r.Data.code} — 수강생에게 알려 주고 '방에 들어가기'를 누르세요";
-                SavePrefs();
-            }));
         }
 
         /// <summary>내가 멈춤 · 가리키기를 할 수 있나: 방 밖이면 누구나, 방 안이면 강사만 (수강생은 강사 신호를 따라간다)</summary>
