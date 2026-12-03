@@ -733,6 +733,8 @@
 .pill--state.chip--lost { color: #F26D6D; }
 .pill--chat { margin: 0; color: #8F7DF0; }
 .pill--leave { color: #F26D6D; border-color: #6B2A2A; }
+/* 방 연결 칸 열고 닫기: 누를 수 있는 단추라 상태 칩(글자만)보다 밝게 */
+.pill--toggle { color: var(--text-strong); background-color: var(--chip); }
 
 /* 칸 자리: 큰 자리(왼쪽 960) · 오른쪽 위(396×400) · 오른쪽 가운데(채팅) · 오른쪽 아래(다음 단계) */
 .lesson-body {
@@ -1318,4 +1320,67 @@
 
 .lesson-body--video .mirror-btn {
     display: none;
+}
+
+/* 세션 채팅 (#46): 카드를 누르면 채팅 카드 + 다음 단계 카드 자리에 채팅 칸이 열린다 (위의 영상은 그대로 보인다) */
+.chat-card__last {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.chat-panel {
+    position: absolute;
+    right: 0; top: 414px; bottom: 0;
+    width: 396px;
+    padding: 14px 16px;
+}
+
+.chat-panel--hidden {
+    display: none;
+}
+
+.chat-panel__head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.chat-panel__list {
+    flex-grow: 1;
+    margin-top: 10px;
+    border-radius: 12px;
+    background-color: var(--viewport);
+    padding: 8px 10px;
+}
+
+.chat-line {
+    margin: 3px 0;
+    white-space: normal;
+    font-size: 14px;
+    color: var(--text-strong);
+}
+
+.chat-line--me {
+    color: var(--accent);
+}
+
+.chat-line--info {
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.chat-card--hidden {
+    display: none;
+}
+
+.chat-panel__input {
+    flex-direction: row;
+    align-items: center;
+    margin-top: 10px;
+}
+
+.chat-panel__field {
+    flex-grow: 1;
+    margin: 0;
 }

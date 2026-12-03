@@ -233,8 +233,9 @@
                 <ui:VisualElement class="pill pill--row pill--first"><ui:VisualElement class="pill__dot" /><ui:Label text="방 잠김" class="pill__text" /></ui:VisualElement>
                 <ui:VisualElement class="pill pill--row"><ui:VisualElement class="pill__dot" /><ui:Label text="녹화 OFF" class="pill__text" /></ui:VisualElement>
                 <ui:Label name="role-pill" text="수강생" class="pill pill--role" />
-                <!-- 디자인에는 없음: 방 연결 상태. 누르면 방 연결 칸(개발용)을 열고 닫는다 -->
-                <ui:Button name="room-state" text="연결 전" class="pill pill--state" />
+                <!-- 디자인에는 없음: 방 연결 상태(글자만) + 방 연결 칸 열고 닫기 단추. 예전에는 상태 칩을 누르면 열렸는데(#185) 이름과 하는 일이 안 맞아 나눴다 -->
+                <ui:Label name="room-state" text="연결 전" class="pill pill--state" />
+                <ui:Button name="room-toggle" text="방 연결 닫기" class="pill pill--toggle" />
                 <ui:Button name="leave" text="나가기" class="pill pill--leave" style="display: none;" />
             </ui:VisualElement>
 
@@ -303,13 +304,14 @@
                     </ui:VisualElement>
                 </ui:VisualElement>
 
-                <ui:VisualElement class="card chat-card">
+                <!-- 세션 채팅 (#46): 카드를 누르면 채팅 칸이 열린다 (맨 아래 chat-panel). 방에 들어갔을 때만 보인다. 방 안의 두 사람만, 저장하지 않는다 -->
+                <ui:VisualElement name="chat-card" class="card chat-card">
                     <ui:Label text="#" class="chat-card__icon" />
                     <ui:VisualElement class="chat-card__text">
                         <ui:Label text="세션 채팅" class="chat-card__title" />
-                        <ui:Label text="레슨룸 채팅 · 파일 · 코멘트 1" class="tog__sub" />
+                        <ui:Label name="chat-last" text="눌러서 열기" class="tog__sub chat-card__last" />
                     </ui:VisualElement>
-                    <ui:Label text="연결됨" class="pill pill--chat" />
+                    <ui:Label name="chat-pill" text="연결 전" class="pill pill--chat" />
                 </ui:VisualElement>
 
                 <ui:VisualElement name="branch-card" class="branch-card">
@@ -361,6 +363,19 @@
                     </ui:VisualElement>
                     <ui:Button name="join" text="방에 들어가기" class="join-button" />
                     <ui:Label name="join-message" text="" class="join-card__message" />
+                </ui:VisualElement>
+
+                <!-- 채팅 칸: 방 연결 칸보다 위에 그린다 (맨 뒤). 채팅 카드 + 다음 단계 카드 자리를 덮고, 위의 영상은 그대로 보인다 -->
+                <ui:VisualElement name="chat-panel" class="card chat-panel chat-panel--hidden">
+                    <ui:VisualElement class="chat-panel__head">
+                        <ui:Label text="세션 채팅" class="chat-card__title" />
+                        <ui:Button name="chat-close" text="닫기" class="ghost-button" />
+                    </ui:VisualElement>
+                    <ui:ScrollView name="chat-list" class="chat-panel__list" />
+                    <ui:VisualElement class="chat-panel__input">
+                        <ui:TextField name="chat-text" max-length="200" class="field chat-panel__field" />
+                        <ui:Button name="chat-send" text="보내기" class="ghost-button" />
+                    </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
         </ui:VisualElement>
