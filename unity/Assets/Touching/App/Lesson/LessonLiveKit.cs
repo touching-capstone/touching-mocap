@@ -6,6 +6,8 @@
 //   3. 내 캐릭터(myAvatar)에 새 자세가 오면 PoseCodec 222바이트로 보내고(손실 허용), 받은 자세는 상대 캐릭터(peerAvatar)에 넣는다
 //   4. 레슨 신호(멈춤 · 되감기 · 가리키기, 결정 0020): 토픽 "lesson", 확실히 도착하는 전송. SendLesson으로 보내고,
 //      받은 것은 가장 새 것 하나만 남겨 두었다가 화면이 메인 스레드에서 TryTakeLesson으로 가져간다
+//   5. 채팅: 토픽 "chat", 확실히 도착하는 전송. 글자(UTF-8)만 보내고, 보낸 사람 이름은 LiveKit 참가자 이름(화면 이름)을 쓴다.
+//      받은 글은 줄에 쌓아 두었다가 화면이 메인 스레드에서 TryTakeChat으로 하나씩 가져간다. 저장하지 않는다
 // 화면(LessonRoomScreen)은 Join · Leave를 부르고 Status · 숫자 · 영상을 읽기만 한다.
 // 입장권은 앱 서버가 만든다. LiveKit 키·시크릿은 이 앱에 넣지 않는다.
 
@@ -40,6 +42,9 @@ namespace Touching.App.Lesson
 
         const string PoseTopic = "pose";
         const string LessonTopic = "lesson";
+        const string ChatTopic = "chat";
+        /// <summary>채팅 한 줄 최대 글자 수</summary>
+        public const int ChatMaxChars = 200;
 
         public string Status { get; private set; } = "연결 전";
         /// <summary>방에 들어갔거나 들어가는 중</summary>
@@ -51,6 +56,8 @@ namespace Touching.App.Lesson
         public int PoseBad { get; private set; }
         public int LessonSent { get; private set; }
         public int LessonRecv { get; private set; }
+        /// <summary>내 화면 이름 (방에 들어간 뒤)</summary>
+        public string MyName => _connected ? (string.IsNullOrEmpty(_room.LocalParticipant.Name) ? _room.LocalParticipant.Identity : _room.LocalParticipant.Name) : "";
         public string RoomName => _connected ? _room.Name : "";
         public int PeerCount => _connected ? _room.RemoteParticipants.Count : 0;
         /// <summary>상대 이름 (먼저 들어온 한 명)</summary>
@@ -97,6 +104,11 @@ namespace Touching.App.Lesson
         readonly object _lessonLock = new object();
         readonly byte[] _lessonBuf = new byte[LessonSignalCodec.Size];
         bool _lessonWaiting;
+
+        // 받은 채팅: 다른 스레드에서 올 수 있어 잠가 둔다. 화면이 안 가져가도 너무 쌓이지 않게 오래된 것부터 버린다
+        readonly object _chatLock = new object();
+        readonly Queue<(string name, string text)> _chatIn = new();
+        const int ChatQueueMax = 50;
 
         void Awake()
         {
@@ -274,8 +286,43 @@ namespace Touching.App.Lesson
             }
         }
 
+        /// <summary>채팅 한 줄을 상대에게 보낸다. 방에 없거나 빈 글이면 false</summary>
+        public bool SendChat(string text)
+        {
+            text = (text ?? "").Trim();
+            if (!_connected || _lost || text.Length == 0) return false;
+            if (text.Length > ChatMaxChars) text = text.Substring(0, ChatMaxChars);
+            _room.LocalParticipant.PublishData(System.Text.Encoding.UTF8.GetBytes(text), reliable: true, topic: ChatTopic);
+            return true;
+        }
+
+        /// <summary>받아 둔 채팅이 있으면 하나 꺼내고 true (메인 스레드에서 부른다)</summary>
+        public bool TryTakeChat(out string name, out string text)
+        {
+            lock (_chatLock)
+            {
+                if (_chatIn.Count == 0) { name = text = null; return false; }
+                (name, text) = _chatIn.Dequeue();
+                return true;
+            }
+        }
+
         void OnDataReceived(byte[] data, Participant participant, DataPacketKind kind, string topic)
         {
+            if (topic == ChatTopic)
+            {
+                if (data == null || data.Length == 0) return;
+                string text;
+                try { text = System.Text.Encoding.UTF8.GetString(data); } catch (Exception) { return; }
+                if (text.Length > ChatMaxChars) text = text.Substring(0, ChatMaxChars);
+                string name = participant == null ? "상대" : string.IsNullOrEmpty(participant.Name) ? participant.Identity : participant.Name;
+                lock (_chatLock)
+                {
+                    if (_chatIn.Count >= ChatQueueMax) _chatIn.Dequeue();
+                    _chatIn.Enqueue((name, text));
+                }
+                return;
+            }
             if (topic == LessonTopic)
             {
                 if (data == null || data.Length < LessonSignalCodec.Size) return;
@@ -312,6 +359,7 @@ namespace Touching.App.Lesson
             PoseSent = PoseRecv = PoseBad = 0;
             LessonSent = LessonRecv = 0;
             lock (_lessonLock) _lessonWaiting = false;
+            lock (_chatLock) _chatIn.Clear();
         }
 
         void OnDestroy() => CleanUp();

@@ -3,7 +3,7 @@
 // 흐름: 앱 시작 → 저장된 출입증이 있으면 서버에 "나 누구?"(/api/auth/me)로 확인 → 쓸 수 있으면 바로 ① 폰 연결 화면
 //       없거나 만료 → 이 화면에서 아이디 · 비밀번호로 로그인 (가입하기를 누르면 가입 → 바로 로그인)
 // 전시: 팀원 계정 2개(강사용 · 학생용)로 노트북마다 미리 로그인해 둔다 → 체험객은 레슨 룸에서 이름만 넣는다.
-// "로그인 없이 (개발용)"은 예전처럼 개발용 입장권(/api/livekit/token)으로 들어간다.
+// "로그인 없이 (개발용)"은 예전처럼 개발용 입장권(/api/livekit/token)으로 들어간다. 전시에서는 숨긴다 (showDevLogin 기본 꺼짐)
 
 using Touching.App.Server;
 using UnityEngine;
@@ -15,6 +15,8 @@ namespace Touching.App.UI
     public class LoginScreen : MonoBehaviour
     {
         [SerializeField] EntryScreens entry;
+        [Tooltip("\"로그인 없이 (개발용)\" 단추를 보인다. 전시에서는 끈다 (체험객이 누르면 로그인 흐름을 벗어난다, 12/4). 개발할 때만 Inspector에서 켠다")]
+        [SerializeField] bool showDevLogin;
 
         TextField _user, _pass, _server;
         Label _title, _desc, _message;
@@ -40,7 +42,9 @@ namespace Touching.App.UI
             _user.SetValueWithoutNotify(AppServerClient.Username);
             _go.clicked += Submit;
             _switch.clicked += () => SetSignup(!_signup);
-            root.Q<Button>("login-dev").clicked += () =>
+            var dev = root.Q<Button>("login-dev");
+            dev.style.display = showDevLogin ? DisplayStyle.Flex : DisplayStyle.None;
+            dev.clicked += () =>
             {
                 SaveServer();
                 AppServerClient.Forget();   // 로그인 없이 = 개발용 입장권. 레슨 룸이 이것을 보고 칸을 바꾼다

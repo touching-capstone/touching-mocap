@@ -94,7 +94,7 @@ namespace Touching.App.Editor
             {
                 case 1: Save("ui_1_connect"); Click("next"); break;
                 case 2: Save("ui_2_preview"); Click("enter-lesson"); break;
-                case 3: Save("ui_3_lesson_join"); Click("src-mocap"); Click("room-state"); break;   // 내 동작은 폰 3대로 돌려놓는다 (이 선택은 컴퓨터에 저장된다)
+                case 3: Save("ui_3_lesson_join"); Click("src-mocap"); Click("room-toggle"); break;   // 내 동작은 폰 3대로 돌려놓는다 (이 선택은 컴퓨터에 저장된다)
                 case 4: Save("ui_4_lesson"); Click("view-side"); break;
                 case 5: Save("ui_5_lesson_side"); Click("view-overlay"); Tap("video-card"); break;
                 case 6: Save("ui_6_lesson_video"); Tap("video-card"); Finish(0); return;
