@@ -1296,3 +1296,26 @@
     padding: 0 16px;
     font-size: 13px;
 }
+
+/* 거울 모드 단추 (#46): 정면 · 옆 · 위 왼쪽 */
+.stage-card__right {
+    flex-direction: row;
+    align-items: center;
+}
+
+.mirror-btn {
+    flex-grow: 0;
+    margin-right: 8px;
+    border-width: 1px;
+    border-color: var(--card-border);
+    background-color: var(--chip);
+}
+
+.mirror-btn.seg__item--on {
+    background-color: var(--accent);
+    border-color: var(--accent);
+}
+
+.lesson-body--video .mirror-btn {
+    display: none;
+}

@@ -7,6 +7,7 @@
 //   - 내 동작: 폰 3대(UseMocap) 또는 영상 춤(UseDance). 무대의 status 문구("영상에서 뽑은 춤 …")를 꼭 보여 준다
 //   - 방 연결 (로그인했을 때, #48): 강사 = "방 만들기" → 6자리 코드 / 수강생 = 코드 입력 + 화면에 보일 이름
 //       → 앱 서버 /api/rooms/{code}/join → LiveKit 주소 + 입장권 + 역할(방을 만든 계정 = 강사) → LessonLiveKit.Join
+//   - 거울 모드 (#46): 연습실 거울처럼 나 · 상대 캐릭터를 좌우로 뒤집어 본다 (RemoteAvatar.mirror). 내 화면에만, 보내는 자세는 그대로
 //   - 멈춤 · 되감기 · 느리게 · 가리키기 (#46): 조작 막대 + 3D 칸 클릭(드래그가 아닐 때) → B의 LessonStage
 //       강사 쪽만 레슨 신호(결정 0020)를 보내고, 수강생 화면은 받은 신호대로 따라간다 (방 안에서는 수강생 조작 막대를 잠근다)
 //   - 방 연결 (로그인 없이, 개발용): 앱 서버 /api/livekit/token(#34) + 역할 · 영문 이름을 직접 고른다
@@ -45,6 +46,9 @@ namespace Touching.App.UI
         const string KeyMic = "Touching.App.Lesson.Mic";
         const string KeyCode6 = "Touching.App.Lesson.RoomCode";
         const string KeyDisplay = "Touching.App.Lesson.DisplayName";
+        const string KeyMirror = "Touching.App.Lesson.Mirror";
+        bool _mirror;
+        Button _mirrorBtn;
 
         static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
 
@@ -155,6 +159,8 @@ namespace Touching.App.UI
             _roomCreate = _root.Q<Button>("room-create");
             if (_roomCreate != null) _roomCreate.clicked += OnCreateRoom;
             Hook("join-logout", OnLogout);
+            _mirrorBtn = _root.Q<Button>("mirror");
+            if (_mirrorBtn != null) _mirrorBtn.clicked += () => SetMirror(!_mirror);
 
             // 조작 막대 (#46)
             _pbRewind = _root.Q<Button>("pb-rewind");
@@ -262,6 +268,20 @@ namespace Touching.App.UI
             OnScreenShown(entry != null ? entry.Current : "lesson");
             RefreshMode();
             RefreshButtons();
+            SetMirror(PlayerPrefs.GetInt(KeyMirror, 0) == 1);
+        }
+
+        // 거울 모드: 나와 상대 캐릭터를 같이 뒤집는다 (겹쳐 볼 때 둘이 같은 쪽을 쓰게). 가리킨 관절 번호는 자료 기준이라 그대로 맞는다
+        void SetMirror(bool on)
+        {
+            _mirror = on;
+            if (stage != null)
+            {
+                if (stage.myAvatar != null) stage.myAvatar.mirror = on;
+                if (stage.peerAvatar != null) stage.peerAvatar.mirror = on;
+            }
+            _mirrorBtn?.EnableInClassList("seg__item--on", on);
+            PlayerPrefs.SetInt(KeyMirror, on ? 1 : 0);
         }
 
         /// <summary>내가 멈춤 · 가리키기를 할 수 있나: 방 밖이면 누구나, 방 안이면 강사만 (수강생은 강사 신호를 따라간다)</summary>

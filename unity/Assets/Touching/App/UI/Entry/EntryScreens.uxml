@@ -248,10 +248,14 @@
                             <ui:Button name="view-side" text="나란히" class="seg__item" />
                             <ui:Button name="view-mine" text="내 동작만" class="seg__item" />
                         </ui:VisualElement>
-                        <ui:VisualElement class="seg stage-card__angles">
-                            <ui:Button name="angle-front" text="정면" class="seg__item" />
-                            <ui:Button name="angle-side" text="옆" class="seg__item" />
-                            <ui:Button name="angle-top" text="위" class="seg__item" />
+                        <ui:VisualElement class="stage-card__right">
+                            <!-- 거울 모드: 연습실 거울처럼 좌우를 뒤집어 본다 (내 화면만, 상대에게 가는 자세는 그대로) -->
+                            <ui:Button name="mirror" text="거울" class="seg__item mirror-btn" />
+                            <ui:VisualElement class="seg stage-card__angles">
+                                <ui:Button name="angle-front" text="정면" class="seg__item" />
+                                <ui:Button name="angle-side" text="옆" class="seg__item" />
+                                <ui:Button name="angle-top" text="위" class="seg__item" />
+                            </ui:VisualElement>
                         </ui:VisualElement>
                     </ui:VisualElement>
                     <ui:VisualElement class="stage-card__viewport">
