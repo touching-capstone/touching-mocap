@@ -57,6 +57,12 @@
   - 한계: `내 동작만` 보기(실제 이동 반영)에서 1m 넘게 떨어진 자리로 되감으면 캐릭터가 그 자리로 가지 않고 지금 자리에서 이어 간다 (리타게터의 "입력 바뀜" 처리). 겹쳐 · 나란히 보기는 제자리라 상관없다
   - 시험: `Touching > 엔진 > 3D 무대 시험 (Play 시작)` 위 줄의 `◀ 2초 · 멈춤 · 2초 ▶ · 느리게 · 실시간` + 끄는 막대, 캐릭터 관절을 누르면 가리키기. 자동 확인(창 없이): `-executeMethod Touching.EditorTools.StageHistoryCheck.Run` → 로그의 "[기록 확인]" 줄 (무대 2개를 신호로 이어서 확인, 12/1 21개 통과). 가리킨 화면 찍기: `PlayShot … -shotPoint 7`
 - `Sources/PhoneReceiver.TryPeek` **세워서 준다** (`PeekUpright`, 기본 켬) — 폰은 2D를 센서 방향(가로 1920×1440) 그대로 보내고 방향 값이 없어서, 세로로 세운 폰은 미리보기에서 사람이 옆으로 누워 보였다. 어깨·골반으로 몸통 방향을 보고 90도 단위로 돌려 준다 (카메라별, 12번 연속 같아야 바뀜). 돌린 횟수 = `PreviewTurn(cam)`, 안 돌린 값 = `TryPeekRaw`. 3D 계산(`TryTake`)은 돌리지 않는다
+- **위치 맞추기 화면용 숫자 (12/4, #46, C에게)** — `CameraCalibrator`에 더했다. 계산은 `Triangulate/CalibrationView.cs`(순수 C#)
+  - 걷는 동안(아직 폰 자리를 모른다 → 위에서 본 자리는 못 그린다): 폰마다 `CamConnected(번호)` · `CamSees(번호)`(지금 사람이 보이나) · `CamX(번호)`(그 폰 미리보기 화면에서 사람 가운데의 가로 자리 0~1, 안 보이면 -1) · `CamCoverage(번호)`(녹화하는 동안 지나간 칸, 비트 k = 칸 k, 칸 수 `CalibrationView.Bins` = 8) · `Coverage`(평균 0~1) · `SeenAllSeconds`(연결된 폰이 모두 동시에 본 시간, 초 — 정확도와 이어지는 숫자. 목표 = `seconds`)
+  - 끝난 뒤(`State == Done`): `ResultCams`(폰 번호 · `Pos` · `Forward` · `Height`, 위에서 본 좌표 미터: x = 세계 X, y = 세계 Z, + = 정면 폰 쪽) · `WalkPath`(걸은 경로 = 그 녹화를 새 보정으로 다시 풀어 골반 자리를 이은 것, `PathReady`가 true가 되면, 30초 녹화에 약 0.01초) · `ErrorPx` · `LastCreated`
+  - "지난번 위치 그대로 쓰기": `ShowExisting()` → 지금 쓰는 보정 파일의 `ResultCams` · `ErrorPx` · `LastCreated` (경로는 없다). `PhoneMocap.LoadedCamerasPath` = 그 파일 전체 경로
+  - 자동 확인(창 없이): `-executeMethod Touching.EditorTools.CalibViewCheck.Run` → "[위치 맞추기 확인]" (11/27 녹화로, 12/4 11개 통과. 경로 333점 · 가로 1.5 × 세로 1.8m)
+- **3D 칸 상태 문구 (12/4)**: `stage.status` = 화면에 보여 줄 짧은 말("폰 3대 · 실시간" · "카메라 위치를 먼저 맞춰 주세요" · "폰을 기다리는 중" · "녹화 재생 (폰 대신 녹화 파일)"). 보정 파일 이름 · fps 같은 개발용 값은 `stage.statusDetail`
 - `Triangulate/CameraCalibrator.cs` — **Play 중에 카메라 위치 맞추기 (에디터 전용, 임시 화면)**. `PhoneMocap`이 켜질 때 같이 붙는다. F7 = 왼쪽 아래 임시 칸(키 cm 입력 + "시작 (30초)"). `Begin(키cm, 초)` → 3초 준비 → "보정용" 녹화 → `.venv/bin/python tools/calibrate.py <tmr> --height <m>` → 새 `.cameras.json`을 `PhoneMocap`에 다시 읽힌다. C가 화면에 넣을 때: `Begin` · `Cancel` · `State` · `Message` · `Remaining` · `ErrorPx`, 임시 칸은 `showOnScreen = false`. 빌드한 앱에서는 파이썬이 없어 안 된다 (C#으로 옮기는 일이 남음). 11/23 기준 단추로 끝까지 돌려 본 적은 없다
 - `View/FrameRateCap.cs` — 노트북 앱(에디터 · Mac · Windows)을 60fps로 묶는다 (안 묶으면 그래픽 장치를 끝까지 써서 팬이 최고로 돈다, 11/23). 폰 빌드는 제외. 다른 코드가 `targetFrameRate`를 이미 정했으면 그대로 둔다
 - `Triangulate/PhoneMocap.AddTo(go, 캐릭터)` — 코드로 붙일 때는 이걸 쓴다 (그냥 `AddComponent` 하면 켜지는 순간 캐릭터를 스스로 골라 엉뚱한 캐릭터를 잡을 수 있다)
