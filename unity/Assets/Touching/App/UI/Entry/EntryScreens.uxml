@@ -124,7 +124,8 @@
                 <ui:Button text="설정" class="topnav__item" enabled="false" />
             </ui:VisualElement>
             <ui:Label text="입장 전 미리보기" class="screen-title" />
-            <ui:Label text="세 대의 휴대폰 영상과 내 3D 캐릭터를 확인하고 레슨 룸에 입장하세요." class="screen-desc" />
+            <!-- 입장 흐름 (12/4): ① 폰 연결(앞 화면) → ② 카메라 위치 맞추기(아래 카드, 기본 = 지난번 위치) → ③ 레슨 룸 입장 -->
+            <ui:Label text="내 3D 캐릭터를 확인하고, 폰을 옮겼으면 카메라 위치를 맞춘 뒤 레슨 룸에 입장하세요." class="screen-desc" />
 
             <ui:VisualElement class="preview-row">
                 <ui:VisualElement name="pv-1" class="card preview-card">
@@ -182,6 +183,10 @@
                     <ui:Label name="calib-msg" text="폰 3대를 세운 뒤 한 번만. 30초 동안 구역을 구석구석 걸으며 팔을 크게 움직여요." class="calib__msg" />
                     <ui:VisualElement class="calib__bar"><ui:VisualElement name="calib-fill" class="calib__fill" /></ui:VisualElement>
                 </ui:VisualElement>
+                <!-- 걷는 동안: 폰마다 이름(보이면 밝게) + 화면 가로 8칸(지나간 칸 채움) + 지금 사람 자리 점 (#207).
+                     끝난 뒤 · 지난번 위치: 위에서 본 그림(폰 자리 · 방향 + 걸은 길, 정면 폰이 아래). 줄 · 그림은 EntryScreens.cs 가 만든다 -->
+                <ui:VisualElement name="calib-cams" class="calib__vis calib__cams" />
+                <ui:VisualElement name="calib-map" class="calib__vis calib__map" />
                 <ui:Label text="키" class="calib__unit" />
                 <ui:TextField name="calib-height" value="170" max-length="3" class="field calib__height" />
                 <ui:Label text="cm" class="calib__unit" />
