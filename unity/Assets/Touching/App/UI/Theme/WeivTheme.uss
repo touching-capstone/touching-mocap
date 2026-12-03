@@ -522,13 +522,77 @@
     background-color: var(--accent);
 }
 
+/* 위치 맞추기 숫자 (#207): 폰 3줄(걷는 동안) 또는 위에서 본 그림(끝난 뒤) 중 하나만 */
+.calib__vis {
+    width: 300px;
+    height: 96px;
+    margin-right: 16px;
+    flex-shrink: 0;
+}
+
+.calib__map { display: none; }
+.calib--map .calib__map { display: flex; }
+.calib--map .calib__cams { display: none; }
+
+.calib__map {
+    border-radius: 12px;
+    background-color: var(--viewport);
+}
+
+.calib__cams {
+    justify-content: center;
+}
+
+.calib-cam {
+    flex-direction: row;
+    align-items: center;
+    height: 26px;
+}
+
+.calib-cam__name {
+    width: 64px;
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.calib-cam--sees .calib-cam__name {
+    color: var(--accent);
+}
+
+.calib-cam__strip {
+    flex-grow: 1;
+    height: 12px;
+    flex-direction: row;
+}
+
+.calib-cam__cell {
+    flex-grow: 1;
+    margin-right: 2px;
+    border-radius: 3px;
+    background-color: var(--chip);
+}
+
+.calib-cam__cell--on {
+    background-color: rgba(185, 217, 110, 0.55);
+}
+
+.calib-cam__dot {
+    position: absolute;
+    top: -2px;
+    width: 8px;
+    height: 16px;
+    margin-left: -4px;
+    border-radius: 4px;
+    background-color: var(--text-strong);
+}
+
 .calib__unit {
     font-size: 13px;
     color: var(--text-muted);
 }
 
 .calib__height {
-    width: 74px;
+    width: 60px;
     margin: 0 8px;
 }
 
@@ -541,7 +605,7 @@
 }
 
 .calib__btn {
-    width: 150px;
+    width: 120px;
     height: 48px;
     margin: 0 0 0 10px;
     border-width: 0;
