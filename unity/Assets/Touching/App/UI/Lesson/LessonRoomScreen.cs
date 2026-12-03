@@ -10,8 +10,9 @@
 //   - 거울 모드 (#46): 연습실 거울처럼 나 · 상대 캐릭터를 좌우로 뒤집어 본다 (RemoteAvatar.mirror). 내 화면에만, 보내는 자세는 그대로
 //   - 멈춤 · 되감기 · 느리게 · 가리키기 (#46): 조작 막대 + 3D 칸 클릭(드래그가 아닐 때) → B의 LessonStage
 //       강사 쪽만 레슨 신호(결정 0020)를 보내고, 수강생 화면은 받은 신호대로 따라간다 (방 안에서는 수강생 조작 막대를 잠근다)
-//   - 세션 채팅 (#46): 채팅 카드를 누르면 채팅 칸이 열린다. LessonLiveKit의 토픽 "chat"으로 방 안의 상대와 주고받는다.
-//       닫혀 있을 때 온 글은 카드에 "새 글 N"으로 알린다. 화면에만 두고 저장하지 않는다 (방에 새로 들어가면 지운다)
+//   - 세션 채팅 (#46): 방에 들어가면 채팅 카드가 보이고, 누르면 세션 채팅 화면(④ screen-chat, Figma "10 Session chat")으로 간다.
+//       LessonLiveKit의 토픽 "chat"으로 방 안의 상대와 주고받는다. 레슨 룸에 있을 때 온 글은 카드에 "새 글 N".
+//       화면에만 두고 저장하지 않는다 (방에 새로 들어가면 지운다)
 //   - 방 연결 (로그인 없이, 개발용): 앱 서버 /api/livekit/token(#34) + 역할 · 영문 이름을 직접 고른다
 // 설정(앱 서버 주소 · 이름 · 역할 · 내 동작)은 PlayerPrefs에 남겨 다음에 그대로 쓴다.
 
@@ -54,11 +55,12 @@ namespace Touching.App.UI
 
         // 세션 채팅
         const int ChatLinesMax = 100;
-        VisualElement _chatCard, _chatPanel;
+        VisualElement _chatCard;
         ScrollView _chatList;
         TextField _chatText;
-        Label _chatLast, _chatPill;
-        bool _chatOpen, _wasInRoom, _typing;
+        Label _chatLast, _chatPill, _chatState, _chatHint;
+        Button _chatSend;
+        bool _onChat, _wasInRoom, _typing, _sendPending;   // _onChat = 세션 채팅 화면이 보이는 중
         Label _roomState;      // 제목 줄: 지금 연결 상태 (글자만)
         Button _roomToggle;    // 제목 줄: 방 연결 칸 열고 닫기
         int _chatUnread;
@@ -174,21 +176,37 @@ namespace Touching.App.UI
             if (_roomCreate != null) _roomCreate.clicked += OnCreateRoom;
             Hook("join-logout", OnLogout);
             _chatCard = _root.Q("chat-card");
-            _chatPanel = _root.Q("chat-panel");
             _chatList = _root.Q<ScrollView>("chat-list");
             _chatText = _root.Q<TextField>("chat-text");
             _chatLast = _root.Q<Label>("chat-last");
             _chatPill = _root.Q<Label>("chat-pill");
-            _chatCard?.RegisterCallback<ClickEvent>(_ => SetChatOpen(!_chatOpen));
-            Hook("chat-close", () => SetChatOpen(false));
-            Hook("chat-send", SendChat);
-            // 채팅 칸에서 Enter = 보내기
-            _chatText?.RegisterCallback<KeyDownEvent>(e =>
+            _chatState = _root.Q<Label>("chat-state");
+            _chatHint = _root.Q<Label>("chat-hint");
+            _chatSend = _root.Q<Button>("chat-send");
+            // 레슨 룸의 채팅 카드 → 세션 채팅 화면, 뒤로 · 위 탭 "레슨 룸" → 레슨 룸
+            _chatCard?.RegisterCallback<ClickEvent>(_ => entry?.ShowScreen("chat"));
+            Hook("chat-back", () => entry?.ShowScreen("lesson"));
+            Hook("nav-lesson-from-chat", () => entry?.ShowScreen("lesson"));
+            Hook("chat-send", SendChatSoon);
+            if (_chatText != null)
             {
-                if (e.keyCode != KeyCode.Return && e.keyCode != KeyCode.KeypadEnter) return;
-                SendChat();
-                e.StopPropagation();
-            }, TrickleDown.TrickleDown);
+                // 안내 글자("#레슨실에 메시지 보내기")는 Unity 글 칸의 placeholder를 쓰지 않고 칸 위에 얹은 회색 글(chat-hint)로 한다.
+                // Unity placeholder가 켜진 빈 칸에서 한글 조합을 시작하면 첫 글자(ㅇ)만 들어가고
+                // ArgumentOutOfRangeException(startIndex)이 난다 (12/4 확인: "안녕" → "ㅇ" + 빨간 오류)
+                _chatText.RegisterValueChangedCallback(_ => RefreshChatHint());
+                // 키를 누르는 순간 숨긴다: 한글은 조합 중에는 값이 아직 비어 있어서, 값만 보면 안내 글과 조합 글자가 겹친다
+                _chatText.RegisterCallback<KeyDownEvent>(e => { if (e.character != '\0' || e.keyCode == KeyCode.None) SetChatHint(false); }, TrickleDown.TrickleDown);
+                // Enter = 보내기, Shift + Enter = 줄 바꿈
+                _chatText.RegisterCallback<KeyDownEvent>(e =>
+                {
+                    if (e.shiftKey) return;
+                    bool enterKey = e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter;
+                    bool enterChar = e.character == '\n' || e.character == '\r';
+                    if (!enterKey && !enterChar) return;
+                    if (enterKey) SendChatSoon();
+                    e.StopPropagation();   // 줄 바꿈 글자가 칸에 들어가지 않게
+                }, TrickleDown.TrickleDown);
+            }
             _mirrorBtn = _root.Q<Button>("mirror");
             if (_mirrorBtn != null) _mirrorBtn.clicked += () => SetMirror(!_mirror);
 
@@ -314,31 +332,43 @@ namespace Touching.App.UI
             PlayerPrefs.SetInt(KeyMirror, on ? 1 : 0);
         }
 
-        // ───────── 세션 채팅 ─────────
-        void SetChatOpen(bool open)
+        // ───────── 세션 채팅 (화면 ④, Figma "10 Session chat") ─────────
+        // 한글 입력(IME) 때문에 바로 보내지 않는다 (12/3 Console 빨간 오류 ArgumentOutOfRangeException · 같은 글이 두 번 가던 것).
+        // Enter를 누를 때 마지막 글자가 아직 "조합 중"이면, 그 상태에서 칸을 비우면 Unity 글 칸이 없는 자리에 글자를 넣으려다 오류를 내고,
+        // 조합 중이던 글자가 뒤늦게 다시 들어가 한 번 더 보내진다.
+        // → 먼저 칸에서 커서를 빼서(Blur) 조합을 끝내고, 잠깐 뒤에 보내고 비운 다음 커서를 다시 넣는다.
+        void SendChatSoon()
         {
-            _chatOpen = open;
-            _chatPanel?.EnableInClassList("chat-panel--hidden", !open);
-            if (open)
-            {
-                if (_joinOpen) SetJoinOpen(false);   // 방 연결 칸(오른쪽 위)과 겹치지 않게
-                _chatUnread = 0;
-                _chatText?.Focus();
-                ScrollChatToEnd();
-            }
-            RefreshChatCard();
+            if (_chatText == null || _sendPending) return;
+            _sendPending = true;
+            _chatText.Blur();
+            _chatText.schedule.Execute(() => { _sendPending = false; SendChat(); }).ExecuteLater(60);
         }
 
         void SendChat()
         {
             if (_chatText == null || link == null) return;
             string text = _chatText.value.Trim();
-            if (text.Length == 0) return;
-            if (!link.IsConnected) return;   // 방 밖에서는 채팅 카드 · 칸이 숨겨져 있다
-            if (!link.SendChat(text)) { AddChatLine(null, "보내지 못했어요. 다시 해 주세요", false); return; }
-            AddChatLine(link.MyName, text, true);
+            if (text.Length == 0 || !link.IsConnected) { RefocusChat(); return; }   // 방 밖에서는 채팅 화면에 올 수 없다 (카드가 숨겨짐)
+            if (!link.SendChat(text)) { AddChatInfo("보내지 못했어요. 다시 해 주세요"); RefocusChat(); return; }
+            AddChatMessage(link.MyName + " (나)", text, true, _teacher);
             _chatText.SetValueWithoutNotify("");
+            RefreshChatHint();   // 값 바뀜 알림 없이 비웠으니 직접
+            RefocusChat();
+        }
+
+        void RefreshChatHint() => SetChatHint(_chatText != null && string.IsNullOrEmpty(_chatText.value));
+
+        void SetChatHint(bool show)
+        {
+            if (_chatHint != null) _chatHint.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
+        // 빈 칸에 커서를 다시 넣는다 (커서는 맨 앞). 보내기에 실패해도 커서는 돌려놓는다
+        void RefocusChat()
+        {
             _chatText.Focus();
+            _chatText.schedule.Execute(() => _chatText.SelectRange(_chatText.value.Length, _chatText.value.Length));
         }
 
         // 채팅 칸에 글을 쓰는 동안은 3D 무대의 키보드 단축키(R = 처음 각도, ↑↓ = 확대, Space · ← → = 영상 춤, F8 = 녹화)를 끈다
@@ -354,31 +384,52 @@ namespace Touching.App.UI
             stage.devKeys = !typing;
         }
 
-        // 받은 채팅을 가져와 줄로 붙인다 (매 프레임)
+        // 받은 채팅을 가져와 말풍선으로 붙인다 (매 프레임). 채팅 화면이 아닐 때 온 글은 레슨 룸 카드에 "새 글 N"
         void PollChat()
         {
             if (link == null) return;
             bool inRoom = link.IsInRoom;
-            if (inRoom && !_wasInRoom) { _chatList?.Clear(); _chatUnread = 0; RefreshChatCard(); }   // 새 방 = 새 대화
+            if (inRoom && !_wasInRoom) { _chatList?.Clear(); _chatUnread = 0; if (_chatLast != null) _chatLast.text = ""; RefreshChatCard(); }   // 새 방 = 새 대화
             _wasInRoom = inRoom;
             while (link.TryTakeChat(out var name, out var text))
             {
-                AddChatLine(name, text, false);
-                if (!_chatOpen) _chatUnread++;
+                AddChatMessage(name, text, false, !_teacher);   // 상대 역할 = 내 반대
+                if (!_onChat) _chatUnread++;
             }
         }
 
-        void AddChatLine(string name, string text, bool me)
+        // 말풍선 카드 하나: 이름(강사 핑크 · 수강생 라임) · 글 · 시각
+        void AddChatMessage(string name, string text, bool me, bool teacher)
         {
             if (_chatList == null) return;
-            var line = new Label(name == null ? text : $"{name}: {text}");
-            line.AddToClassList("chat-line");
-            if (me) line.AddToClassList("chat-line--me");
-            if (name == null) line.AddToClassList("chat-line--info");
-            line.selection.isSelectable = true;
-            _chatList.Add(line);
+            var card = new VisualElement();
+            card.AddToClassList("schat-msg");
+            if (me) card.AddToClassList("schat-msg--me");
+            var who = new Label(name);
+            who.AddToClassList("schat-msg__name");
+            if (teacher) who.AddToClassList("schat-msg__name--teacher");
+            var body = new Label(text);
+            body.AddToClassList("schat-msg__text");
+            body.selection.isSelectable = true;
+            var time = new Label(DateTime.Now.ToString("HH:mm"));
+            time.AddToClassList("schat-msg__time");
+            card.Add(who); card.Add(body); card.Add(time);
+            AppendChat(card);
+            if (_chatLast != null) _chatLast.text = $"{name}: {text}";
+        }
+
+        void AddChatInfo(string text)
+        {
+            var line = new Label(text);
+            line.AddToClassList("schat-info");
+            AppendChat(line);
+        }
+
+        void AppendChat(VisualElement item)
+        {
+            if (_chatList == null) return;
+            _chatList.Add(item);
             while (_chatList.contentContainer.childCount > ChatLinesMax) _chatList.contentContainer.RemoveAt(0);
-            if (name != null && _chatLast != null) _chatLast.text = $"{name}: {text}";
             ScrollChatToEnd();
             RefreshChatCard();
         }
@@ -396,14 +447,14 @@ namespace Touching.App.UI
 
         void RefreshChatCard()
         {
-            if (_chatPill == null) return;
             bool connected = link != null && link.IsConnected;
-            // 채팅은 방에 들어갔을 때만 보인다. 방에서 나오거나 끊기면 열린 칸도 닫는다
+            // 채팅은 방에 들어갔을 때만. 채팅 화면에 있다가 방에서 나오거나 끊기면 레슨 룸으로 돌아간다
             _chatCard?.EnableInClassList("chat-card--hidden", !connected);
-            if (!connected && _chatOpen) { SetChatOpen(false); return; }
-            _chatPill.text = _chatUnread > 0 ? $"새 글 {_chatUnread}" : connected ? "연결됨" : "연결 전";
-            if (_chatLast != null && (_chatList == null || _chatList.contentContainer.childCount == 0))
-                _chatLast.text = connected ? "아직 대화가 없어요 · 눌러서 열기" : "방에 들어가면 쓸 수 있어요";
+            if (!connected && _onChat) { entry?.ShowScreen("lesson"); return; }
+            if (_chatPill != null) _chatPill.text = _chatUnread > 0 ? $"새 글 {_chatUnread}" : "연결됨";
+            if (_chatLast != null && _chatLast.text.Length == 0) _chatLast.text = "아직 대화가 없어요 · 눌러서 열기";
+            if (_chatState != null && link != null)
+                _chatState.text = !connected ? "" : link.PeerCount == 0 ? "상대가 아직 방에 없어요. 들어오면 글이 전해져요" : $"{link.PeerName}님과 대화 중";
         }
 
         /// <summary>내가 멈춤 · 가리키기를 할 수 있나: 방 밖이면 누구나, 방 안이면 강사만 (수강생은 강사 신호를 따라간다)</summary>
@@ -492,6 +543,14 @@ namespace Touching.App.UI
 
         void OnScreenShown(string screen)
         {
+            _onChat = screen == "chat";
+            if (_onChat)
+            {
+                _chatUnread = 0;
+                RefreshChatCard();
+                ScrollChatToEnd();
+                _chatText?.schedule.Execute(() => _chatText.Focus());   // 화면이 보인 다음 틀에 글 쓰는 칸으로
+            }
             if (stage == null) return;
             _active = screen == "lesson" ? _stageRender : screen == "preview" ? _charRender : null;
             stage.SetView(screen == "lesson" ? _lessonView : LessonStage.View.MineOnly);
@@ -568,7 +627,6 @@ namespace Touching.App.UI
         {
             _joinOpen = open;
             if (_roomToggle != null) _roomToggle.text = open ? "방 연결 닫기" : "방 연결 열기";
-            if (open && _chatOpen) SetChatOpen(false);   // 둘 다 오른쪽 칸이라 하나만 연다
             _joinCard?.EnableInClassList("join-card--hidden", !open);
         }
 
