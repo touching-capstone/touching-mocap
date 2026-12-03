@@ -371,7 +371,7 @@ MonoBehaviour:
   lostAfterSec: 1
   showOnScreen: 1
   showDetail: 0
-  requireHello: 0
+  requireHello: 1
 --- !u!114 &1397542274
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -483,7 +483,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Touching.App::Touching.App.UI.EntryScreens
   connect: {fileID: 1397542273}
   myCharacterCamera: {fileID: 0}
-  allowWithoutPhones: 1
+  allowWithoutPhones: 0
 --- !u!114 &1464336630
 MonoBehaviour:
   m_ObjectHideFlags: 0
