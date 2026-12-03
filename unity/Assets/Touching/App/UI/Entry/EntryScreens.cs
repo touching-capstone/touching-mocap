@@ -8,6 +8,7 @@
 //     예전 방식(myCharacterCamera가 찍는 RenderTexture)은 카메라를 넣었을 때만 쓴다
 
 using System;
+using System.Collections.Generic;
 using Touching.App.Connect;
 using Touching.Core;
 using Touching.Triangulate;
@@ -51,6 +52,16 @@ namespace Touching.App.UI
         Button _calibBtn;
         CameraCalibrator _calib;
         string _calibNote = "";     // 키를 잘못 넣었을 때의 안내 (다음에 누를 때까지 보여 준다)
+        // 위치 맞추기 숫자 (#207): 걷는 동안 폰 3줄, 끝난 뒤 · 지난번 위치는 위에서 본 그림
+        static readonly string[] CamNames = { "정면", "왼쪽 뒤", "오른쪽 뒤" };
+        VisualElement _calibCams, _calibMap;
+        readonly VisualElement[] _camRows = new VisualElement[3], _camDots = new VisualElement[3];
+        readonly VisualElement[,] _camCells = new VisualElement[3, CalibrationView.Bins];
+        readonly List<CalibrationView.TopCam> _mapCams = new List<CalibrationView.TopCam>();
+        readonly List<Vector2> _mapPath = new List<Vector2>();
+        string _mapKey = "";
+        bool _calibHasExisting;
+        float _calibNextRead, _calibRetryAt;
         readonly CamUi[] _cards = new CamUi[3];
         readonly CamUi[] _pvs = new CamUi[3];
         VisualElement _charRender;
@@ -107,6 +118,11 @@ namespace Touching.App.UI
             _calibBtn = root.Q<Button>("calib-btn");
             if (_calibBtn != null) _calibBtn.clicked += OnCalibClicked;
             _calib = null;
+            _calibHasExisting = false; _calibRetryAt = 0f;
+            _mapKey = "";
+            BuildCalibCams(root.Q("calib-cams"));
+            _calibMap = root.Q("calib-map");
+            if (_calibMap != null) _calibMap.generateVisualContent += DrawCalibMap;
             _next = root.Q<Button>("next");
             _enter = root.Q<Button>("enter-lesson");
 
@@ -199,6 +215,9 @@ namespace Touching.App.UI
         void RefreshCalib()
         {
             if (_calibCard == null) return;
+            // 엔진 숫자는 매 프레임 바뀌지만 화면은 0.1초마다면 충분하다 (B 안내)
+            if (Time.unscaledTime < _calibNextRead) return;
+            _calibNextRead = Time.unscaledTime + 0.1f;
             if (_calib == null)
             {
                 // PhoneMocap(폰 3D)이 켜질 때 같은 오브젝트에 붙는다 → 그때까지 기다린다
@@ -213,10 +232,20 @@ namespace Touching.App.UI
             {
                 _calibMsg.text = "폰 3대의 3D가 켜지면 쓸 수 있어요.";
                 _calibBtn.SetEnabled(false);
+                _calibCard.EnableInClassList("calib--map", false);
                 return;
             }
-            _calibBtn.SetEnabled(true);
             var st = _calib.State;
+            // 기본 = 지난번 위치 그대로 쓰기. 처음 한 번 지금 쓰는 보정 파일을 읽어 그림으로 보여 준다
+            // (보정 파일을 PhoneMocap이 늦게 읽을 수 있어서, 못 읽었으면 2초마다 다시 본다)
+            if (!_calibHasExisting && st == CameraCalibrator.Step.Idle && Time.unscaledTime >= _calibRetryAt)
+            {
+                _calibRetryAt = Time.unscaledTime + 2f;
+                _calibHasExisting = _calib.ShowExisting();
+            }
+            // 빌드한 앱에서는 보정 계산(파이썬 도구)이 없어 새로 맞출 수 없다 → 에디터에서 맞춘 .cameras.json을 시연 PC에 옮겨 둔다
+            bool canStart = Application.isEditor;
+            _calibBtn.SetEnabled(canStart);
             float fill = 0f;
             string text, button = "시작 (30초)";
             switch (st)
@@ -226,8 +255,10 @@ namespace Touching.App.UI
                     button = "취소";
                     break;
                 case CameraCalibrator.Step.Recording:
-                    text = $"녹화 중 · 남은 시간 {Mathf.CeilToInt(Mathf.Max(_calib.Remaining, 0f))}초. 구석구석 걸으며 팔을 크게 움직여요.";
-                    fill = 1f - Mathf.Clamp01(_calib.Remaining / Mathf.Max(_calib.seconds, 1f));
+                    // 정확도와 이어지는 숫자 = 3대가 같이 본 시간. 막대도 이것으로 채운다 (목표 = 녹화 시간)
+                    float goal = Mathf.Max(_calib.seconds, 1f);
+                    text = $"3대가 같이 본 시간 {_calib.SeenAllSeconds:0} / {goal:0}초 · 남은 시간 {Mathf.CeilToInt(Mathf.Max(_calib.Remaining, 0f))}초. 화면 칸이 다 차게 구석구석 걸어요.";
+                    fill = Mathf.Clamp01(_calib.SeenAllSeconds / goal);
                     button = "취소";
                     break;
                 case CameraCalibrator.Step.Computing:
@@ -236,7 +267,7 @@ namespace Touching.App.UI
                     button = "취소";
                     break;
                 case CameraCalibrator.Step.Done:
-                    text = _calib.ErrorPx >= 0f ? $"맞춤 완료 · 오차 {_calib.ErrorPx:0.#}px · 키 {_calib.heightCm:0}cm 기준" + (_calib.ErrorPx > 20f ? " · 오차가 커요, 다시 하는 걸 권해요" : "") : "맞춤 완료 · " + _calib.Message;
+                    text = _calib.ErrorPx >= 0f ? $"맞춤 완료 · 오차 {_calib.ErrorPx:0.#}px · 3대가 같이 본 시간 {_calib.SeenAllSeconds:0}초" + (_calib.ErrorPx > 20f ? " · 오차가 커요, 다시 하는 걸 권해요" : "") : "맞춤 완료 · " + _calib.Message;
                     fill = 1f;
                     button = "다시 맞추기";
                     break;
@@ -245,17 +276,136 @@ namespace Touching.App.UI
                     button = "다시 시도";
                     break;
                 default:
-                    text = CalibIdleText;
+                    text = _calibHasExisting
+                        ? $"지난번 위치를 쓰는 중 ({ShortDate(_calib.LastCreated)} · 오차 {_calib.ErrorPx:0.#}px). 폰을 옮겼으면 다시 맞춰요."
+                        : CalibIdleText;
                     break;
             }
+            if (!canStart && !_calib.Busy)
+                text = _calibHasExisting
+                    ? $"빌드한 앱에서는 지난번 위치를 써요 ({ShortDate(_calib.LastCreated)} · 오차 {_calib.ErrorPx:0.#}px)."
+                    : "빌드한 앱에서는 지난번 위치를 써요. 보정 파일이 없어요 — 에디터에서 맞춘 .cameras.json을 옮겨 주세요.";
             if (_calibNote.Length > 0 && !_calib.Busy) text = _calibNote;
             _calibMsg.text = text;
             _calibBtn.text = button;
             _calibFill.style.width = Length.Percent(fill * 100f);
-            _calibHeight.SetEnabled(!_calib.Busy);
+            _calibHeight.SetEnabled(canStart && !_calib.Busy);
             _calibCard.EnableInClassList("calib--busy", _calib.Busy);
             _calibCard.EnableInClassList("calib--done", st == CameraCalibrator.Step.Done && _calibNote.Length == 0);
             _calibCard.EnableInClassList("calib--failed", st == CameraCalibrator.Step.Failed || (_calibNote.Length > 0 && !_calib.Busy));
+
+            // 걷는 동안(또는 결과가 없을 때)은 폰 3줄, 끝났거나 지난번 위치가 있으면 위에서 본 그림
+            bool showMap = st == CameraCalibrator.Step.Done || (!_calib.Busy && st != CameraCalibrator.Step.Failed && _calibHasExisting);
+            _calibCard.EnableInClassList("calib--map", showMap);
+            if (showMap) RefreshCalibMap(); else RefreshCalibCams();
+        }
+
+        static string ShortDate(string created) =>
+            string.IsNullOrEmpty(created) ? "만든 때 모름" : created.Length >= 16 ? created.Substring(5, 11).Replace('T', ' ') : created;
+
+        // 폰 3줄: 이름 + 화면 가로 8칸 + 지금 사람 자리 점 (CamX는 세워 본 미리보기 기준 = 연결 화면 폰 카드와 같은 방향)
+        void BuildCalibCams(VisualElement box)
+        {
+            _calibCams = box;
+            if (box == null) return;
+            box.Clear();
+            for (int i = 0; i < 3; i++)
+            {
+                var row = new VisualElement();
+                row.AddToClassList("calib-cam");
+                var name = new Label(CamNames[i]);
+                name.AddToClassList("calib-cam__name");
+                var strip = new VisualElement();
+                strip.AddToClassList("calib-cam__strip");
+                for (int k = 0; k < CalibrationView.Bins; k++)
+                {
+                    var cell = new VisualElement();
+                    cell.AddToClassList("calib-cam__cell");
+                    strip.Add(cell);
+                    _camCells[i, k] = cell;
+                }
+                var dot = new VisualElement();
+                dot.AddToClassList("calib-cam__dot");
+                dot.pickingMode = PickingMode.Ignore;
+                strip.Add(dot);
+                row.Add(name); row.Add(strip);
+                box.Add(row);
+                _camRows[i] = row; _camDots[i] = dot;
+            }
+        }
+
+        void RefreshCalibCams()
+        {
+            if (_calibCams == null) return;
+            for (int i = 0; i < 3; i++)
+            {
+                if (_camRows[i] == null) continue;
+                int cam = Cams[i];
+                bool sees = _calib.CamSees(cam);
+                _camRows[i].EnableInClassList("calib-cam--sees", sees);
+                int cov = _calib.CamCoverage(cam);
+                for (int k = 0; k < CalibrationView.Bins; k++)
+                    _camCells[i, k].EnableInClassList("calib-cam__cell--on", (cov & (1 << k)) != 0);
+                float x = _calib.CamX(cam);
+                _camDots[i].style.display = x >= 0f ? DisplayStyle.Flex : DisplayStyle.None;
+                if (x >= 0f) _camDots[i].style.left = Length.Percent(Mathf.Clamp01(x) * 100f);
+            }
+        }
+
+        // 위에서 본 그림: 바뀐 때만 다시 그린다 (결과 · 경로가 새로 생겼을 때)
+        void RefreshCalibMap()
+        {
+            if (_calibMap == null) return;
+            var cams = _calib.ResultCams;
+            var path = _calib.PathReady ? _calib.WalkPath : null;
+            string key = $"{_calib.State}|{_calib.ResultFile}|{cams.Count}|{(path != null ? path.Count : -1)}";
+            if (key == _mapKey) return;
+            _mapKey = key;
+            _mapCams.Clear();
+            for (int i = 0; i < cams.Count; i++) _mapCams.Add(cams[i]);
+            _mapPath.Clear();
+            if (path != null) for (int i = 0; i < path.Count; i++) _mapPath.Add(path[i]);
+            _calibMap.MarkDirtyRepaint();
+        }
+
+        // x = 세계 X(오른쪽), y = 세계 Z. +Z = 정면 폰 쪽 → y가 클수록 아래로 그려서 정면 폰이 그림 아래에 온다
+        void DrawCalibMap(MeshGenerationContext mgc)
+        {
+            var r = _calibMap.contentRect;
+            if (_mapCams.Count == 0 || r.width < 10f || r.height < 10f) return;
+            float minX = float.MaxValue, maxX = float.MinValue, minY = float.MaxValue, maxY = float.MinValue;
+            void Grow(Vector2 p) { minX = Mathf.Min(minX, p.x); maxX = Mathf.Max(maxX, p.x); minY = Mathf.Min(minY, p.y); maxY = Mathf.Max(maxY, p.y); }
+            foreach (var c in _mapCams) Grow(c.Pos);
+            foreach (var p in _mapPath) Grow(p);
+            const float pad = 14f;
+            float w = Mathf.Max(maxX - minX, 0.5f), h = Mathf.Max(maxY - minY, 0.5f);
+            float scale = Mathf.Min((r.width - pad * 2f) / w, (r.height - pad * 2f) / h);
+            float ox = r.x + (r.width - w * scale) * 0.5f, oy = r.y + (r.height - h * scale) * 0.5f;
+            Vector2 To(Vector2 p) => new Vector2(ox + (p.x - minX) * scale, oy + (p.y - minY) * scale);
+
+            var g = mgc.painter2D;
+            if (_mapPath.Count >= 2)
+            {
+                g.strokeColor = new Color(0.725f, 0.851f, 0.431f, 0.8f);   // 걸은 길 = 라임
+                g.lineWidth = 1.5f;
+                g.lineJoin = LineJoin.Round;
+                g.BeginPath();
+                g.MoveTo(To(_mapPath[0]));
+                for (int i = 1; i < _mapPath.Count; i++) g.LineTo(To(_mapPath[i]));
+                g.Stroke();
+            }
+            foreach (var c in _mapCams)
+            {
+                var at = To(c.Pos);
+                var f = c.Forward.sqrMagnitude > 1e-6f ? c.Forward.normalized : Vector2.zero;
+                var tip = at + f * 14f;   // 바라보는 방향 (그림 좌표도 x · y 같은 방향이라 그대로)
+                Color col = c.Cam == 1 ? new Color(0.957f, 0.416f, 0.675f) : new Color(0.96f, 0.96f, 0.97f);   // 정면 폰 = 핑크
+                g.strokeColor = col;
+                g.lineWidth = 2f;
+                g.BeginPath(); g.MoveTo(at); g.LineTo(tip); g.Stroke();
+                g.fillColor = col;
+                g.BeginPath(); g.Arc(at, 4.5f, 0f, 360f); g.Fill();
+            }
         }
 
         // QR 다시 그리기 (#172): 글자(주소 + 확인 번호)가 바뀐 때만. 그림은 B의 QrTexture가 만든다
