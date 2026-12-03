@@ -122,6 +122,9 @@ namespace Touching.App.UI
                 Show(_lesson);
                 EnterLessonRequested?.Invoke();
             };
+            // 폰 없는 노트북(원격 수강생): 폰 연결 · 미리보기를 건너뛰고 레슨 룸으로
+            var skip = root.Q<Button>("skip-phones");
+            if (skip != null) skip.clicked += () => { Show(_lesson ?? _preview); EnterLessonRequested?.Invoke(); };
             var back = root.Q<Button>("nav-entry-from-lesson");
             if (back != null) back.clicked += () => Show(_preview);
 

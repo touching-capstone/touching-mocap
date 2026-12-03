@@ -33,8 +33,8 @@ namespace Touching.App.Connect
         [SerializeField] bool showOnScreen = true;
         [Tooltip("수신기의 자세한 글씨(fps·시계·지연)도 같이 보여 준다 (개발용)")]
         [SerializeField] bool showDetail;
-        [Tooltip("인사 필수: 켜면 화면의 확인 번호로 인사(HELLO)한 폰만 받는다. 끄면 인사 없이 다 받는다 (예전 폰 앱 · 가짜 폰 --code 없이)")]
-        [SerializeField] bool requireHello;
+        [Tooltip("인사 필수: 켜면 화면의 확인 번호로 인사(HELLO)한 폰만 받는다. 끄면 인사 없이 다 받는다 (예전 폰 앱 · 가짜 폰 --code 없이). 폰 앱이 인사를 보내게 돼서(#171) 기본으로 켠다 (12/3)")]
+        [SerializeField] bool requireHello = true;
 
         const string CodeKey = "Touching.App.ConfirmCode";
 

@@ -105,8 +105,11 @@ namespace Touching.App.Editor
             var so = new SerializedObject(entry);
             so.FindProperty("connect").objectReferenceValue = panelLogic;
             so.FindProperty("myCharacterCamera").objectReferenceValue = charCam;
-            // 11/23 촬영: 폰이 없는 노트북(영상 춤)도 레슨 룸에 들어가야 해서 켠다. 전시 전에 끈다
-            so.FindProperty("allowWithoutPhones").boolValue = true;
+            // 전시 설정 (12/3): 폰 3대가 모두 붙어야 "다음"이 눌린다. 폰 없는 노트북(원격 수강생)은 "폰 없이 레슨 룸으로"를 쓴다
+            so.FindProperty("allowWithoutPhones").boolValue = false;
+            var cso = new SerializedObject(panelLogic);
+            cso.FindProperty("requireHello").boolValue = true;   // 확인 번호로 인사한 폰만 받는다 (#160 · #171)
+            cso.ApplyModifiedPropertiesWithoutUndo();
             so.ApplyModifiedPropertiesWithoutUndo();
 
             // 레슨 룸 (#41)

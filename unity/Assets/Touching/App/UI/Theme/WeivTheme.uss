@@ -1285,3 +1285,14 @@
     border-color: #F26D6D;
     color: #FFFFFF;
 }
+
+/* 폰 없이 레슨 룸으로 (원격 수강생 · 보기만) — 연결 화면 왼쪽 아래, 큰 "다음" 단추와 같은 높이 */
+.skip-phones {
+    position: absolute;
+    left: 32px;
+    bottom: 62px;
+    height: 34px;
+    margin: 0;
+    padding: 0 16px;
+    font-size: 13px;
+}
