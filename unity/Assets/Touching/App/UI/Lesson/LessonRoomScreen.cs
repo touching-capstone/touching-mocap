@@ -7,6 +7,8 @@
 //   - 내 동작: 폰 3대(UseMocap) 또는 영상 춤(UseDance). 무대의 status 문구("영상에서 뽑은 춤 …")를 꼭 보여 준다
 //   - 방 연결 (로그인했을 때, #48): 강사 = "방 만들기" → 6자리 코드 / 수강생 = 코드 입력 + 화면에 보일 이름
 //       → 앱 서버 /api/rooms/{code}/join → LiveKit 주소 + 입장권 + 역할(방을 만든 계정 = 강사) → LessonLiveKit.Join
+//   - 멈춤 · 되감기 · 느리게 · 가리키기 (#46): 조작 막대 + 3D 칸 클릭(드래그가 아닐 때) → B의 LessonStage
+//       강사 쪽만 레슨 신호(결정 0020)를 보내고, 수강생 화면은 받은 신호대로 따라간다 (방 안에서는 수강생 조작 막대를 잠근다)
 //   - 방 연결 (로그인 없이, 개발용): 앱 서버 /api/livekit/token(#34) + 역할 · 영문 이름을 직접 고른다
 // 설정(앱 서버 주소 · 이름 · 역할 · 내 동작)은 PlayerPrefs에 남겨 다음에 그대로 쓴다.
 
@@ -16,6 +18,7 @@ using System.Net.Http;
 using System.Text;
 using Touching.App.Lesson;
 using Touching.App.Server;
+using Touching.Core;
 using Touching.View;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -62,6 +65,18 @@ namespace Touching.App.UI
         Label _joinUser;
         Button _roomCreate;
         string _joinedCode = "";
+
+        // 조작 막대 (#46)
+        Button _pbRewind, _pbPause, _pbForward, _pbSlow, _pbLive, _pbClear;
+        VisualElement _pbTrack, _pbFill;
+        Label _pbTime, _stageFoot;
+        Vector2 _downPos;
+        bool _downOnStage;
+        readonly LessonSignal _signal = new LessonSignal();
+        readonly byte[] _signalBuf = new byte[LessonSignalCodec.Size];
+        const float StepSec = 5f;
+        float _nextBar;
+        Button[] _pbAll;
         Toggle _camera, _mic;
         Image _peerImage, _myImage;
 
@@ -140,6 +155,41 @@ namespace Touching.App.UI
             _roomCreate = _root.Q<Button>("room-create");
             if (_roomCreate != null) _roomCreate.clicked += OnCreateRoom;
             Hook("join-logout", OnLogout);
+
+            // 조작 막대 (#46)
+            _pbRewind = _root.Q<Button>("pb-rewind");
+            _pbPause = _root.Q<Button>("pb-pause");
+            _pbForward = _root.Q<Button>("pb-forward");
+            _pbSlow = _root.Q<Button>("pb-slow");
+            _pbLive = _root.Q<Button>("pb-live");
+            _pbClear = _root.Q<Button>("pb-clear");
+            _pbTrack = _root.Q("pb-track");
+            _pbFill = _root.Q("pb-fill");
+            _pbTime = _root.Q<Label>("pb-time");
+            _stageFoot = _root.Q<Label>("stage-foot");
+            Hook("pb-rewind", () => { if (CanControl) stage.Rewind(StepSec); });
+            Hook("pb-forward", () => { if (CanControl) stage.Forward(StepSec); });
+            Hook("pb-pause", () => { if (!CanControl) return; if (!stage.IsLive && stage.IsPaused) stage.Play(1f); else stage.Pause(); });
+            Hook("pb-slow", () => { if (!CanControl) return; stage.Play(stage.PlaySpeed < 0.99f ? 1f : 0.5f); });
+            Hook("pb-live", () => { if (CanControl) stage.GoLive(); });
+            Hook("pb-clear", () => { if (CanControl) stage.ClearPoint(); });
+            // 막대를 누른 자리로 이동 (왼쪽 끝 = 가장 오래된 기록, 오른쪽 끝 = 실시간)
+            _pbTrack?.RegisterCallback<PointerDownEvent>(e =>
+            {
+                if (!CanControl || _pbTrack.layout.width <= 0f) return;
+                float f = Mathf.Clamp01(e.localPosition.x / _pbTrack.layout.width);
+                if (f > 0.98f) stage.GoLive();
+                else stage.SeekBehind((1f - f) * stage.HistorySeconds);
+            });
+            // 3D 칸 클릭 = 관절 가리키기. 드래그(돌려 보기)와 구분: 누른 자리에서 거의 안 움직이고 뗐을 때만
+            _stageRender.RegisterCallback<PointerDownEvent>(e => { _downPos = e.position; _downOnStage = true; });
+            _stageRender.RegisterCallback<PointerUpEvent>(e =>
+            {
+                if (!_downOnStage) return;
+                _downOnStage = false;
+                if ((((Vector2)e.position) - _downPos).sqrMagnitude > 36f) return;   // 6픽셀 넘게 움직였으면 돌려 보기
+                PickAt(e.position);
+            });
             AppServerClient.Changed += RefreshMode;
 
             // 영상은 Image 칸에 그린다 (웹캠 · LiveKit 영상은 RenderTexture가 아니라서 배경 그림으로 못 넣는다)
@@ -212,6 +262,54 @@ namespace Touching.App.UI
             OnScreenShown(entry != null ? entry.Current : "lesson");
             RefreshMode();
             RefreshButtons();
+        }
+
+        /// <summary>내가 멈춤 · 가리키기를 할 수 있나: 방 밖이면 누구나, 방 안이면 강사만 (수강생은 강사 신호를 따라간다)</summary>
+        bool CanControl => stage != null && (_teacher || link == null || !link.IsConnected);
+
+        // 패널 좌표(왼쪽 위 0,0) → 화면 픽셀(왼쪽 아래 0,0) → 가장 가까운 관절
+        void PickAt(Vector2 panelPos)
+        {
+            if (!CanControl || _stageRender.panel == null) return;
+            var screen = _stageRender.panel.visualTree.layout;
+            if (screen.width <= 0f || screen.height <= 0f) return;
+            var px = new Vector2(panelPos.x / screen.width * Screen.width, (1f - panelPos.y / screen.height) * Screen.height);
+            if (stage.PickJoint(px, out bool onPeer, out int joint)) stage.Point(onPeer, joint);
+            else stage.ClearPoint();
+        }
+
+        // 레슨 신호 (결정 0020): 강사는 바뀔 때 + 0.5초마다 보내고, 수강생은 받은 것으로 화면을 맞춘다
+        void SyncSignal()
+        {
+            if (stage == null || link == null || !link.IsConnected) return;
+            if (_teacher)
+            {
+                if (stage.PollSignal(_signal)) { LessonSignalCodec.Encode(_signal, _signalBuf); link.SendLesson(_signalBuf); }
+            }
+            else if (link.TryTakeLesson(_signalBuf) && LessonSignalCodec.TryDecode(_signalBuf, _signalBuf.Length, _signal))
+                stage.ApplySignal(_signal);
+        }
+
+        void RefreshPlayBar()
+        {
+            if (stage == null || _pbPause == null) return;
+            bool live = stage.IsLive, paused = !live && stage.IsPaused, slow = stage.PlaySpeed < 0.99f;
+            bool can = CanControl;
+            _pbPause.text = paused ? "재생" : "멈춤";
+            _pbSlow.EnableInClassList("pb-btn--on", slow);
+            _pbLive.EnableInClassList("pb-live--on", live);
+            _pbAll ??= new[] { _pbRewind, _pbPause, _pbForward, _pbSlow, _pbLive, _pbClear };
+            foreach (var b in _pbAll) b?.SetEnabled(can);
+            _pbForward?.SetEnabled(can && !live);
+            _pbClear?.SetEnabled(can && stage.IsPointing);
+            float hist = stage.HistorySeconds;
+            if (_pbFill != null) _pbFill.style.width = Length.Percent(live || hist <= 0f ? 100f : Mathf.Clamp01(1f - stage.Behind / hist) * 100f);
+            if (_pbTime != null)
+                _pbTime.text = live ? (slow ? "실시간 · 느리게" : "실시간")
+                    : $"{stage.Behind:0.0}초 전 · {(paused ? "멈춤" : slow ? "느리게" : "재생")}";
+            if (_stageFoot != null)
+                _stageFoot.text = can ? "드래그 = 돌리기 · 클릭 = 관절 가리키기 · 휠 = 확대 · 더블 클릭 = 처음 각도"
+                    : "강사가 멈춤 · 되감기 · 가리키기를 하면 내 화면도 같이 움직여요 · 드래그 = 돌리기";
         }
 
         // 로그인했으면 방 코드 · 이름 칸, 아니면 개발용 칸 (역할 · 영문 이름 · 서버 주소)
@@ -472,6 +570,8 @@ namespace Touching.App.UI
 
         void Update()
         {
+            SyncSignal();   // 매 프레임 (보낼 때는 LessonStage가 바뀔 때 + 0.5초마다만 true)
+            if (Time.unscaledTime >= _nextBar) { _nextBar = Time.unscaledTime + 0.1f; RefreshPlayBar(); }
             if (link != null)
             {
                 _peerImage.image = link.RemoteVideo;
