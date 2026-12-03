@@ -4,9 +4,12 @@
 //   1. 서버 주소 + 입장권(토큰)으로 방에 들어간다
 //   2. (켜면) 내 웹캠 · 마이크를 방에 올린다. 상대 영상은 RemoteVideo로 꺼내 화면이 그리고, 음성은 스피커로
 //   3. 내 캐릭터(myAvatar)에 새 자세가 오면 PoseCodec 222바이트로 보내고(손실 허용), 받은 자세는 상대 캐릭터(peerAvatar)에 넣는다
+//   4. 레슨 신호(멈춤 · 되감기 · 가리키기, 결정 0020): 토픽 "lesson", 확실히 도착하는 전송. SendLesson으로 보내고,
+//      받은 것은 가장 새 것 하나만 남겨 두었다가 화면이 메인 스레드에서 TryTakeLesson으로 가져간다
 // 화면(LessonRoomScreen)은 Join · Leave를 부르고 Status · 숫자 · 영상을 읽기만 한다.
 // 입장권은 앱 서버가 만든다. LiveKit 키·시크릿은 이 앱에 넣지 않는다.
 
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using LiveKit;
@@ -36,6 +39,7 @@ namespace Touching.App.Lesson
         public int cameraFps = 30;
 
         const string PoseTopic = "pose";
+        const string LessonTopic = "lesson";
 
         public string Status { get; private set; } = "연결 전";
         /// <summary>방에 들어갔거나 들어가는 중</summary>
@@ -45,6 +49,8 @@ namespace Touching.App.Lesson
         public int PoseSent { get; private set; }
         public int PoseRecv { get; private set; }
         public int PoseBad { get; private set; }
+        public int LessonSent { get; private set; }
+        public int LessonRecv { get; private set; }
         public string RoomName => _connected ? _room.Name : "";
         public int PeerCount => _connected ? _room.RemoteParticipants.Count : 0;
         /// <summary>상대 이름 (먼저 들어온 한 명)</summary>
@@ -86,6 +92,11 @@ namespace Touching.App.Lesson
         readonly byte[] _poseBuf = new byte[PoseCodec.Size];
         ushort _poseSeq;
         int _lastSrcSeq = -1;
+
+        // 받은 레슨 신호: 다른 스레드에서 올 수 있어 잠가 두고, 가장 새 것 하나만 남긴다
+        readonly object _lessonLock = new object();
+        readonly byte[] _lessonBuf = new byte[LessonSignalCodec.Size];
+        bool _lessonWaiting;
 
         void Awake()
         {
@@ -242,8 +253,36 @@ namespace Touching.App.Lesson
             PoseSent++;
         }
 
+        /// <summary>레슨 신호 16바이트를 상대에게 보낸다 (확실히 도착하는 전송). 방에 없으면 false</summary>
+        public bool SendLesson(byte[] signal)
+        {
+            if (!_connected || _lost || signal == null) return false;
+            _room.LocalParticipant.PublishData(signal, reliable: true, topic: LessonTopic);
+            LessonSent++;
+            return true;
+        }
+
+        /// <summary>받아 둔 레슨 신호가 있으면 into에 복사하고 true (메인 스레드에서 부른다)</summary>
+        public bool TryTakeLesson(byte[] into)
+        {
+            lock (_lessonLock)
+            {
+                if (!_lessonWaiting) return false;
+                Buffer.BlockCopy(_lessonBuf, 0, into, 0, LessonSignalCodec.Size);
+                _lessonWaiting = false;
+                return true;
+            }
+        }
+
         void OnDataReceived(byte[] data, Participant participant, DataPacketKind kind, string topic)
         {
+            if (topic == LessonTopic)
+            {
+                if (data == null || data.Length < LessonSignalCodec.Size) return;
+                lock (_lessonLock) { Buffer.BlockCopy(data, 0, _lessonBuf, 0, LessonSignalCodec.Size); _lessonWaiting = true; }
+                LessonRecv++;
+                return;
+            }
             if (topic != PoseTopic) return;
             if (peerAvatar != null && peerAvatar.TryPush(data, data.Length)) PoseRecv++;
             else PoseBad++;
@@ -271,6 +310,8 @@ namespace Touching.App.Lesson
             _lost = false;
             _lastSrcSeq = -1;
             PoseSent = PoseRecv = PoseBad = 0;
+            LessonSent = LessonRecv = 0;
+            lock (_lessonLock) _lessonWaiting = false;
         }
 
         void OnDestroy() => CleanUp();
