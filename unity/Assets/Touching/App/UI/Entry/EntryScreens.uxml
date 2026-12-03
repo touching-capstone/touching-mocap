@@ -233,8 +233,9 @@
                 <ui:VisualElement class="pill pill--row pill--first"><ui:VisualElement class="pill__dot" /><ui:Label text="방 잠김" class="pill__text" /></ui:VisualElement>
                 <ui:VisualElement class="pill pill--row"><ui:VisualElement class="pill__dot" /><ui:Label text="녹화 OFF" class="pill__text" /></ui:VisualElement>
                 <ui:Label name="role-pill" text="수강생" class="pill pill--role" />
-                <!-- 디자인에는 없음: 방 연결 상태. 누르면 방 연결 칸(개발용)을 열고 닫는다 -->
-                <ui:Button name="room-state" text="연결 전" class="pill pill--state" />
+                <!-- 디자인에는 없음: 방 연결 상태(글자만) + 방 연결 칸 열고 닫기 단추. 예전에는 상태 칩을 누르면 열렸는데(#185) 이름과 하는 일이 안 맞아 나눴다 -->
+                <ui:Label name="room-state" text="연결 전" class="pill pill--state" />
+                <ui:Button name="room-toggle" text="방 연결 닫기" class="pill pill--toggle" />
                 <ui:Button name="leave" text="나가기" class="pill pill--leave" style="display: none;" />
             </ui:VisualElement>
 
@@ -248,10 +249,14 @@
                             <ui:Button name="view-side" text="나란히" class="seg__item" />
                             <ui:Button name="view-mine" text="내 동작만" class="seg__item" />
                         </ui:VisualElement>
-                        <ui:VisualElement class="seg stage-card__angles">
-                            <ui:Button name="angle-front" text="정면" class="seg__item" />
-                            <ui:Button name="angle-side" text="옆" class="seg__item" />
-                            <ui:Button name="angle-top" text="위" class="seg__item" />
+                        <ui:VisualElement class="stage-card__right">
+                            <!-- 거울 모드: 연습실 거울처럼 좌우를 뒤집어 본다 (내 화면만, 상대에게 가는 자세는 그대로) -->
+                            <ui:Button name="mirror" text="거울" class="seg__item mirror-btn" />
+                            <ui:VisualElement class="seg stage-card__angles">
+                                <ui:Button name="angle-front" text="정면" class="seg__item" />
+                                <ui:Button name="angle-side" text="옆" class="seg__item" />
+                                <ui:Button name="angle-top" text="위" class="seg__item" />
+                            </ui:VisualElement>
                         </ui:VisualElement>
                     </ui:VisualElement>
                     <ui:VisualElement class="stage-card__viewport">
@@ -299,13 +304,14 @@
                     </ui:VisualElement>
                 </ui:VisualElement>
 
-                <ui:VisualElement class="card chat-card">
+                <!-- 세션 채팅 (#46): 카드를 누르면 세션 채팅 화면(screen-chat, Figma "10 Session chat")으로 넘어간다. 방에 들어갔을 때만 보인다. 방 안의 두 사람만, 저장하지 않는다 -->
+                <ui:VisualElement name="chat-card" class="card chat-card">
                     <ui:Label text="#" class="chat-card__icon" />
                     <ui:VisualElement class="chat-card__text">
                         <ui:Label text="세션 채팅" class="chat-card__title" />
-                        <ui:Label text="레슨룸 채팅 · 파일 · 코멘트 1" class="tog__sub" />
+                        <ui:Label name="chat-last" text="눌러서 열기" class="tog__sub chat-card__last" />
                     </ui:VisualElement>
-                    <ui:Label text="연결됨" class="pill pill--chat" />
+                    <ui:Label name="chat-pill" text="연결 전" class="pill pill--chat" />
                 </ui:VisualElement>
 
                 <ui:VisualElement name="branch-card" class="branch-card">
@@ -358,6 +364,39 @@
                     <ui:Button name="join" text="방에 들어가기" class="join-button" />
                     <ui:Label name="join-message" text="" class="join-card__message" />
                 </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <!-- ④ 세션 채팅 (#46, Figma "Desktop · Dark / 10 Session chat"). 레슨 룸의 채팅 카드를 누르면 온다.
+             왼쪽 = 글 쓰는 칸, 오른쪽 = 주고받은 글. Figma의 탭(채팅 · 파일 · 코멘트)은 파일 · 코멘트 기능이 없어 뺐다 (12/3) -->
+        <ui:VisualElement name="screen-chat" class="screen screen--hidden">
+            <ui:VisualElement class="topnav">
+                <ui:Button text="홈" class="topnav__item" enabled="false" />
+                <ui:Button text="입장 준비" class="topnav__item" enabled="false" />
+                <ui:Button name="nav-lesson-from-chat" text="레슨 룸" class="topnav__item topnav__item--selected" />
+                <ui:Button text="설정" class="topnav__item" enabled="false" />
+            </ui:VisualElement>
+            <ui:VisualElement class="schat-head">
+                <ui:Button name="chat-back" text="←" class="schat-back" />
+                <ui:VisualElement class="schat-head__text">
+                    <ui:Label text="Session chat" class="schat-title" />
+                    <ui:Label text="레슨룸 채팅 · 파일 · 코멘트" class="schat-sub" />
+                </ui:VisualElement>
+                <ui:Label text="CHAT / DM" class="schat-badge" />
+            </ui:VisualElement>
+            <ui:VisualElement class="schat-body">
+                <ui:VisualElement class="schat-left">
+                    <ui:VisualElement class="schat-compose">
+                        <ui:TextField name="chat-text" multiline="true" max-length="200" class="schat-field" />
+                        <!-- 안내 글자: Unity placeholder 대신 칸 위에 얹는다 (한글 입력 오류, 12/4). 누르기는 아래 글 칸으로 통과 -->
+                        <ui:Label name="chat-hint" text="#레슨실에 메시지 보내기" picking-mode="Ignore" class="schat-hint" />
+                        <ui:VisualElement class="schat-compose__bar">
+                            <ui:Button name="chat-send" text="↑" class="schat-send" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:Label name="chat-state" text="" class="schat-state" />
+                </ui:VisualElement>
+                <!-- 스크롤 막대는 숨기고 마우스 휠로만 움직인다 -->
+                <ui:ScrollView name="chat-list" vertical-scroller-visibility="Hidden" horizontal-scroller-visibility="Hidden" mouse-wheel-scroll-size="60" class="schat-list" />
             </ui:VisualElement>
         </ui:VisualElement>
     </ui:VisualElement>

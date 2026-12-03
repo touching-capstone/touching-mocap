@@ -733,6 +733,8 @@
 .pill--state.chip--lost { color: #F26D6D; }
 .pill--chat { margin: 0; color: #8F7DF0; }
 .pill--leave { color: #F26D6D; border-color: #6B2A2A; }
+/* 방 연결 칸 열고 닫기: 누를 수 있는 단추라 상태 칩(글자만)보다 밝게 */
+.pill--toggle { color: var(--text-strong); background-color: var(--chip); }
 
 /* 칸 자리: 큰 자리(왼쪽 960) · 오른쪽 위(396×400) · 오른쪽 가운데(채팅) · 오른쪽 아래(다음 단계) */
 .lesson-body {
@@ -1295,4 +1297,232 @@
     margin: 0;
     padding: 0 16px;
     font-size: 13px;
+}
+
+/* 거울 모드 단추 (#46): 정면 · 옆 · 위 왼쪽 */
+.stage-card__right {
+    flex-direction: row;
+    align-items: center;
+}
+
+.mirror-btn {
+    flex-grow: 0;
+    margin-right: 8px;
+    border-width: 1px;
+    border-color: var(--card-border);
+    background-color: var(--chip);
+}
+
+.mirror-btn.seg__item--on {
+    background-color: var(--accent);
+    border-color: var(--accent);
+}
+
+.lesson-body--video .mirror-btn {
+    display: none;
+}
+
+/* 세션 채팅 카드 (#46): 방에 들어갔을 때만 보이고, 누르면 세션 채팅 화면(아래 .schat-)으로 */
+.chat-card__last {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.chat-card--hidden {
+    display: none;
+}
+
+/* ── ④ 세션 채팅 화면 (#46, Figma "Desktop · Dark / 10 Session chat") ──────────
+   제목 줄(뒤로 · Session chat · CHAT / DM) → 왼쪽 668: 탭 + 글 쓰는 칸 / 오른쪽 594: 주고받은 글 */
+.schat-head {
+    flex-direction: row;
+    align-items: center;
+    margin-top: 11px;
+    height: 59px;
+}
+
+.schat-back {
+    width: 59px;
+    height: 59px;
+    margin: 0;
+    padding: 0;
+    border-radius: 30px;
+    border-width: 1px;
+    border-color: rgba(120, 124, 128, 0.3);
+    background-color: rgba(22, 24, 28, 0.72);
+    font-size: 20px;
+    color: var(--text-strong);
+    -unity-text-align: middle-center;
+}
+
+.schat-head__text {
+    margin-left: 15px;
+}
+
+.schat-title {
+    font-size: 25px;
+    color: var(--text-strong);
+    -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf");
+}
+
+.schat-sub {
+    margin-top: 4px;
+    font-size: 14px;
+    color: var(--nav-text);
+}
+
+.schat-badge {
+    align-self: flex-start;
+    margin: 12px 0 0 60px;
+    height: 33px;
+    padding: 0 14px;
+    border-radius: 17px;
+    background-color: #5B3FD6;
+    font-size: 13px;
+    color: rgb(255, 255, 255);
+    -unity-text-align: middle-center;
+    -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf");
+}
+
+.schat-body {
+    flex-grow: 1;
+    flex-direction: row;
+    margin-top: 11px;
+}
+
+.schat-left {
+    width: 668px;
+}
+
+/* 글 쓰는 칸: 위 = 글, 오른쪽 아래 = 보내기(흰 동그라미 ↑) */
+.schat-compose {
+    margin-top: 0;
+    height: 174px;
+    padding: 18px 28px 26px 30px;
+    border-radius: 32px;
+    border-width: 1px;
+    border-color: rgba(120, 124, 128, 0.3);
+    background-color: #16181D;
+}
+
+.schat-field {
+    flex-grow: 1;
+    margin: 0;
+}
+
+/* 안내 글자(#레슨실에 메시지 보내기): 글 칸 위에 얹은 회색 글. 글 칸 첫 줄 자리에 맞춘다 (칸 안쪽 여백 위 18 + 글 위 4, 왼쪽 30) */
+.schat-hint {
+    position: absolute;
+    left: 31px; top: 23px;
+    font-size: 20px;
+    color: #6E717C;
+}
+
+.schat-field > #unity-text-input {
+    padding: 4px 0;
+    border-width: 0;
+    background-color: rgba(0, 0, 0, 0);
+    font-size: 20px;
+    color: var(--text-strong);
+    white-space: normal;
+}
+
+.schat-compose__bar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;   /* 보내기 단추만 오른쪽 아래 (#레슨실 칸은 하는 일이 없어 뺐다, 12/3) */
+}
+
+.schat-send {
+    width: 61px;
+    height: 61px;
+    margin: 0;
+    padding: 0;
+    border-width: 0;
+    border-radius: 31px;
+    background-color: var(--nav-selected);
+    font-size: 26px;
+    color: var(--nav-selected-text);
+    -unity-text-align: middle-center;
+    -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf");
+}
+
+.schat-send:disabled {
+    opacity: 0.4;
+}
+
+.schat-state {
+    margin-top: 12px;
+    font-size: 14px;
+    color: var(--text-muted);
+    white-space: normal;
+}
+
+/* 주고받은 글: 말풍선 카드 (이름 = 역할 색 · 글 · 시각) */
+.schat-list {
+    width: 594px;
+    margin-left: 40px;
+}
+
+/* 첫 말풍선이 목록 맨 위 가장자리에 딱 붙으면 둥근 모서리가 잘려 왼쪽 위가 깨져 보인다 → 안쪽에 틈.
+   ScrollView 안은 ScrollView > #unity-content-and-vertical-scroll-container > #unity-content-viewport > #unity-content-container
+   라서 ">"(바로 아래)로는 안 닿는다 (12/3 첫 시도가 안 먹은 이유) → 띄어쓰기(안쪽 어디든)로 쓴다 */
+.schat-list #unity-content-container {
+    padding: 6px 4px 8px 4px;
+}
+
+.schat-msg {
+    margin-bottom: 15px;
+    padding: 28px 32px 24px 32px;
+    border-radius: 32px;
+    border-width: 1px;
+    border-color: rgba(120, 124, 128, 0.3);
+    background-color: #16181D;
+}
+
+.schat-msg--me {
+    background-color: #1D2016;
+    border-color: rgba(185, 217, 110, 0.35);
+}
+
+.schat-msg__name {
+    font-size: 20px;
+    color: var(--accent);
+}
+
+.schat-msg__name--teacher {
+    color: #F46AAC;
+}
+
+.schat-msg__text {
+    margin-top: 8px;
+    font-size: 24px;
+    color: var(--text);
+    white-space: normal;
+}
+
+.schat-msg__time {
+    margin-top: 8px;
+    font-size: 18px;
+    color: var(--nav-text);
+}
+
+.schat-info {
+    margin-bottom: 15px;
+    font-size: 14px;
+    color: var(--text-muted);
+    -unity-text-align: middle-center;
+}
+
+/* ── 글 칸 커서 (12/3) ────────────────────────
+   어두운 바탕에서도 보이게 밝은 색. CaretBlink(C#)가 포커스된 글 칸에 caret-off를 붙였다 떼며 깜박이게 한다 */
+.unity-base-text-field__input,
+.unity-base-text-field__input * {
+    --unity-cursor-color: #F5F5F7;
+}
+
+.caret-off .unity-base-text-field__input,
+.caret-off .unity-base-text-field__input * {
+    --unity-cursor-color: rgba(0, 0, 0, 0);
 }
