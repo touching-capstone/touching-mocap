@@ -7,14 +7,19 @@
 // 화면
 //   - 지금은 엔진이 직접 그리는 임시 창(왼쪽 아래, F7로 숨김·보임). 키(cm)를 넣고 "시작"
 //   - C가 디자인된 화면에 넣을 때: Begin(키cm, 초) · Cancel() · State · Message · Remaining · ErrorPx 를 쓰고 showOnScreen을 끈다
+//   - 위치 맞추기 화면 (12/4, #46): 걷는 동안 = 폰마다 CamConnected · CamSees · CamX(화면 가로 자리) · CamCoverage(지나간 칸) + SeenAllSeconds(3대가 같이 본 시간)
+//                                  끝난 뒤 = ResultCams(계산된 폰 자리 · 방향) · WalkPath(걸은 경로, PathReady가 true가 되면) — 위에서 본 그림용
+//     "지난번 위치 그대로 쓰기"는 ShowExisting() → ResultCams · LastCreated · ErrorPx (지금 PhoneMocap이 쓰는 보정 파일)
 // 한계
 //   - 계산이 파이썬 도구라 **에디터에서만** 된다 (저장소의 .venv 필요). 빌드한 앱에서는 "아직 안 됨"이라고 알려 준다
 //   - PhoneMocap이 켜질 때 같은 오브젝트에 자동으로 붙는다
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using Touching.Core;
 using Touching.Sources;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -44,6 +49,76 @@ namespace Touching.Triangulate
         /// <summary>마지막 보정의 "다시 비춘 오차"(px). 아직 없으면 -1</summary>
         public float ErrorPx { get; private set; } = -1f;
         public bool Busy => State == Step.GetReady || State == Step.Recording || State == Step.Computing;
+
+        // ───────── 위치 맞추기 화면용 (CalibrationView) ─────────
+        /// <summary>폰 번호 범위 (0~MaxCams-1). 폰 앱은 1~4를 쓴다</summary>
+        public const int MaxCams = PhoneReceiver.MaxCams;
+        /// <summary>이 폰이 연결돼 있나 (최근 0.5초 안에 프레임이 왔나)</summary>
+        public bool CamConnected(int cam) => (uint)cam < MaxCams && camOn[cam];
+        /// <summary>이 폰이 지금 사람을 보나</summary>
+        public bool CamSees(int cam) => (uint)cam < MaxCams && camSees[cam];
+        /// <summary>그 폰 화면(세워 본 미리보기)에서 사람 가운데의 가로 자리 0~1. 안 보이면 -1</summary>
+        public float CamX(int cam) => (uint)cam < MaxCams && camSees[cam] ? camX[cam] : -1f;
+        /// <summary>녹화하는 동안 그 폰 화면 가로에서 사람이 지나간 칸 (비트 k = 칸 k, 칸 수 = CalibrationView.Bins). 시작하면 0부터</summary>
+        public int CamCoverage(int cam) => (uint)cam < MaxCams ? camCov[cam] : 0;
+        /// <summary>연결된 폰들의 "화면에 찍힌 곳" 평균 (0~1)</summary>
+        public float Coverage
+        {
+            get
+            {
+                int on = 0, bits = 0;
+                for (int c = 0; c < MaxCams; c++) { if (!camOn[c] && camCov[c] == 0) continue; on++; for (int k = 0; k < CalibrationView.Bins; k++) if ((camCov[c] & (1 << k)) != 0) bits++; }
+                return on == 0 ? 0f : bits / (float)(on * CalibrationView.Bins);
+            }
+        }
+        /// <summary>녹화하는 동안 연결된 폰이 모두(2대 이상) 동시에 사람을 본 시간 (초). 정확도와 직접 이어지는 숫자</summary>
+        public float SeenAllSeconds { get; private set; }
+        /// <summary>계산된(또는 ShowExisting으로 읽은) 폰 자리 · 방향. 위에서 본 좌표(미터): x = 세계 X, y = 세계 Z(+ = 정면 폰 쪽)</summary>
+        public IReadOnlyList<CalibrationView.TopCam> ResultCams => resultCams;
+        /// <summary>방금 걸은 경로 (위에서 본 골반 자리, 같은 좌표). 계산이 끝난 뒤 백그라운드에서 채운다 → PathReady</summary>
+        public IReadOnlyList<Vector2> WalkPath => walkPath;
+        public bool PathReady { get; private set; }
+        /// <summary>그 보정 파일을 만든 때 (보정 파일의 created)</summary>
+        public string LastCreated { get; private set; } = "";
+        /// <summary>마지막 결과의 보정 파일 (전체 경로)</summary>
+        public string ResultFile { get; private set; } = "";
+
+        /// <summary>"지난번 위치 그대로 쓰기": 지금 PhoneMocap이 쓰는 보정 파일의 폰 자리 · 오차 · 만든 때를 읽는다 (경로는 없다). 파일이 없으면 false</summary>
+        public bool ShowExisting()
+        {
+            if (mocap == null) mocap = GetComponent<PhoneMocap>();
+            string file = mocap != null ? mocap.LoadedCamerasPath : "";
+            walkPath.Clear(); PathReady = false;
+            if (!CalibrationView.ReadCameras(file, resultCams, out string created, out float err)) return false;
+            LastCreated = created; ErrorPx = err; ResultFile = file;
+            return true;
+        }
+
+        readonly bool[] camOn = new bool[MaxCams], camSees = new bool[MaxCams];
+        readonly float[] camX = new float[MaxCams];
+        readonly int[] camCov = new int[MaxCams];
+        readonly Frame2D peek = new Frame2D();
+        readonly List<CalibrationView.TopCam> resultCams = new List<CalibrationView.TopCam>();
+        List<Vector2> walkPath = new List<Vector2>();
+        Task<List<Vector2>> pathJob;
+
+        // 폰마다 지금 보이는지 (매 프레임). 녹화하는 동안은 지나간 칸과 "3대가 같이 본 시간"도 쌓는다
+        void UpdateCams()
+        {
+            var rx = view != null ? view.Receiver : null;
+            int on = 0, seeing = 0;
+            for (int c = 0; c < MaxCams; c++)
+            {
+                camSees[c] = CalibrationView.Sees(rx, c, peek, out camX[c]);
+                var st = default(PhoneCamStatus);
+                if (rx != null) rx.GetStatus(c, ref st);
+                camOn[c] = rx != null && st.Seen && st.SilentSec <= 0.5f;
+                if (camOn[c]) on++;
+                if (camSees[c]) seeing++;
+                if (State == Step.Recording && camSees[c]) camCov[c] |= 1 << CalibrationView.Bin(camX[c]);
+            }
+            if (State == Step.Recording && on >= 2 && seeing == on) SeenAllSeconds += Time.unscaledDeltaTime;
+        }
 
         const string KeyHeight = "Touching.Engine.CalibHeightCm";
         const double ComputeTimeoutSec = 180;
@@ -82,6 +157,9 @@ namespace Touching.Triangulate
             seconds = Mathf.Clamp(recordSeconds, 10f, 120f);
             PlayerPrefs.SetFloat(KeyHeight, heightCm);
             ErrorPx = -1f;
+            SeenAllSeconds = 0f;
+            for (int c = 0; c < MaxCams; c++) camCov[c] = 0;
+            resultCams.Clear(); walkPath.Clear(); PathReady = false; pathJob = null; ResultFile = ""; LastCreated = "";
             State = Step.GetReady;
             stepEnd = Time.unscaledTime + getReadySec;
             Message = "촬영 구역 가운데에 서 주세요";
@@ -109,6 +187,12 @@ namespace Touching.Triangulate
         {
             var kb = Keyboard.current;
             if (kb != null && kb.f7Key.wasPressedThisFrame) showOnScreen = !showOnScreen;
+            UpdateCams();
+            if (pathJob != null && pathJob.IsCompleted)
+            {
+                walkPath = pathJob.IsFaulted || pathJob.Result == null ? new List<Vector2>() : pathJob.Result;
+                pathJob = null; PathReady = true;
+            }
 
             if (State == Step.GetReady)
             {
@@ -216,6 +300,12 @@ namespace Touching.Triangulate
                 mocap.enabled = was;
                 if (mocap.target != null && mocap.target.character != null) mocap.target.character.Recenter();
             }
+            // 위에서 본 그림: 계산된 폰 자리는 바로, 걸은 경로는 녹화를 다시 풀어야 해서 백그라운드로
+            CalibrationView.ReadCameras(cameras, resultCams, out string created, out _);
+            LastCreated = created; ResultFile = cameras;
+            string tmr = tmrPath;
+            PathReady = false;
+            pathJob = Task.Run(() => CalibrationView.WalkPath(tmr, cameras));
             State = Step.Done;
             Message = ErrorPx >= 0f
                 ? string.Format("위치 맞추기 완료 · 오차 {0:0.0}px{1}", ErrorPx, ErrorPx > 20f ? " (큼 — 다시 하는 걸 권해요)" : "")

@@ -111,7 +111,7 @@ namespace Touching.Triangulate
         double lastTime;
         int made;
         float fpsWindow;
-        string loadedFile = "";
+        string loadedFile = "", loadedPath = "";
 
         static RemoteAvatar nextTarget;
 
@@ -165,6 +165,8 @@ namespace Touching.Triangulate
 
         /// <summary>지금 읽어 둔 보정 파일 이름 (없으면 빈 문자열)</summary>
         public string LoadedCameras => loadedFile;
+        /// <summary>지금 읽어 둔 보정 파일의 전체 경로 (없으면 빈 문자열)</summary>
+        public string LoadedCamerasPath => loadedPath;
 
         /// <summary>
         /// 이 녹화(.tmr)를 찍을 때의 보정 파일을 찾는다 (#54 녹화 재생). 못 찾으면 빈 문자열.
@@ -199,7 +201,7 @@ namespace Touching.Triangulate
             blend.Reset();
             fill.Reset();
             hasPrev = false;
-            loadedFile = "";
+            loadedFile = ""; loadedPath = "";
             if (string.IsNullOrEmpty(path) || !File.Exists(path))
             {
                 status = "보정 파일 없음 → tools/calibrate.py로 만들기 (" + (string.IsNullOrEmpty(path) ? "data/ 아래에 .cameras.json이 없음" : path) + ")";
@@ -218,7 +220,7 @@ namespace Touching.Triangulate
                 status = "보정 파일을 못 읽음: " + e.Message;
                 return false;
             }
-            loadedFile = Path.GetFileName(path);
+            loadedFile = Path.GetFileName(path); loadedPath = Path.GetFullPath(path);
             status = "보정 파일 " + loadedFile + " (카메라 " + rig.Count + "대)";
             Debug.Log("[폰 3D] " + status + "\n" + path);
             return rig.Count >= 2;
