@@ -43,6 +43,14 @@
 - `/api/livekit/token`은 로그인 없이 누구나 받는 **개발용**(Sandbox_C 시험). 실제 앱 흐름은 아래 "로그인 · 레슨 방"의 입장
 - Unity: Sandbox_C 연결 테스트 화면 오른쪽 아래 "앱 서버에서 토큰 받기" 패널
 
+## Railway에 올린 서버 (다른 노트북·전시용, 결정 0024)
+- 주소: https://app-server-production-2644e361.up.railway.app
+- 살아 있는지 확인: 위 주소 + `/actuator/health` → `{"status":"UP"}`
+- 이 서버가 주는 LiveKit은 LiveKit Cloud(WEIV_01)다
+- 노트북 앱 로그인 화면의 서버 주소에 이 주소를 넣는다
+- LiveKit 키·시크릿은 Railway 화면의 Variables(환경 변수)에만 넣는다. 채팅·git에 붙여 넣지 않는다
+- 인터넷이 안 되면: 노트북에서 서버(8081)와 로컬 LiveKit을 켜고 같은 와이파이로 쓴다 (위 "앱 서버 켜기", 아래 "로컬 LiveKit 서버")
+
 ## 로컬 LiveKit 서버 (개발용, 0원)
 LiveKit Cloud 무료 한도를 아끼려고 개발 테스트는 내 노트북에서 서버를 직접 켠다.
 
