@@ -1,4 +1,4 @@
-// Desktop.unity (노트북 앱 본 씬, 주인 C) 에 입장 준비 화면(#142) + 레슨 룸(#41)을 코드로 놓는다 — 손으로 배치하지 않는다.
+// Desktop.unity (노트북 앱 본 씬, 주인 C) 에 로그인(#48) + 입장 준비 화면(#142) + 레슨 룸(#41)을 코드로 놓는다 — 손으로 배치하지 않는다.
 //   - UI: UIDocument + EntryScreens(① 연결 ② 미리보기) + LessonRoomScreen(③ 레슨 룸) + LessonLiveKit(방 연결)
 //         (모양: App/UI/Entry/EntryScreens.uxml, Theme/WeivTheme.uss)
 //   - PhoneConnect: B 수신기(PhoneReceiverView) + 연결 로직(PhoneConnectPanel, #116)
@@ -35,7 +35,7 @@ namespace Touching.App.Editor
         const string NameStage = "3D 무대 (LessonStage)";
         static readonly Vector3 CharPos = new Vector3(100f, 0f, 0f);   // 메인 화면에 안 보이게 멀리
 
-        [MenuItem("Touching/개발 (C)/Desktop 씬에 입장 준비 · 레슨 룸 만들기 (#142 · #41)", priority = 230)]
+        [MenuItem("Touching/개발 (C)/Desktop 씬에 로그인 · 입장 준비 · 레슨 룸 만들기 (#48 · #142 · #41)", priority = 230)]
         public static void Setup()
         {
             if (EditorApplication.isPlaying) { EditorUtility.DisplayDialog("#142", "Play 를 먼저 끄세요.", "확인"); return; }
@@ -112,6 +112,12 @@ namespace Touching.App.Editor
             // 레슨 룸 (#41)
             var link = ui.AddComponent<LessonLiveKit>();
             if (stage != null) { link.myAvatar = stage.myAvatar; link.peerAvatar = stage.peerAvatar; }
+            // 로그인 · 가입 (#48): 화면 파일의 screen-login 을 맡는다
+            var login = ui.AddComponent<LoginScreen>();
+            var gso = new SerializedObject(login);
+            gso.FindProperty("entry").objectReferenceValue = entry;
+            gso.ApplyModifiedPropertiesWithoutUndo();
+
             var lesson = ui.AddComponent<LessonRoomScreen>();
             var lso = new SerializedObject(lesson);
             lso.FindProperty("entry").objectReferenceValue = entry;

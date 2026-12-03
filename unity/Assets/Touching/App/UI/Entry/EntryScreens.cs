@@ -28,14 +28,14 @@ namespace Touching.App.UI
 
         /// <summary>"레슨 룸 입장"을 눌렀을 때</summary>
         public event Action EnterLessonRequested;
-        /// <summary>화면이 바뀔 때: "connect" · "preview" · "lesson"</summary>
+        /// <summary>화면이 바뀔 때: "login" · "connect" · "preview" · "lesson"</summary>
         public event Action<string> ScreenShown;
         /// <summary>지금 보이는 화면: "connect" · "preview" · "lesson"</summary>
         public string Current { get; private set; } = "connect";
 
         static readonly int[] Cams = { 1, 2, 3 };
 
-        VisualElement _connect, _preview, _lesson;
+        VisualElement _login, _connect, _preview, _lesson;
         Label _address, _code, _previewStatus, _charHint, _connectHint, _charCount;
         VisualElement _qr;          // QR 그림 칸 (#172)
         Label _qrTitle, _qrDesc;
@@ -81,6 +81,9 @@ namespace Touching.App.UI
             var root = GetComponent<UIDocument>().rootVisualElement;
             EntryBackground.Build(root.Q("glow-layer"));
 
+            _login = root.Q("screen-login");
+            // 예전에 만든 Desktop 씬에는 LoginScreen이 없다 → 씬을 다시 만들지 않아도 로그인 화면이 동작하게 붙인다
+            if (_login != null && GetComponent<LoginScreen>() == null) gameObject.AddComponent<LoginScreen>();
             _connect = root.Q("screen-connect");
             _preview = root.Q("screen-preview");
             _lesson = root.Q("screen-lesson");
@@ -123,7 +126,8 @@ namespace Touching.App.UI
             if (back != null) back.clicked += () => Show(_preview);
 
             SetupCharacterRender();
-            Show(_connect);
+            // 로그인 화면(#48)이 있으면 거기서 시작한다. LoginScreen이 로그인을 확인하면 ShowScreen("connect")로 넘긴다
+            Show(_login != null ? _login : _connect);
             OnCodeChanged(connect != null ? connect.ConfirmCode : "----");
             _nextRefresh = 0;
         }
@@ -154,12 +158,19 @@ namespace Touching.App.UI
             return ui;
         }
 
+        /// <summary>화면 바꾸기: "login" · "connect" · "preview" · "lesson"</summary>
+        public void ShowScreen(string name)
+        {
+            Show(name == "login" && _login != null ? _login : name == "preview" ? _preview : name == "lesson" && _lesson != null ? _lesson : _connect);
+        }
+
         void Show(VisualElement screen)
         {
+            _login?.EnableInClassList("screen--hidden", screen != _login);
             _connect.EnableInClassList("screen--hidden", screen != _connect);
             _preview.EnableInClassList("screen--hidden", screen != _preview);
             _lesson?.EnableInClassList("screen--hidden", screen != _lesson);
-            Current = screen == _lesson ? "lesson" : screen == _preview ? "preview" : "connect";
+            Current = screen == _login ? "login" : screen == _lesson ? "lesson" : screen == _preview ? "preview" : "connect";
             ScreenShown?.Invoke(Current);
         }
 
