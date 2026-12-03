@@ -87,6 +87,8 @@ namespace Touching.View
 
         [Header("상태 (읽기 전용)")]
         public string status = "대기";
+        [Tooltip("자세한 상태 (보정 파일 이름 · fps 등, 개발용). 화면에는 status를 쓴다")]
+        public string statusDetail = "대기";
 
         /// <summary>3D 칸 그림</summary>
         public RenderTexture Texture => texture;
@@ -632,13 +634,24 @@ namespace Touching.View
             {
                 var rx = Receiver();
                 bool replay = rx != null && rx.Receiver != null && rx.Receiver.Replaying;
-                status = replay
+                statusDetail = replay
                     ? string.Format("녹화 재생 (폰이 아니라 녹화 파일) · {0} · 카메라 {1}대 · {2:0}fps{3}", System.IO.Path.GetFileName(rx.Receiver.ReplayPath), mocap.cameras, mocap.fps, replayNote)
                     : string.Format("진짜 3D (폰 3대) · {0} · 카메라 {1}대 · {2:0}fps", mocap.status, mocap.cameras, mocap.fps);
+                status = replay ? "녹화 재생 (폰 대신 녹화 파일)" + replayNote : ShortMocapStatus();
             }
             else if (current == Source.Dance && dance != null)
-                status = dance.IsLoaded ? "영상에서 뽑은 춤 (카메라 1대 추정)" : dance.status;
-            else status = "대기";
+                statusDetail = status = dance.IsLoaded ? "영상에서 뽑은 춤 (카메라 1대 추정)" : dance.status;
+            else statusDetail = status = "대기";
+        }
+
+        // 화면에 보여 줄 짧은 상태 (12/4): 보정 파일 이름 · fps 같은 개발용 값은 statusDetail에만
+        string ShortMocapStatus()
+        {
+            string s = mocap.status ?? "";
+            if (s.StartsWith("보정 파일 없음") || s.StartsWith("보정 파일을 못 읽음")) return "카메라 위치를 먼저 맞춰 주세요";
+            if (s.StartsWith("카메라가 1대뿐")) return "폰이 1대뿐이에요 (2대 이상 필요)";
+            if (mocap.cameras <= 0 || mocap.fps <= 0.5f) return "폰을 기다리는 중";
+            return "폰 " + mocap.cameras + "대 · 실시간";
         }
 
         void LateUpdate()
