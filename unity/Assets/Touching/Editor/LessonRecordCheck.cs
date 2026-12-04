@@ -43,7 +43,7 @@ namespace Touching.EditorTools
             return new Vector2((vp.x + v.x * vp.width) * Screen.width, (vp.y + v.y * vp.height) * Screen.height);
         }
 
-        // 화면에서 끌기 (LessonStage.BeginPinDrag · DragPin · EndPinDrag): 수강생 캐릭터의 오른손목을 잡아 팔꿈치 바로 위(화면 위쪽)로 끈다
+        // 화면에서 끌기 (LessonStage.BeginPinDrag · DragPin · EndPinDrag): 수강생 캐릭터의 오른손목을 잡아 팔꿈치 바로 위(화면 위쪽)로 끈다 → 손목이 그 자리로 (팔 전체 IK)
         static void DragCheck()
         {
             var cam = teacher.viewCamera;
@@ -170,7 +170,7 @@ namespace Touching.EditorTools
                     Next(); return;
                 case 5:
                     if (dt < 1.0f) return;
-                    Check(teacher.peerAvatar.IsRecorded && !teacher.myAvatar.IsRecorded, "강사 화면: 상대는 녹화, 나는 지금 춤");
+                    Check(teacher.peerAvatar.IsRecorded && teacher.myAvatar.IsRecorded, "강사 화면: 상대도 나도 녹화 (멈춤 · 0.5×가 둘 다에)");
                     Check(student.InCheckpoint && sr.Viewing.Number == 1 && student.peerAvatar.IsRecorded, "신호: 수강생 쪽도 1번을 봄");
                     Check(Mathf.Abs(tr.Position - sr.Position) < 0.35f, $"보는 자리가 비슷함 (강사 {tr.Position:0.00} · 수강생 {sr.Position:0.00}초)");
                     {
@@ -218,8 +218,11 @@ namespace Touching.EditorTools
                         // 리타게팅: 놓은 뒤 화면의 수강생 캐릭터 오른손목이 팔꿈치 바로 위로 와 있어야 한다
                         // 화면에서 보면: 팔꿈치 → 손목 방향 = 팔꿈치 → 놓은 마우스 자리
                         bool okE = teacher.JointPosition(true, Joints17.RElbow, out Vector3 e2), okW = teacher.JointPosition(true, Joints17.RWrist, out Vector3 w2);
-                        float cos = okE && okW ? Vector2.Dot((StagePx(w2) - StagePx(e2)).normalized, (dragMouse - StagePx(e2)).normalized) : 0f;
-                        Check(cos > 0.97f, $"핀 끌기: 리타게팅된 캐릭터 오른팔이 화면에서 마우스 쪽을 가리킴 (cos {cos:0.000})");
+                        // 12/4: 손목을 잡으면 팔 전체가 따라간다(뼈 두 개 IK) → 손목 자체가 놓은 마우스 자리에 와야 한다
+                        float miss = okE && okW ? (StagePx(w2) - dragMouse).magnitude : 999f;
+                        float reach = okE && okW ? (StagePx(w2) - StagePx(e2)).magnitude : 0f;
+                        Check(miss < Mathf.Max(6f, reach * 0.15f), $"핀 끌기: 리타게팅된 캐릭터 오른손목이 놓은 마우스 자리에 옴 ({miss:0.0}px 차이, 아래팔 {reach:0}px)");
+                        Check(tr.ActivePin != null && tr.ActivePin.Has(Joints17.RElbow), "핀 끌기: 손목을 끌면 팔꿈치도 같이 옮겨짐 (팔 전체)");
                         var sp = sr.Find(1);
                         Check(sp != null && sp.Pins.Count == 1 && sr.ActivePin != null && sr.ActivePin.Has(Joints17.RWrist), "핀 끌기: 수강생 쪽 핀에도 오른손목이 들어감");
                         Check(student.peerAvatar.IsRecorded && sr.ActivePin != null, "수강생 화면: 멈춘 동안 회색 캐릭터에 잡아 준 자세");

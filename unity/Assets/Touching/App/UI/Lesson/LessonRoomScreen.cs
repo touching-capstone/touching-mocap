@@ -4,7 +4,7 @@
 //          = 앱 서버 /api/rooms/{code}/join → 역할(방을 만든 계정 = 강사) + LiveKit 입장권 → LessonLiveKit.Join → 레슨 룸
 // 레슨 룸 (결정 0020 · 0023)
 //   - 실시간: 둘이 춘다. 강사 = "체크포인트 시작 ~ 정지" → 오른쪽 목록. "다른 곳 표시" = 뼈 방향이 다른 곳을 빨갛게 (실시간에서도)
-//   - 체크포인트 보기: 그 구간을 되풀이 (상대는 녹화, 나는 지금 춤). 멈춤 · 2초 · 0.5× · 구간 정하기. 다른 곳은 늘 계산
+//   - 체크포인트 보기: 그 구간을 되풀이 (나와 상대 모두 녹화 — 멈춤 · 0.5×가 둘 다에). 멈춤 · 2초 · 0.5× · 구간 정하기. 다른 곳은 늘 계산
 //     강사가 조작하면 레슨 신호로 수강생 화면도 같이 움직인다 (수강생은 방 안에서 따라가기만)
 //   - 3D 칸 클릭 = 관절 가리키기 (강사, 상대 화면에도). 거울 모드 = 내 화면만 좌우 뒤집기
 //   - 영상통화: 상대 영상 + 내 영상, 방 안에서 마이크 · 영상 켜고 끄기, 상대가 끈 것도 보인다. ↗ = 영상을 크게
@@ -538,7 +538,7 @@ namespace Touching.App.UI
                 _markNote.text = r.IsMarking ? $"남기는 중 {r.MarkingSeconds:0.0}초 · 정지를 누르면 오른쪽에 떠요"
                     : Connected && !r.IsRecording ? "동작 기록이 꺼져 있어요 (설정)" : "시작 ~ 정지 사이가 체크포인트로 남아요";
             if (_stageTitle != null)
-                _stageTitle.text = take ? $"체크포인트 {r.Viewing.Number} 보기 · {(_teacher ? "수강생 녹화" : "강사 시범")} + 지금 내 춤" : r.IsMarking ? $"● 실시간 · 체크포인트 {r.MarkingNumber} 남기는 중" : "● 실시간";
+                _stageTitle.text = take ? $"체크포인트 {r.Viewing.Number} 보기 · {(_teacher ? "수강생" : "강사 시범")} + 나 · 둘 다 녹화" : r.IsMarking ? $"● 실시간 · 체크포인트 {r.MarkingNumber} 남기는 중" : "● 실시간";
 
             // 체크포인트 보기 막대
             if (take)
@@ -573,7 +573,7 @@ namespace Touching.App.UI
                 _stageBadge.text = (take ? $"체크포인트 {r.Viewing.Number} · {r.Loops + 1}번째 바퀴" + (r.Speed < 0.99f ? " · 0.5×" : "") + (r.Playing ? "" : " · 멈춤") : stage.status) + (_mirror ? " · 거울" : "");
             if (_legendPeerText != null)
                 _legendPeerText.text = pinShown ? (_teacher ? "수강생 · 잡아 준 자세" : "강사가 잡아 준 자세") : (_teacher ? "수강생" : "강사") + (take ? " (녹화)" : "");
-            if (_legendMeText != null) _legendMeText.text = take ? "나 (지금 춤)" : "나";
+            if (_legendMeText != null) _legendMeText.text = take ? "나 (녹화)" : "나";
 
             // 수강생 "통과": 빨간 곳 없이 한 바퀴 → 알림 + 목록에 표시
             if (take && !_teacher && r.CleanLoops > _lastClean && r.CleanLoops > 0 && _passed.Add(r.Viewing.Number))

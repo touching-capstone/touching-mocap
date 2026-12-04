@@ -189,7 +189,10 @@ namespace Touching.View
         /// 3D 칸의 이 자리(화면 좌표: 픽셀, 왼쪽 아래 0,0)에서 가장 가까운 관절을 찾는다. pickRadiusPx 안에 없으면 false.
         /// 드래그(돌려 보기)와 구분은 부르는 쪽이 한다 — 누른 자리에서 거의 안 움직이고 뗐을 때만 부른다
         /// </summary>
-        public bool PickJoint(Vector2 screenPos, out bool onPeer, out int joint)
+        public bool PickJoint(Vector2 screenPos, out bool onPeer, out int joint) => PickJoint(screenPos, out onPeer, out joint, false);
+
+        /// <summary>peerOnly = 상대 캐릭터의 관절만 찾는다 (핀 잡기: 겹쳐 보기에서 내 관절이 위에 겹쳐 있어도 수강생 것을 잡게)</summary>
+        public bool PickJoint(Vector2 screenPos, out bool onPeer, out int joint, bool peerOnly)
         {
             onPeer = false; joint = -1;
             if (viewCamera == null) return false;
@@ -201,6 +204,7 @@ namespace Touching.View
             for (int who = 0; who < 2; who++)
             {
                 if (who == 1 && !peerShown) continue;
+                if (who == 0 && peerOnly) continue;
                 for (int j = 0; j < Joints17.Count; j++)
                 {
                     if (!JointPosition(who == 1, j, out Vector3 w)) continue;
@@ -231,7 +235,7 @@ namespace Touching.View
         public bool BeginPinDrag(Vector2 screenPos)
         {
             pinJoint = -1;
-            if (!CanGrabPin || !PickJoint(screenPos, out bool onPeer, out int joint) || !onPeer || !Pin.Movable(joint)) return false;
+            if (!CanGrabPin || !PickJoint(screenPos, out bool onPeer, out int joint, true) || !onPeer || !Pin.Movable(joint)) return false;
             pinJoint = joint;
             pinNextMove = 0f;
             return true;
@@ -259,11 +263,53 @@ namespace Touching.View
             var ray = viewCamera.ViewportPointToRay(new Vector3((screenPos.x - vp.x * Screen.width) / pw, (screenPos.y - vp.y * Screen.height) / ph, 0f));
             var plane = new Plane(-viewCamera.transform.forward, j);
             if (!plane.Raycast(ray, out float t)) return;
-            Vector3 dir = ray.GetPoint(t) - p;
+            Vector3 target = ray.GetPoint(t);
+
+            // 손목 · 발목을 잡으면 팔 · 다리 전체가 따라간다 (뼈 두 개 IK): 끝이 마우스 자리에 오도록 팔꿈치 · 무릎 자리를 푼다.
+            // 12/4 노트북 2대 시험: 손목만 돌면 팔꿈치가 그대로라 "들어 올리기"가 안 됐다
+            bool end = pinJoint == Joints17.LWrist || pinJoint == Joints17.RWrist || pinJoint == Joints17.LAnkle || pinJoint == Joints17.RAnkle;
+            int root = Joints17.Parent[parent];
+            if (end && JointPosition(true, root, out Vector3 s) && SolveTwoBone(s, p, j, target, out Vector3 mid, out Vector3 tip))
+            {
+                record.MovePinToward(parent, ToData(mid - s));
+                record.MovePinToward(pinJoint, ToData(tip - mid));
+                return;
+            }
+            Vector3 dir = target - p;
             if (dir.sqrMagnitude < 1e-6f) return;
-            var data = new Vector3(dir.x, dir.y, -dir.z);           // 데이터는 오른손 좌표계 (Unity z 반대)
-            if (peerAvatar.mirror) data.x = -data.x;                // 거울 모드: 캐릭터는 좌우를 뒤집어 보인다
-            record.MovePinToward(pinJoint, data);
+            record.MovePinToward(pinJoint, ToData(dir));
+        }
+
+        // 화면(월드) 방향 → 데이터 방향: 데이터는 오른손 좌표계 (Unity z 반대), 거울 모드면 캐릭터가 좌우를 뒤집어 보인다
+        Vector3 ToData(Vector3 dir)
+        {
+            var data = new Vector3(dir.x, dir.y, -dir.z);
+            if (peerAvatar != null && peerAvatar.mirror) data.x = -data.x;
+            return data;
+        }
+
+        /// <summary>
+        /// 뼈 두 개(뿌리 s → 가운데 m → 끝 e)의 끝을 target에 놓는 가운데 자리. 뼈 길이는 그대로, 굽는 쪽은 지금 굽은 쪽.
+        /// 닿지 않으면 그 방향으로 쭉 편다. 쭉 펴져 있어 굽는 쪽을 모르면 카메라 쪽으로 굽힌다
+        /// </summary>
+        bool SolveTwoBone(Vector3 s, Vector3 m, Vector3 e, Vector3 target, out Vector3 mid, out Vector3 tip)
+        {
+            mid = m; tip = e;
+            float a = (m - s).magnitude, b = (e - m).magnitude;
+            Vector3 st = target - s;
+            float d = st.magnitude;
+            if (a < 1e-4f || b < 1e-4f || d < 1e-4f) return false;
+            Vector3 dirT = st / d;
+            d = Mathf.Clamp(d, Mathf.Abs(a - b) + 1e-3f, a + b - 1e-4f);
+            Vector3 bend = Vector3.ProjectOnPlane(m - s, dirT);
+            if (bend.sqrMagnitude < 1e-6f) bend = Vector3.ProjectOnPlane(viewCamera != null ? -viewCamera.transform.forward : Vector3.forward, dirT);
+            if (bend.sqrMagnitude < 1e-6f) return false;
+            bend.Normalize();
+            float along = (a * a - b * b + d * d) / (2f * d);
+            float h = Mathf.Sqrt(Mathf.Max(0f, a * a - along * along));
+            mid = s + dirT * along + bend * h;
+            tip = s + dirT * d;
+            return true;
         }
 
         /// <summary>캐릭터의 그 관절이 지금 있는 자리 (월드). 캐릭터가 Humanoid가 아니면 false</summary>

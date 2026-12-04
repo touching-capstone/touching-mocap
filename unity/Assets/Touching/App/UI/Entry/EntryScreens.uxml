@@ -371,7 +371,7 @@
                     <!-- 체크포인트 목록 -->
                     <ui:VisualElement name="takes-card" class="card takes-card">
                         <ui:VisualElement class="row row--between"><ui:Label text="체크포인트" class="bold" /><ui:Label name="take-count" text="" class="sub" /></ui:VisualElement>
-                        <ui:Label text="내가 시작 ~ 정지로 남긴 것만 떠요. 고르면 그 구간을 틀어 놓고 같이 추면서 자세히 볼 수 있어요" class="sub only-teacher take-desc" />
+                        <ui:Label text="내가 시작 ~ 정지로 남긴 것만 떠요. 고르면 그 구간의 나와 수강생을 다시 틀어 멈추고 느리게 자세히 볼 수 있어요" class="sub only-teacher take-desc" />
                         <ui:Label text="강사가 남긴 부분이에요. 고르면 강사 시범을 겹쳐 놓고 빨간 곳이 없어질 때까지 반복해요" class="sub only-student take-desc" />
                         <ui:ScrollView name="take-list" class="takes" vertical-scroller-visibility="Hidden" horizontal-scroller-visibility="Hidden" />
                     </ui:VisualElement>

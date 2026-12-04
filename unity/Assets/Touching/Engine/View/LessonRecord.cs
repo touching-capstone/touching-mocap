@@ -2,7 +2,7 @@
 //
 // 1) 수업 기록: Begin()부터 End()까지 내 동작과 상대 동작을 파일 두 개로 쌓는다 (관절 좌표만, me.tpl · peer.tpl)
 // 2) 체크포인트: StartCheckpoint() ~ StopCheckpoint() 사이가 목록에 남는다. 기록 파일의 구간만 가리킨다
-// 3) 체크포인트 보기: View(번호) → 그 구간을 되풀이한다. 상대는 녹화, 나는 지금 추는 춤 (myRecorded = true면 나도 녹화)
+// 3) 체크포인트 보기: View(번호) → 그 구간을 되풀이한다. 나와 상대 모두 녹화 → 멈춤 · 0.5×가 둘 다에 걸린다 (12/4 시험 뒤 바꿈. myRecorded = false면 나는 지금 추는 춤)
 // 4) 다른 곳: 수강생 자세와 강사 자세에서 뼈 방향이 diffThresholdDeg 넘게 다른 뼈 → DiffMask (누가 수강생인지는 teacher로 정한다)
 // 5) 핀: 보는 중에 멈추고 MovePin(관절, 자리) · MovePinToward(관절, 방향) → 그 순간의 "바른 자세". 수강생 쪽에서는 그 관절만 핀과 비교한다
 //    멈춰 있으면 잡아 준 자세를 상대 캐릭터에 보인다 (강사 = 수강생 캐릭터가 그 자세로, 수강생 = 강사 캐릭터 자리에 내 자세 + 핀)
@@ -31,8 +31,8 @@ namespace Touching.View
         [Header("체크포인트")]
         [Tooltip("이보다 짧으면 남기지 않는다 (잘못 누른 것)")]
         public float minCheckpointSec = 2f;
-        [Tooltip("보는 중에 나도 녹화로 보인다 (끄면 나는 지금 추는 춤)")]
-        public bool myRecorded = false;
+        [Tooltip("보는 중에 나도 녹화로 보인다 (끄면 나는 지금 추는 춤). 12/4 노트북 2대 시험: 멈췄는데 나만 계속 움직이는 게 헷갈려서 켬")]
+        public bool myRecorded = true;
 
         [Header("다른 곳")]
         [Tooltip("체크포인트를 보는 중에는 항상 계산한다. 실시간에서도 계산하려면 켠다")]
