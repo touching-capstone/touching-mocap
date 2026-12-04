@@ -5,7 +5,8 @@
 //   2. (켜면) 내 웹캠 · 마이크를 방에 올린다. 상대 영상은 RemoteVideo로 꺼내 화면이 그리고, 음성은 스피커로
 //   3. 내 캐릭터(myAvatar)에 새 자세가 오면 PoseCodec 222바이트로 보내고(손실 허용), 받은 자세는 상대 캐릭터(peerAvatar)에 넣는다
 //   4. 레슨 신호(멈춤 · 되감기 · 가리키기, 결정 0020): 토픽 "lesson", 확실히 도착하는 전송. SendLesson으로 보내고,
-//      받은 것은 가장 새 것 하나만 남겨 두었다가 화면이 메인 스레드에서 TryTakeLesson으로 가져간다
+//      받은 것은 가장 새 것 하나만 남겨 두었다가 화면이 메인 스레드에서 TryTakeLesson으로 가져간다.
+//      핀(강사가 잡아 올린 자세, 결정 0023)도 같은 토픽: 무대(stage)의 기록이 만든 것을 강사가 보내고, 받은 쪽은 무대에 넣는다
 //   5. 채팅: 토픽 "chat", 확실히 도착하는 전송. 글자(UTF-8)만 보내고, 보낸 사람 이름은 LiveKit 참가자 이름(화면 이름)을 쓴다.
 //      받은 글은 줄에 쌓아 두었다가 화면이 메인 스레드에서 TryTakeChat으로 하나씩 가져간다. 저장하지 않는다
 // 화면(LessonRoomScreen)은 Join · Leave를 부르고 Status · 숫자 · 영상을 읽기만 한다.
@@ -18,6 +19,7 @@ using LiveKit;
 using LiveKit.Proto;
 using Touching.Core;
 using Touching.Remote;
+using Touching.View;
 using UnityEngine;
 using RoomOptions = LiveKit.RoomOptions;
 
@@ -31,6 +33,8 @@ namespace Touching.App.Lesson
         [Tooltip("상대 캐릭터. 받은 자세를 여기에 넣는다 (3D 무대의 peerAvatar)")]
         public RemoteAvatar peerAvatar;
         public bool sendPose = true;
+        [Tooltip("3D 무대. 넣으면 레슨 신호 · 핀을 주고받는다 (무대의 teacher가 켜져 있을 때만 보낸다)")]
+        public LessonStage stage;
 
         [Header("내 장치")]
         public bool publishCamera = true;
@@ -98,6 +102,8 @@ namespace Touching.App.Lesson
         readonly PoseFrame _sendFrame = new PoseFrame();
         readonly byte[] _poseBuf = new byte[PoseCodec.Size];
         ushort _poseSeq;
+        readonly Queue<byte[]> _pinIn = new Queue<byte[]>(), _pinOut = new Queue<byte[]>();   // 핀: 받은 것은 메인 스레드에서 무대에 넣는다
+        LessonRecord _pinSource;
         int _lastSrcSeq = -1;
 
         // 받은 레슨 신호: 다른 스레드에서 올 수 있어 잠가 두고, 가장 새 것 하나만 남긴다
@@ -249,6 +255,28 @@ namespace Touching.App.Lesson
         }
 
         // 내 캐릭터에 새 자세가 적용되면(LateUpdate = 모든 Update 뒤) 222바이트로 보낸다. 새 자세가 없으면 보내지 않는다
+        // 핀: 받은 것을 무대에 넣고, 내가 강사면 보낸다 (레슨 신호는 화면이 SendLesson · TryTakeLesson으로 주고받는다)
+        void Update()
+        {
+            if (stage == null || stage.Record == null) return;
+            if (_pinSource != stage.Record)
+            {
+                if (_pinSource != null) _pinSource.OnPinPacket -= QueuePin;
+                _pinSource = stage.Record;
+                _pinSource.OnPinPacket += QueuePin;
+            }
+            while (true)
+            {
+                byte[] d;
+                lock (_pinIn) { if (_pinIn.Count == 0) break; d = _pinIn.Dequeue(); }
+                if (!stage.teacher && stage.Record.ApplyPinPacket(d, d.Length)) LessonRecv++;   // 강사는 받지 않는다
+            }
+            if (!_connected || _lost || !stage.teacher) { _pinOut.Clear(); return; }
+            while (_pinOut.Count > 0) { _room.LocalParticipant.PublishData(_pinOut.Dequeue(), reliable: true, topic: LessonTopic); LessonSent++; }
+        }
+
+        void QueuePin(byte[] packet) { if (packet != null) _pinOut.Enqueue(packet); }
+
         void LateUpdate()
         {
             if (!_connected || _lost || !sendPose || myAvatar == null) return;
@@ -325,7 +353,10 @@ namespace Touching.App.Lesson
             }
             if (topic == LessonTopic)
             {
-                if (data == null || data.Length < LessonSignalCodec.Size) return;
+                if (data == null || data.Length == 0) return;
+                // 핀(결정 0023)은 같은 토픽으로 온다 → 첫 바이트로 나눠 줄에 쌓고, 강사가 아니면 메인 스레드에서 무대에 넣는다
+                if (data[0] == PinCodec.Magic) { lock (_pinIn) { if (_pinIn.Count < 64) _pinIn.Enqueue((byte[])data.Clone()); } return; }
+                if (data.Length < LessonSignalCodec.Size) return;
                 lock (_lessonLock) { Buffer.BlockCopy(data, 0, _lessonBuf, 0, LessonSignalCodec.Size); _lessonWaiting = true; }
                 LessonRecv++;
                 return;
