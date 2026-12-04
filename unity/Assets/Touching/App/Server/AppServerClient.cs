@@ -30,10 +30,12 @@ namespace Touching.App.Server
 
     public static class AppServerClient
     {
-        const string KeyServer = "Touching.App.Lesson.Server";   // 레슨 룸 방 연결 칸과 같은 값
+        // 12/4: 앱 서버를 인터넷(Railway)에 올렸다 → 기본 주소로 쓰고, 예전에 칸에 쳐 둔 노트북 주소는 쓰지 않도록 저장 이름을 바꿨다
+        const string KeyServer = "Touching.App.Server.Url2";
         const string KeyToken = "Touching.App.Auth.Token";
         const string KeyUser = "Touching.App.Auth.User";
-        public const string DefaultServer = "http://127.0.0.1:8080";
+        /// <summary>인터넷에 올린 앱 서버 (Railway, 12/4). LiveKit Cloud 입장권을 준다 → 서로 다른 와이파이끼리도 된다</summary>
+        public const string DefaultServer = "https://app-server-production-2644e361.up.railway.app";
 
         static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(6) };
 

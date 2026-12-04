@@ -17,6 +17,8 @@ namespace Touching.App.UI
         [SerializeField] EntryScreens entry;
         [Tooltip("\"로그인 없이 (개발용)\" 단추를 보인다. 전시에서는 끈다 (체험객이 누르면 로그인 흐름을 벗어난다, 12/4). 개발할 때만 Inspector에서 켠다")]
         [SerializeField] bool showDevLogin;
+        [Tooltip("앱 서버 주소 칸을 보인다. 기본은 숨김 = 인터넷 앱 서버(AppServerClient.DefaultServer)로 바로 간다 (12/4). 맥에서 서버를 켜고 시험할 때만 켠다")]
+        [SerializeField] bool showServerField;
 
         TextField _user, _pass, _server;
         Label _title, _desc, _message;
@@ -39,6 +41,8 @@ namespace Touching.App.UI
             _switch = root.Q<Button>("login-switch");
 
             _server.SetValueWithoutNotify(AppServerClient.ServerUrl);
+            var serverBox = root.Q("login-server-box");
+            if (serverBox != null) serverBox.style.display = showServerField ? DisplayStyle.Flex : DisplayStyle.None;
             _user.SetValueWithoutNotify(AppServerClient.Username);
             _go.clicked += Submit;
             _switch.clicked += () => SetSignup(!_signup);
@@ -48,7 +52,7 @@ namespace Touching.App.UI
             {
                 SaveServer();
                 AppServerClient.Forget();   // 로그인 없이 = 개발용 입장권. 레슨 룸이 이것을 보고 칸을 바꾼다
-                entry?.ShowScreen("connect");
+                entry?.ShowScreen("home");
             };
             // 비밀번호 칸에서 Enter = 로그인
             _pass.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) Submit(); }, TrickleDown.TrickleDown);
@@ -67,7 +71,7 @@ namespace Touching.App.UI
             StartCoroutine(AppServerClient.Me(r =>
             {
                 _busy = false;
-                if (r.Ok) { _message.text = ""; entry?.ShowScreen("connect"); }
+                if (r.Ok) { _message.text = ""; entry?.ShowScreen("home"); }
                 else _message.text = r.Status == 401 ? "로그인이 만료됐어요. 다시 로그인해 주세요" : r.Error;
             }));
         }
@@ -130,7 +134,7 @@ namespace Touching.App.UI
                     _pass.SetValueWithoutNotify("");   // 비밀번호는 화면에도 남기지 않는다
                     _message.text = "";
                     SetSignup(false);
-                    entry?.ShowScreen("connect");
+                    entry?.ShowScreen("home");
                 }
                 else _message.text = r.Error;
             });

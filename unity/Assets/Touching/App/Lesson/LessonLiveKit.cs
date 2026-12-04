@@ -82,6 +82,44 @@ namespace Touching.App.Lesson
             get { foreach (var t in _remoteTextures.Values) if (t != null) return t; return null; }
         }
 
+        // ───── 방 안에서 마이크 · 영상 켜고 끄기 (12/4 레슨 룸 단추). 방에 들어올 때 올린 것만 켜고 끌 수 있다 ─────
+        /// <summary>마이크를 방에 올렸나 (들어올 때 켜져 있었나)</summary>
+        public bool HasMic => _micTrack != null;
+        public bool HasCam => _camTrack != null;
+        /// <summary>내 마이크 · 영상이 지금 상대에게 가는 중인가</summary>
+        public bool MicOn => _micTrack != null && !_micMuted;
+        public bool CamOn => _camTrack != null && !_camMuted;
+        bool _micMuted, _camMuted;
+
+        public void SetMicOn(bool on)
+        {
+            if (_micTrack == null) return;
+            _micMuted = !on;
+            try { ((ILocalTrack)_micTrack).SetMute(!on); } catch (Exception e) { Debug.LogWarning("[레슨 룸] 마이크 끄기 실패: " + e.Message); }
+        }
+
+        public void SetCamOn(bool on)
+        {
+            if (_camTrack == null) return;
+            _camMuted = !on;
+            try { ((ILocalTrack)_camTrack).SetMute(!on); } catch (Exception e) { Debug.LogWarning("[레슨 룸] 영상 끄기 실패: " + e.Message); }
+        }
+
+        /// <summary>상대 마이크 · 영상 상태: 1 켜짐 · 0 꺼짐 · -1 안 올림(또는 상대 없음)</summary>
+        public int PeerMic => PeerTrack(TrackKind.KindAudio);
+        public int PeerCam => PeerTrack(TrackKind.KindVideo);
+
+        int PeerTrack(TrackKind kind)
+        {
+            if (!_connected) return -1;
+            foreach (var p in _room.RemoteParticipants.Values)
+            {
+                foreach (var pub in p.Tracks.Values) if (pub.Kind == kind) return pub.Muted ? 0 : 1;
+                return -1;
+            }
+            return -1;
+        }
+
         Room _room;
         bool _connected;   // _room은 연결 시도 중에도 null이 아니다. 연결이 끝나야 LocalParticipant를 쓸 수 있다
         bool _lost;        // 서버와 끊김 → 보내지 않는다
@@ -373,7 +411,7 @@ namespace Touching.App.Lesson
             if (_webCam != null) { _webCam.Stop(); _webCam = null; }
             if (_micSource != null) { _micSource.Stop(); _micSource.Dispose(); _micSource = null; }
             if (_micObject != null) { Destroy(_micObject); _micObject = null; }
-            _camTrack = null; _micTrack = null;
+            _camTrack = null; _micTrack = null; _micMuted = _camMuted = false;
 
             foreach (var v in _remoteVideo.Values) { v.Stop(); v.Dispose(); }
             _remoteVideo.Clear(); _remoteTextures.Clear();
