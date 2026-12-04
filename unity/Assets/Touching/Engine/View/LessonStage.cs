@@ -828,6 +828,129 @@ namespace Touching.View
         {
             if (focus != null) focus.position = FocusPoint();
             UpdateMarker();
+            UpdateBodyMarks();
+        }
+
+        // ───── 수강생 몸에 그리는 표시 (12/4 노트북 2대 시험 뒤) ─────
+        // 1) 다른 곳: 강사와 뼈 방향이 다른 뼈를 빨간 막대로 덮는다 (예전엔 막대 인형만 칠해서 사람 모양 캐릭터에는 안 보였다)
+        // 2) 핀 "옮기기 전": 멈춰서 핀을 보는 동안, 옮긴 팔 · 다리의 원래 자리를 흰 막대 + 점으로 (지금 캐릭터는 잡아 준 자세)
+        //    원래 자리 = 옮기지 않은 조상 관절(어깨 · 골반)에서 녹화의 뼈 방향 × 캐릭터 뼈 길이로 이어 간다 (리타게팅과 같은 방향 변환)
+        [Header("수강생 몸 표시")]
+        public Color diffColor = new Color32(0xFF, 0x3B, 0x3B, 0xFF);
+        public float diffRadius = 0.05f;
+        public Color beforeColor = new Color(1f, 1f, 1f, 1f);
+        public float beforeRadius = 0.025f;
+        readonly System.Collections.Generic.List<Renderer> bars = new System.Collections.Generic.List<Renderer>(), dots = new System.Collections.Generic.List<Renderer>();
+        readonly PoseFrame beforePose = new PoseFrame();
+        readonly Vector3[] beforeWorld = new Vector3[Joints17.Count];
+        readonly bool[] beforeDone = new bool[Joints17.Count];
+        Material markMaterial;
+        int barsUsed, dotsUsed;
+        /// <summary>지금 그린 다른 곳 막대 수 · 핀 "옮기기 전" 관절 점 수 (확인용)</summary>
+        public int DiffBarsShown { get; private set; }
+        public int BeforeDotsShown { get; private set; }
+        /// <summary>핀 "옮기기 전" 그 관절의 자리 (월드). 지금 안 그리면 false</summary>
+        public bool BeforePosition(int joint, out Vector3 world) { world = beforeWorld[joint]; return BeforeDotsShown > 0 && beforeDone[joint]; }
+
+        void UpdateBodyMarks()
+        {
+            barsUsed = 0; dotsUsed = 0;
+            if (record != null)
+            {
+                bool sp = record.teacher;                                    // 수강생 캐릭터가 상대 것인가
+                bool visible = !sp || peerShown;
+                ushort diff = record.DiffMask;
+                if (visible && diff != 0)
+                    for (int k = 0; k < PoseCompare.Bones; k++)
+                        if ((diff & (1 << k)) != 0 && JointPosition(sp, PoseCompare.BoneA[k], out Vector3 a) && JointPosition(sp, PoseCompare.BoneB[k], out Vector3 b))
+                            Bar(a, b, diffRadius, diffColor);
+                var pin = record.ActivePin;
+                DiffBarsShown = barsUsed;
+                if (visible && pin != null && !record.Playing && record.SampleStudent(beforePose)) DrawBefore(pin, sp);
+                else for (int j = 0; j < Joints17.Count; j++) beforeDone[j] = false;
+            }
+            else DiffBarsShown = 0;
+            BeforeDotsShown = dotsUsed;
+            for (int i = barsUsed; i < bars.Count; i++) if (bars[i].gameObject.activeSelf) bars[i].gameObject.SetActive(false);
+            for (int i = dotsUsed; i < dots.Count; i++) if (dots[i].gameObject.activeSelf) dots[i].gameObject.SetActive(false);
+        }
+
+        void DrawBefore(Pin pin, bool sp)
+        {
+            var avatar = sp ? peerAvatar : myAvatar;
+            bool mirror = avatar != null && avatar.mirror;
+            for (int j = 0; j < Joints17.Count; j++) beforeDone[j] = false;
+            float[] x = beforePose.Xyz;
+            for (int j = 1; j < Joints17.Count; j++)                        // 부모가 앞 번호 → 차례로 이어 간다
+            {
+                if (!pin.Has(j)) continue;
+                int parent = Joints17.Parent[j];
+                Vector3 from;
+                if (beforeDone[parent]) from = beforeWorld[parent];
+                else if (!JointPosition(sp, parent, out from)) continue;     // 옮기지 않은 조상 = 지금 캐릭터 자리 그대로
+                if (!JointPosition(sp, parent, out Vector3 pNow) || !JointPosition(sp, j, out Vector3 cNow)) continue;
+                float len = (cNow - pNow).magnitude;                         // 캐릭터 뼈 길이 (핀은 길이를 안 바꾼다)
+                var d = new Vector3(x[j * 3] - x[parent * 3], x[j * 3 + 1] - x[parent * 3 + 1], -(x[j * 3 + 2] - x[parent * 3 + 2]));
+                if (mirror) d.x = -d.x;
+                if (d.sqrMagnitude < 1e-8f || len < 1e-4f) continue;
+                Vector3 to = from + d.normalized * len;
+                beforeWorld[j] = to; beforeDone[j] = true;
+                Bar(from, to, beforeRadius, beforeColor);
+                Dot(to, beforeRadius * 3f, beforeColor);
+            }
+        }
+
+        Renderer NextMark(PrimitiveType type)
+        {
+            var list = type == PrimitiveType.Sphere ? dots : bars;
+            int used = type == PrimitiveType.Sphere ? dotsUsed++ : barsUsed++;
+            if (used >= list.Count)
+            {
+                var g = GameObject.CreatePrimitive(type);
+                g.name = type.ToString();
+                Destroy(g.GetComponent<Collider>());
+                g.transform.SetParent(transform, false);
+                var r = g.GetComponent<Renderer>();
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                if (markMaterial == null)
+                {
+                    var shader = Shader.Find("Universal Render Pipeline/Unlit");
+                    if (shader != null) markMaterial = new Material(shader) { name = "수강생 몸 표시" };
+                }
+                if (markMaterial != null) r.sharedMaterial = markMaterial;
+                list.Add(r);
+            }
+            var m = list[used];
+            if (!m.gameObject.activeSelf) m.gameObject.SetActive(true);
+            return m;
+        }
+
+        void Bar(Vector3 a, Vector3 b, float radius, Color color)
+        {
+            Vector3 d = b - a;
+            if (d.sqrMagnitude < 1e-8f) return;
+            var r = NextMark(PrimitiveType.Cylinder);
+            var t = r.transform;
+            t.position = (a + b) * 0.5f;
+            t.rotation = Quaternion.FromToRotation(Vector3.up, d);
+            t.localScale = new Vector3(radius * 2f, d.magnitude * 0.5f, radius * 2f);   // 원기둥은 높이 2
+            Tint(r, color);
+        }
+
+        void Dot(Vector3 p, float size, Color color)
+        {
+            var r = NextMark(PrimitiveType.Sphere);
+            r.transform.position = p;
+            r.transform.rotation = Quaternion.identity;
+            r.transform.localScale = Vector3.one * size;
+            Tint(r, color);
+        }
+
+        void Tint(Renderer r, Color color)
+        {
+            block.Clear();
+            block.SetColor("_BaseColor", color);
+            r.SetPropertyBlock(block);
         }
 
         void OnDestroy()

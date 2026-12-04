@@ -271,6 +271,13 @@ namespace Touching.View
             return MovePin(joint, at);
         }
 
+        /// <summary>지금 자리의 수강생 녹화 자세 (핀을 입히기 전 = "옮기기 전"). 보는 중이 아니면 false</summary>
+        public bool SampleStudent(PoseFrame into)
+        {
+            var track = StudentTrack;
+            return IsViewing && track != null && into != null && track.Sample(viewing.StartSec + pos, into);
+        }
+
         /// <summary>지금 자리의 핀을 지운다</summary>
         public bool RemovePin()
         {

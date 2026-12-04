@@ -228,6 +228,16 @@ namespace Touching.EditorTools
                         var sp = sr.Find(1);
                         Check(sp != null && sp.Pins.Count == 1 && sr.ActivePin != null && sr.ActivePin.Has(Joints17.RWrist), "핀 끌기: 수강생 쪽 핀에도 오른손목이 들어감");
                         Check(student.myAvatar.IsRecorded && sr.ActivePin != null && !sr.Playing, "수강생 화면: 멈춘 동안 내 캐릭터(수강생)에 잡아 준 자세");
+                        // 12/4: 옮기기 전 자리(흰 막대 · 점)와 다른 곳(빨간 막대)이 수강생 몸에 그려진다
+                        {
+                            bool okB = teacher.BeforePosition(Joints17.RWrist, out Vector3 bw);
+                            float moved = okB && okW ? (bw - w2).magnitude : 0f;
+                            Check(okB && moved > 0.05f, $"강사 화면: 핀으로 옮기기 전 오른손목 자리가 따로 보임 (지금 손목과 {moved * 100:0}cm, 점 {teacher.BeforeDotsShown}개)");
+                            Check(student.BeforeDotsShown > 0, $"수강생 화면: 내 캐릭터에도 옮기기 전 자리 (점 {student.BeforeDotsShown}개)");
+                            Check(tr.DiffCount == 0 || teacher.DiffBarsShown == tr.DiffCount, $"강사 화면: 다른 곳 수만큼 빨간 막대 (다른 곳 {tr.DiffCount} · 막대 {teacher.DiffBarsShown})");
+                            Check(sr.DiffCount == 0 || student.DiffBarsShown == sr.DiffCount, $"수강생 화면: 다른 곳 수만큼 빨간 막대 (다른 곳 {sr.DiffCount} · 막대 {student.DiffBarsShown})");
+                            SaveStage(teacher, "pin_before_teacher"); SaveStage(student, "pin_before_student");
+                        }
                         // 수강생도 내 캐릭터를 끌어 핀을 고친다 → 강사 쪽 같은 순간의 핀에 들어간다
                         Check(student.CanGrabPin, "수강생: 멈추면 내 관절을 잡을 수 있음");
                         Check(sr.MovePinToward(Joints17.LKnee, new Vector3(0f, -0.5f, 1f)) && studentPinsIn > 0 && tr.ActivePin != null && tr.ActivePin.Has(Joints17.LKnee),
@@ -254,6 +264,22 @@ namespace Touching.EditorTools
         }
 
         static float Sq(float x) => x * x;
+
+        // 무대 그림을 PNG로 (눈으로 확인용, data/shots/ · git 제외)
+        static void SaveStage(LessonStage st, string name)
+        {
+            var cam = st.viewCamera; var rt = st.Texture;
+            if (cam == null || rt == null) return;
+            cam.Render();
+            var prev = RenderTexture.active; RenderTexture.active = rt;
+            var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); tex.Apply();
+            RenderTexture.active = prev;
+            string dir = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "../../data/shots"));
+            System.IO.Directory.CreateDirectory(dir);
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, name + ".png"), tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+        }
         static float Diff(float[] a, float[] b) { float m = 0f; for (int i = 0; i < a.Length; i++) m = Mathf.Max(m, Mathf.Abs(a[i] - b[i])); return m; }
 
         static void FileChecks()
