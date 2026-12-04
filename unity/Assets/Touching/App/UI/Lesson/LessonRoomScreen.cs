@@ -749,8 +749,13 @@ namespace Touching.App.UI
 
         void RefreshAccount()
         {
+            // 방 밖에서는 계정 역할(가입할 때 고름)을 따른다. 역할 없는 예전 계정은 지난번 그대로
+            var acc = AppServerClient.LoggedIn ? AppServerClient.IsInstructor : null;
+            if (!InRoom && acc.HasValue && acc.Value != _teacher) SetRole(acc.Value);
+            string kind = acc == true ? "강사 계정이에요. " : acc == false ? "수강생 계정이에요. " : "";
             if (_setUser != null) _setUser.text = AppServerClient.LoggedIn ? $"아이디: {AppServerClient.Username}" : "로그인 안 함";
-            if (_setRole != null) _setRole.text = (InRoom ? $"지금은 {(_teacher ? "강사" : "수강생")}로 방에 들어와 있어요. " : "") + "역할은 방을 만든 사람이 강사, 코드로 들어온 사람이 수강생이에요.";
+            if (_setRole != null) _setRole.text = kind + (InRoom ? $"지금은 {(_teacher ? "강사" : "수강생")}로 방에 들어와 있어요. " : "")
+                + (acc == false ? "강사에게 받은 방 코드로 들어가요." : "내가 만든 방에서는 강사, 남의 방에 코드로 들어가면 수강생이에요.");
         }
 
         static void Switch(Button sw, bool on) => sw?.EnableInClassList("sw--off", !on);

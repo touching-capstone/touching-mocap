@@ -345,3 +345,5 @@
 .settings > .card { margin-right: 20px; min-width: 260px; }
 .settings__line { margin: 8px 0 12px 0; }
 .settings__tog { margin-top: 10px; }
+.login-card__role { align-self: flex-start; margin-bottom: 8px; }
+.login-card__role .seg__item { padding: 7px 22px; font-size: 14px; }

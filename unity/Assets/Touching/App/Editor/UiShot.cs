@@ -6,7 +6,7 @@
 //   <Unity> -batchmode -projectPath unity -executeMethod Touching.App.Editor.UiShot.Run -logFile data/shots/ui.log
 //   -uiScene  씬 이름 (기본 Desktop)
 // 결과 (git 제외, data/shots/): ui_01_login · 02_home · 03_home_teacher · 04_connect · 05_calib · 06_preview · 07_lesson · 08_lesson_teacher
-//        · 09_lesson_side · 10_lesson_video · 11_settings · 12_lesson_chat (12/4 HTML 기준 화면으로 바꿈)
+//        · 09_lesson_side · 10_lesson_video · 11_settings · 12_lesson_chat · 13_signup(가입 · 강사 고름) (12/4 HTML 기준 화면으로 바꿈)
 // 화면 넘기기는 EntryScreens.ShowScreen (위 메뉴를 누르는 것과 같다). 역할은 EntryScreens.SetRole로 모양만 바꾼다. 방에는 들어가지 않는다.
 using System;
 using System.IO;
@@ -106,7 +106,8 @@ namespace Touching.App.Editor
                 case 10: Save("ui_09_lesson_side"); Click("view-overlay"); Click("vbig-btn"); break;
                 case 11: Save("ui_10_lesson_video"); Click("vbig-btn"); entry?.ShowScreen("settings"); break;
                 case 12: Save("ui_11_settings"); entry?.ShowScreen("lesson"); ChatBig(); break;
-                case 13: Save("ui_12_lesson_chat"); entry?.ShowScreen("login"); Finish(0); return;
+                case 13: Save("ui_12_lesson_chat"); entry?.ShowScreen("login"); Click("login-switch"); Click("login-role-teacher"); break;
+                case 14: Save("ui_13_signup"); Click("login-switch"); Finish(0); return;
             }
             Next(t);
         }
