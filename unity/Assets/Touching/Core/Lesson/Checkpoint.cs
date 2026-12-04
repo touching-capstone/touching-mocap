@@ -55,11 +55,15 @@ namespace Touching.Core
         /// 관절 하나를 (x,y,z) 쪽으로 옮긴다. 뼈 길이는 그대로 두고 부모 관절 둘레로 돌린다. 딸린 관절(팔꿈치를 옮기면 손목)도 같은 만큼 따라간다.
         /// pose = 그 순간 수강생의 자세. 옮길 수 있는 것은 팔꿈치 · 손목 · 무릎 · 발목. 못 옮기면 false
         /// </summary>
+        /// <summary>핀으로 옮길 수 있는 관절인가: 팔꿈치 · 손목 · 무릎 · 발목</summary>
+        public static bool Movable(int joint) =>
+            joint == Joints17.LElbow || joint == Joints17.LWrist || joint == Joints17.RElbow || joint == Joints17.RWrist
+            || joint == Joints17.LKnee || joint == Joints17.LAnkle || joint == Joints17.RKnee || joint == Joints17.RAnkle;
+
         public bool Move(float[] pose, int joint, float x, float y, float z)
         {
             if (pose == null || joint < 0 || joint >= Joints17.Count) return false;
-            if (joint != Joints17.LElbow && joint != Joints17.LWrist && joint != Joints17.RElbow && joint != Joints17.RWrist
-                && joint != Joints17.LKnee && joint != Joints17.LAnkle && joint != Joints17.RKnee && joint != Joints17.RAnkle) return false;
+            if (!Movable(joint)) return false;
             int parent = Joints17.Parent[joint];
             float px = At(pose, parent, 0), py = At(pose, parent, 1), pz = At(pose, parent, 2);
             float cx = At(pose, joint, 0), cy = At(pose, joint, 1), cz = At(pose, joint, 2);

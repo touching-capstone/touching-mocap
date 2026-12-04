@@ -213,6 +213,59 @@ namespace Touching.View
             return joint >= 0;
         }
 
+        // ───── 핀: 관절을 잡아 끌어 자세 잡아 주기 (결정 0023, 12/4) ─────
+        // 강사가 체크포인트를 멈춘 채로 수강생 캐릭터의 팔꿈치 · 손목 · 무릎 · 발목을 잡아 끈다 → Record.MovePinToward.
+        // 리타게팅은 뼈 "방향"만 캐릭터에 옮기므로, 부모 관절 → 마우스 자리의 방향을 데이터 좌표로 바꿔 넘기면 뼈 길이는 그대로 팔이 따라 움직인다.
+        // 마우스 자리 = 잡은 관절을 지나고 카메라를 마주 보는 평면 위의 점. 돌려 보기와 구분은 부르는 쪽이 (BeginPinDrag가 true면 그동안 돌려 보기를 끈다)
+        int pinJoint = -1;
+        float pinNextMove;
+        [Tooltip("관절을 끄는 동안 핀을 고치는 간격 (초). 고칠 때마다 상대에게 보내고 파일에 남긴다")]
+        public float pinDragInterval = 0.05f;
+
+        /// <summary>지금 관절을 잡을 수 있나: 강사 · 체크포인트 보는 중 · 멈춤</summary>
+        public bool CanGrabPin => record != null && record.IsViewing && record.teacher && !record.Playing && peerShown;
+        public bool PinDragging => pinJoint >= 0;
+        public int PinJoint => pinJoint;
+
+        /// <summary>이 자리(화면 픽셀, 왼쪽 아래 0,0)에 수강생 캐릭터의 옮길 수 있는 관절이 있으면 잡는다</summary>
+        public bool BeginPinDrag(Vector2 screenPos)
+        {
+            pinJoint = -1;
+            if (!CanGrabPin || !PickJoint(screenPos, out bool onPeer, out int joint) || !onPeer || !Pin.Movable(joint)) return false;
+            pinJoint = joint;
+            pinNextMove = 0f;
+            return true;
+        }
+
+        /// <summary>잡은 관절을 이 자리 쪽으로 (끄는 동안 매 프레임 불러도 된다)</summary>
+        public void DragPin(Vector2 screenPos) => MovePinTo(screenPos, false);
+
+        /// <summary>놓기: 마지막 자리로 고치고 놓는다</summary>
+        public void EndPinDrag(Vector2 screenPos) { MovePinTo(screenPos, true); pinJoint = -1; }
+
+        public void CancelPinDrag() => pinJoint = -1;
+
+        void MovePinTo(Vector2 screenPos, bool final)
+        {
+            if (pinJoint < 0 || viewCamera == null || peerAvatar == null) return;
+            if (!CanGrabPin) { pinJoint = -1; return; }
+            if (!final && Time.unscaledTime < pinNextMove) return;
+            pinNextMove = Time.unscaledTime + pinDragInterval;
+            int parent = Joints17.Parent[pinJoint];
+            if (!JointPosition(true, parent, out Vector3 p) || !JointPosition(true, pinJoint, out Vector3 j)) return;
+            Rect vp = orbit != null ? orbit.viewport : new Rect(0f, 0f, 1f, 1f);
+            float pw = vp.width * Screen.width, ph = vp.height * Screen.height;
+            if (pw <= 0f || ph <= 0f) return;
+            var ray = viewCamera.ViewportPointToRay(new Vector3((screenPos.x - vp.x * Screen.width) / pw, (screenPos.y - vp.y * Screen.height) / ph, 0f));
+            var plane = new Plane(-viewCamera.transform.forward, j);
+            if (!plane.Raycast(ray, out float t)) return;
+            Vector3 dir = ray.GetPoint(t) - p;
+            if (dir.sqrMagnitude < 1e-6f) return;
+            var data = new Vector3(dir.x, dir.y, -dir.z);           // 데이터는 오른손 좌표계 (Unity z 반대)
+            if (peerAvatar.mirror) data.x = -data.x;                // 거울 모드: 캐릭터는 좌우를 뒤집어 보인다
+            record.MovePinToward(pinJoint, data);
+        }
+
         /// <summary>캐릭터의 그 관절이 지금 있는 자리 (월드). 캐릭터가 Humanoid가 아니면 false</summary>
         public bool JointPosition(bool onPeer, int joint, out Vector3 world)
         {

@@ -32,6 +32,39 @@ namespace Touching.EditorTools
         static int pinSent;
         static float[] frozen;
         static string dirA, dirB;
+        static bool dragDone;
+        static Vector2 dragMouse;
+
+        static Vector2 StagePx(Vector3 world)
+        {
+            var cam = teacher.viewCamera; var orbit = teacher.Orbit;
+            Rect vp = orbit != null ? orbit.viewport : new Rect(0f, 0f, 1f, 1f);
+            var v = cam.WorldToViewportPoint(world);
+            return new Vector2((vp.x + v.x * vp.width) * Screen.width, (vp.y + v.y * vp.height) * Screen.height);
+        }
+
+        // 화면에서 끌기 (LessonStage.BeginPinDrag · DragPin · EndPinDrag): 수강생 캐릭터의 오른손목을 잡아 팔꿈치 바로 위(화면 위쪽)로 끈다
+        static void DragCheck()
+        {
+            var cam = teacher.viewCamera;
+            var orbit = teacher.Orbit;
+            if (cam == null) { Check(false, "핀 끌기: 무대 카메라가 없음"); return; }
+            Rect vp = orbit != null ? orbit.viewport : new Rect(0f, 0f, 1f, 1f);
+            float pw = vp.width * Screen.width, ph = vp.height * Screen.height;
+            Vector2 ToPx(Vector3 world) { var v = cam.WorldToViewportPoint(world); return new Vector2(vp.x * Screen.width + v.x * pw, vp.y * Screen.height + v.y * ph); }
+            if (!teacher.JointPosition(true, Joints17.RWrist, out Vector3 w) || !teacher.JointPosition(true, Joints17.RElbow, out Vector3 e)) { Check(false, "핀 끌기: 캐릭터 관절 자리를 못 구함"); return; }
+            Check(teacher.CanGrabPin, "핀 끌기: 강사 · 보는 중 · 멈춤이면 잡을 수 있음");
+            Check(!teacher.BeginPinDrag(ToPx(teacher.myAvatar.transform.position + Vector3.up * 50f)), "핀 끌기: 빈 곳을 누르면 잡지 않음 (돌려 보기로)");
+            bool grabbed = teacher.BeginPinDrag(ToPx(w));
+            Check(grabbed && teacher.PinJoint == Joints17.RWrist, $"핀 끌기: 오른손목을 잡음 (화면 {Screen.width}×{Screen.height}, 잡은 관절 {teacher.PinJoint})");
+            if (!grabbed) return;
+            var target = e + cam.transform.up * (w - e).magnitude;
+            teacher.DragPin(ToPx(Vector3.Lerp(w, target, 0.5f)));
+            dragMouse = ToPx(target);
+            teacher.EndPinDrag(dragMouse);
+            var pin = teacher.Record.ActivePin;
+            Check(!teacher.PinDragging && pin != null && pin.Has(Joints17.RWrist) && pin.Has(Joints17.LWrist), "핀 끌기: 놓으면 같은 순간의 핀에 오른손목이 더해짐");
+        }
 
         public static void Run()
         {
@@ -61,6 +94,7 @@ namespace Touching.EditorTools
                 fake.target = a;
             }
             teacher.SetRole(true); student.SetRole(false);
+            dragDone = false;
             string root = Path.GetFullPath(Path.Combine(Application.dataPath, "../../data/results/lesson_check"));
             dirA = Path.Combine(root, "teacher"); dirB = Path.Combine(root, "student");
             t0 = EditorApplication.timeSinceStartup;
@@ -174,10 +208,26 @@ namespace Touching.EditorTools
                         int w = Joints17.LWrist * 3;
                         Check(Mathf.Abs(teacher.peerAvatar.Shown.Xyz[w + 1] - tr.ActivePin.Xyz[w + 1]) < 1e-4f, "강사 화면: 멈춘 동안 수강생 캐릭터가 잡아 준 자세로 보임");
                         Check(sr.DiffCount > 0 && (sr.DiffMask & (1 << 5)) != 0, $"수강생: 왼쪽 아래팔이 다른 곳으로 뜸 (다른 뼈 {sr.DiffCount}개, {sr.DiffWorstDeg:0}°)");
-                        tr.SetLoop(1f, 3f); tr.Play(1f);
+                        DragCheck();
                     }
                     Next(); return;
                 case 8:
+                    if (!dragDone)
+                    {
+                        if (dt < 0.4f) return;
+                        // 리타게팅: 놓은 뒤 화면의 수강생 캐릭터 오른손목이 팔꿈치 바로 위로 와 있어야 한다
+                        // 화면에서 보면: 팔꿈치 → 손목 방향 = 팔꿈치 → 놓은 마우스 자리
+                        bool okE = teacher.JointPosition(true, Joints17.RElbow, out Vector3 e2), okW = teacher.JointPosition(true, Joints17.RWrist, out Vector3 w2);
+                        float cos = okE && okW ? Vector2.Dot((StagePx(w2) - StagePx(e2)).normalized, (dragMouse - StagePx(e2)).normalized) : 0f;
+                        Check(cos > 0.97f, $"핀 끌기: 리타게팅된 캐릭터 오른팔이 화면에서 마우스 쪽을 가리킴 (cos {cos:0.000})");
+                        var sp = sr.Find(1);
+                        Check(sp != null && sp.Pins.Count == 1 && sr.ActivePin != null && sr.ActivePin.Has(Joints17.RWrist), "핀 끌기: 수강생 쪽 핀에도 오른손목이 들어감");
+                        Check(student.peerAvatar.IsRecorded && sr.ActivePin != null, "수강생 화면: 멈춘 동안 회색 캐릭터에 잡아 준 자세");
+                        dragDone = true;
+                        tr.SetLoop(1f, 3f); tr.Play(1f);
+                        mark = T;
+                        return;
+                    }
                     if (dt < 4.6f) return;
                     Check(tr.Loops >= 2 && tr.Position >= 1f - 0.01f && tr.Position <= 3f + 0.01f, $"1 ~ 3초만 되풀이 ({tr.Loops}바퀴, 지금 {tr.Position:0.00}초)");
                     Check(Mathf.Abs(sr.LoopFrom - 1f) < 0.01f && Mathf.Abs(sr.LoopTo - 3f) < 0.01f && sr.Playing, "신호: 수강생 쪽도 같은 구간을 되풀이");

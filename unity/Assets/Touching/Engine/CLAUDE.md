@@ -61,9 +61,10 @@
   - 체크포인트: `StartCheckpoint()` · `StopCheckpoint()`(2초보다 짧으면 null) · `Checkpoints` · `IsMarking` · `MarkingSeconds` · `OnCheckpoint`
   - 보기: `stage.ViewCheckpoint(번호)` · `stage.CloseCheckpoint()` · `stage.InCheckpoint`. 상대 = 녹화(`RemoteAvatar.ShowRecorded`), 나 = 지금 춤(`myRecorded`를 켜면 나도 녹화). `Record.Play(속도)` · `Pause()` · `Seek(초)` · `SetLoop(시작, 끝)` · `Position` · `Loops` · `CleanLoops`(다른 곳 없이 돈 바퀴)
   - 다른 곳: `Record.DiffMask`(뼈 번호 비트, `PoseCompare.BoneA/BoneB`) · `DiffCount` · `DiffWorstDeg` · `diffThresholdDeg` 15(시작값) · `diffInLive`(실시간에서도 계산). 수강생 캐릭터의 `diffMask`에도 넣는다 — **지금은 막대 인형만 빨갛게 칠한다** (사람 모양 캐릭터는 아직)
-  - 핀: 강사가 보는 중에 멈추고 `Record.MovePin(관절, 데이터 좌표)` → 그 순간의 핀 (`ActivePin`, `RemovePin()`). 상대에게는 `OnPinPacket`(바이트) → 받는 쪽 `ApplyPinPacket`. 마우스로 잡아 끄는 조작은 없다 (화면 일)
+  - 핀: 강사가 보는 중에 멈추고 `Record.MovePin(관절, 데이터 좌표)` → 그 순간의 핀 (`ActivePin`, `RemovePin()`). 상대에게는 `OnPinPacket`(바이트) → 받는 쪽 `ApplyPinPacket`
+  - **핀 끌기 (12/4)**: `stage.BeginPinDrag(화면 좌표)`(강사 · 보는 중 · 멈춤 · 수강생 캐릭터의 팔꿈치 · 손목 · 무릎 · 발목이면 true → 그동안 돌려 보기 끄기) · `DragPin` · `EndPinDrag` · `CancelPinDrag`. 부모 관절 → 마우스(잡은 관절을 지나 카메라를 마주 보는 평면) 방향을 데이터 좌표로 바꿔 `Record.MovePinToward(관절, 방향)` — 리타게팅은 뼈 방향만 옮기므로 뼈 길이 그대로 캐릭터 팔이 따라간다. 0.05초마다 고친다(`pinDragInterval`). 멈춘 동안 잡아 준 자세는 강사 = 수강생 캐릭터, 수강생 = 강사(회색) 캐릭터 자리에 내 녹화 + 핀으로 보인다. 흰 점선은 없다. 확인 = `LessonRecordCheck`(화면에서 팔이 마우스 쪽 cos 1.000, 12/4 49개 통과). 거울 모드에서 끌기는 시험 안 함
   - 신호: `stage.PollSignal` · `ApplySignal`이 체크포인트도 같이 맞춘다 (수강생 쪽은 같은 번호로 자기 시계에 남긴다)
-  - 자동 확인(창 없이): `-executeMethod Touching.EditorTools.LessonRecordCheck.Run` → 로그의 "[수업 기록 확인]" (12/3 42개 통과). 서버까지: `LessonServerCheck.Run -lessonServer http://127.0.0.1:8099` (서버를 먼저 켠다, 파일 머리말 참고, 12/3 25개 통과)
+  - 자동 확인(창 없이): `-executeMethod Touching.EditorTools.LessonRecordCheck.Run` → 로그의 "[수업 기록 확인]" (12/4 49개 통과). 서버까지: `LessonServerCheck.Run -lessonServer http://127.0.0.1:8099` (서버를 먼저 켠다, 파일 머리말 참고, 12/3 25개 통과)
   - **안 한 것**: 박자 맞추기 · 노트북 2대 · 실제 폰
 - `Sources/PhoneReceiver.TryPeek` **세워서 준다** (`PeekUpright`, 기본 켬) — 폰은 2D를 센서 방향(가로 1920×1440) 그대로 보내고 방향 값이 없어서, 세로로 세운 폰은 미리보기에서 사람이 옆으로 누워 보였다. 어깨·골반으로 몸통 방향을 보고 90도 단위로 돌려 준다 (카메라별, 12번 연속 같아야 바뀜). 돌린 횟수 = `PreviewTurn(cam)`, 안 돌린 값 = `TryPeekRaw`. 3D 계산(`TryTake`)은 돌리지 않는다
 - **위치 맞추기 화면용 숫자 (12/4, #46, C에게)** — `CameraCalibrator`에 더했다. 계산은 `Triangulate/CalibrationView.cs`(순수 C#)

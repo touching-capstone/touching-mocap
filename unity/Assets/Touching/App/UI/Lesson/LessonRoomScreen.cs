@@ -75,6 +75,9 @@ namespace Touching.App.UI
         readonly LessonSignal _signal = new LessonSignal();
         readonly byte[] _signalBuf = new byte[LessonSignalCodec.Size];
         LessonSync _sync;
+        readonly HashSet<int> _passed = new HashSet<int>();   // 수강생: 빨간 곳 없이 한 바퀴 돈 체크포인트 (HTML "통과")
+        int _lastClean;
+        Label _legendMeText;
         string _takesKey = "";
 
         void OnEnable()
@@ -118,6 +121,7 @@ namespace Touching.App.UI
             _stageFoot = _root.Q<Label>("stage-foot");
             _legendMe = _root.Q("legend-me");
             _legendPeerText = _root.Q<Label>("legend-peer-text");
+            _legendMeText = _root.Q<Label>("legend-me-text");
             _viewOverlay = _root.Q<Button>("view-overlay");
             _viewSide = _root.Q<Button>("view-side");
             _viewMine = _root.Q<Button>("view-mine");
@@ -187,14 +191,36 @@ namespace Touching.App.UI
             Hook("vbig-btn", () => SetVideoBig(!_videoBig));
 
             // 3D 칸 클릭 = 관절 가리키기. 드래그(돌려 보기)와 구분: 거의 안 움직이고 뗐을 때만
-            _stageRender.RegisterCallback<PointerDownEvent>(e => { _downPos = e.position; _downOnStage = true; _chatText?.Blur(); _lesson.Focus(); });
+            // 강사가 체크포인트를 멈춘 채로 수강생 관절(팔꿈치 · 손목 · 무릎 · 발목)을 잡으면 = 핀 끌기 (그동안 돌려 보기는 끈다)
+            _stageRender.RegisterCallback<PointerDownEvent>(e =>
+            {
+                _downPos = e.position; _downOnStage = true; _chatText?.Blur(); _lesson.Focus();
+                if (_teacher && stage != null && e.button == 0 && stage.BeginPinDrag(ToScreen(e.position)))
+                {
+                    _stageRender.CapturePointer(e.pointerId);
+                    stage.Point(true, stage.PinJoint);
+                    if (stage.Orbit != null) stage.Orbit.inputEnabled = false;
+                }
+            });
+            _stageRender.RegisterCallback<PointerMoveEvent>(e => { if (stage != null && stage.PinDragging) stage.DragPin(ToScreen(e.position)); });
             _stageRender.RegisterCallback<PointerUpEvent>(e =>
             {
+                if (stage != null && stage.PinDragging)
+                {
+                    stage.EndPinDrag(ToScreen(e.position));
+                    _stageRender.ReleasePointer(e.pointerId);
+                    _downOnStage = false;
+                    Bind();
+                    entry?.Toast(Connected ? "핀으로 남겼어요 · 수강생 화면에도 보여요" : "핀으로 남겼어요");
+                    _takesKey = "";
+                    return;
+                }
                 if (!_downOnStage) return;
                 _downOnStage = false;
                 if ((((Vector2)e.position) - _downPos).sqrMagnitude > 36f) return;
                 PickAt(e.position);
             });
+            _stageRender.RegisterCallback<PointerCaptureOutEvent>(_ => { if (stage != null && stage.PinDragging) { stage.CancelPinDrag(); Bind(); } });
             // 단축키: 레슨 룸 화면에 커서가 있을 때 (글 칸에서는 빼고)
             _lesson.focusable = true;
             _lesson.RegisterCallback<KeyDownEvent>(OnKey);
@@ -374,6 +400,7 @@ namespace Touching.App.UI
             if (connected)
             {
                 _chatList?.Clear();
+                _passed.Clear();
                 if (!_rec) return;
                 if (_serverSave && AppServerClient.LoggedIn)
                 {
@@ -464,12 +491,18 @@ namespace Touching.App.UI
             RefreshButtons();
         }
 
+        // 화면(UI) 좌표 → 픽셀 (왼쪽 아래 0,0)
+        Vector2 ToScreen(Vector2 panelPos)
+        {
+            var screen = _stageRender.panel != null ? _stageRender.panel.visualTree.layout : default;
+            if (screen.width <= 0f || screen.height <= 0f) return Vector2.zero;
+            return new Vector2(panelPos.x / screen.width * Screen.width, (1f - panelPos.y / screen.height) * Screen.height);
+        }
+
         void PickAt(Vector2 panelPos)
         {
             if (!CanControl || _stageRender.panel == null) return;
-            var screen = _stageRender.panel.visualTree.layout;
-            if (screen.width <= 0f || screen.height <= 0f) return;
-            var px = new Vector2(panelPos.x / screen.width * Screen.width, (1f - panelPos.y / screen.height) * Screen.height);
+            var px = ToScreen(panelPos);
             if (stage.PickJoint(px, out bool onPeer, out int joint)) stage.Point(onPeer, joint);
             else stage.ClearPoint();
         }
@@ -535,16 +568,28 @@ namespace Touching.App.UI
                 _stageStatus.EnableInClassList("status--good", r.DiffCount == 0);
                 _stageStatus.text = r.DiffCount > 0 ? $"다른 곳 {r.DiffCount}곳" : "잘 맞아요";
             }
-            if (_stageBadge != null) _stageBadge.text = stage.status;
+            bool pinShown = take && !r.Playing && r.ActivePin != null;
+            if (_stageBadge != null)
+                _stageBadge.text = (take ? $"체크포인트 {r.Viewing.Number} · {r.Loops + 1}번째 바퀴" + (r.Speed < 0.99f ? " · 0.5×" : "") + (r.Playing ? "" : " · 멈춤") : stage.status) + (_mirror ? " · 거울" : "");
+            if (_legendPeerText != null)
+                _legendPeerText.text = pinShown ? (_teacher ? "수강생 · 잡아 준 자세" : "강사가 잡아 준 자세") : (_teacher ? "수강생" : "강사") + (take ? " (녹화)" : "");
+            if (_legendMeText != null) _legendMeText.text = take ? "나 (지금 춤)" : "나";
+
+            // 수강생 "통과": 빨간 곳 없이 한 바퀴 → 알림 + 목록에 표시
+            if (take && !_teacher && r.CleanLoops > _lastClean && r.CleanLoops > 0 && _passed.Add(r.Viewing.Number))
+                entry?.Toast("한 바퀴를 빨간색 없이 돌았어요 · 통과!");
+            _lastClean = take ? r.CleanLoops : 0;
             if (_stageHint != null)
             {
-                string hint = take ? (_teacher ? $"같이 추면서 빨간 곳을 말로 짚어 주세요 · 바퀴 {r.Loops}" : $"빨간 곳이 없어질 때까지 반복 · {r.Loops}바퀴 중 {r.CleanLoops}바퀴 통과")
-                    : !Connected ? "방에 들어가면 상대와 같이 춰요" : link.PeerCount == 0 ? "상대가 들어오면 같이 춰요" : "";
+                string hint = take
+                    ? (_teacher ? (r.Playing ? "멈추면(Space) 관절을 잡고 끌어서 자세를 잡아 줄 수 있어요" : stage.PinDragging ? "놓으면 핀으로 남아요" : "수강생 팔꿈치 · 손목 · 무릎 · 발목을 잡고 끌어 보세요 → 핀으로 남아요")
+                                : (pinShown ? "회색 캐릭터 = 강사가 잡아 준 자세" : "빨간색이 없어질 때까지 반복해요"))
+                    : !Connected ? "방에 들어가면 상대와 같이 춰요" : link.PeerCount == 0 ? "상대가 들어오면 같이 춰요" : _teacher ? "관절을 누르면 가리켜요" : "";
                 _stageHint.text = hint;
                 _stageHint.EnableInClassList("hint--none", hint.Length == 0);
             }
             if (_stageFoot != null)
-                _stageFoot.text = (can ? "단축키: Space " + (take ? "멈춤 · 재생" : _teacher ? "체크포인트 시작 · 정지" : "") + " · ← → 2초 · L 실시간 · T 체크포인트 보기 · M 거울 · V 마이크  |  드래그 = 돌리기 · 클릭 = 관절 가리키기 · 휠 = 확대"
+                _stageFoot.text = (can ? "단축키: Space " + (take ? "멈춤 · 재생" : _teacher ? "체크포인트 시작 · 정지" : "") + " · ← → 2초 · L 실시간 · T 체크포인트 보기 · M 거울 · V 마이크  |  드래그 = 돌리기 · 클릭 = 관절 가리키기 · 휠 = 확대" + (take && _teacher ? " · 멈춘 채 수강생 관절 끌기 = 핀" : "")
                                        : "강사가 체크포인트 · 멈춤 · 가리키기를 하면 내 화면도 같이 움직여요  |  M 거울 · V 마이크 · 드래그 = 돌리기 · 휠 = 확대");
             RefreshTakes();
         }
@@ -556,7 +601,8 @@ namespace Touching.App.UI
             var r = stage.Record;
             var list = r.Checkpoints;
             int viewing = InTake ? r.Viewing.Number : 0;
-            string key = $"{list.Count}|{viewing}|{r.CleanLoops}|{r.IsMarking}";
+            int pins = 0; foreach (var c0 in list) pins += c0.Pins.Count;
+            string key = $"{list.Count}|{viewing}|{_passed.Count}|{pins}|{r.IsMarking}|{_teacher}";
             if (_takeCount != null) _takeCount.text = list.Count > 0 ? $"{list.Count}개" : "";
             if (key == _takesKey) return;
             _takesKey = key;
@@ -578,13 +624,15 @@ namespace Touching.App.UI
                 if (c.Number == viewing) star.AddToClassList("take__star--on");
                 var text = new VisualElement();
                 var name = new Label($"체크포인트 {c.Number}"); name.AddToClassList("bold");
-                var when = new Label($"{Clock(c.StartSec)} · {c.Length:0.0}초" + (c.Pins.Count > 0 ? $" · 핀 {c.Pins.Count}" : "")); when.AddToClassList("take__when");
+                var when = new Label($"{Clock(c.StartSec)} · {c.Length:0.0}초" + (c.Number == viewing ? " · 보는 중" : "")); when.AddToClassList("take__when");
                 text.Add(name); text.Add(when);
                 var tags = new VisualElement(); tags.AddToClassList("take__tags");
-                if (c.Number == viewing)
+                if (c.Pins.Count > 0) { var pt = new Label($"핀 {c.Pins.Count}"); pt.AddToClassList("take__tag"); tags.Add(pt); }
+                if (!_teacher)
                 {
-                    var t = new Label(r.CleanLoops > 0 ? "통과" : "보는 중"); t.AddToClassList("take__tag");
-                    if (r.CleanLoops > 0) t.AddToClassList("take__tag--good");
+                    bool ok = _passed.Contains(c.Number);
+                    var t = new Label(ok ? "통과" : "연습 전"); t.AddToClassList("take__tag");
+                    if (ok) t.AddToClassList("take__tag--good");
                     tags.Add(t);
                 }
                 b.Add(star); b.Add(text); b.Add(tags);
@@ -613,7 +661,7 @@ namespace Touching.App.UI
         void Bind()
         {
             if (stage == null) return;
-            if (stage.Orbit != null) stage.Orbit.inputEnabled = _active != null && !_typing;
+            if (stage.Orbit != null) stage.Orbit.inputEnabled = _active != null && !_typing && !stage.PinDragging;
             if (_active == null || _active.panel == null) return;
             var wb = _active.worldBound;
             var screen = _active.panel.visualTree.layout;
@@ -778,7 +826,7 @@ namespace Touching.App.UI
             stage.devKeys = !typing && !lesson;
             if (typing == _typing) return;
             _typing = typing;
-            if (stage.Orbit != null) stage.Orbit.inputEnabled = !typing && _active != null;
+            if (stage.Orbit != null) stage.Orbit.inputEnabled = !typing && _active != null && !stage.PinDragging;
         }
 
         void PollChat()
