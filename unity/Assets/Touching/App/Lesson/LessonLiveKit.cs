@@ -307,9 +307,9 @@ namespace Touching.App.Lesson
             {
                 byte[] d;
                 lock (_pinIn) { if (_pinIn.Count == 0) break; d = _pinIn.Dequeue(); }
-                if (!stage.teacher && stage.Record.ApplyPinPacket(d, d.Length)) LessonRecv++;   // 강사는 받지 않는다
+                if (stage.Record.ApplyPinPacket(d, d.Length)) LessonRecv++;   // 12/4: 수강생도 핀을 고친다 → 양쪽 다 받는다
             }
-            if (!_connected || _lost || !stage.teacher) { _pinOut.Clear(); return; }
+            if (!_connected || _lost) { _pinOut.Clear(); return; }
             while (_pinOut.Count > 0) { _room.LocalParticipant.PublishData(_pinOut.Dequeue(), reliable: true, topic: LessonTopic); LessonSent++; }
         }
 

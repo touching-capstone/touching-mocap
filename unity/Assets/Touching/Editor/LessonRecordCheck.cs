@@ -33,6 +33,7 @@ namespace Touching.EditorTools
         static float[] frozen;
         static string dirA, dirB;
         static bool dragDone;
+        static int studentPinsIn;
         static Vector2 dragMouse;
 
         static Vector2 StagePx(Vector3 world)
@@ -94,7 +95,7 @@ namespace Touching.EditorTools
                 fake.target = a;
             }
             teacher.SetRole(true); student.SetRole(false);
-            dragDone = false;
+            dragDone = false; studentPinsIn = 0;
             string root = Path.GetFullPath(Path.Combine(Application.dataPath, "../../data/results/lesson_check"));
             dirA = Path.Combine(root, "teacher"); dirB = Path.Combine(root, "student");
             t0 = EditorApplication.timeSinceStartup;
@@ -142,6 +143,7 @@ namespace Touching.EditorTools
                     if (T < 1.5f) return;
                     Check(tr.Begin(dirA) && sr.Begin(dirB) && tr.IsRecording && sr.IsRecording, "수업 기록 시작 (강사 · 수강생 폴더 따로)");
                     tr.OnPinPacket += b => { pinPackets.Add(b); pinSent++; };
+                    sr.OnPinPacket += b => { if (tr.ApplyPinPacket(b, b.Length)) studentPinsIn++; };   // 12/4: 수강생도 핀을 고친다 → 강사에게
                     Next(); return;
                 case 1:
                     if (dt < 1.5f) return;
@@ -225,7 +227,11 @@ namespace Touching.EditorTools
                         Check(tr.ActivePin != null && tr.ActivePin.Has(Joints17.RElbow), "핀 끌기: 손목을 끌면 팔꿈치도 같이 옮겨짐 (팔 전체)");
                         var sp = sr.Find(1);
                         Check(sp != null && sp.Pins.Count == 1 && sr.ActivePin != null && sr.ActivePin.Has(Joints17.RWrist), "핀 끌기: 수강생 쪽 핀에도 오른손목이 들어감");
-                        Check(student.peerAvatar.IsRecorded && sr.ActivePin != null, "수강생 화면: 멈춘 동안 회색 캐릭터에 잡아 준 자세");
+                        Check(student.myAvatar.IsRecorded && sr.ActivePin != null && !sr.Playing, "수강생 화면: 멈춘 동안 내 캐릭터(수강생)에 잡아 준 자세");
+                        // 수강생도 내 캐릭터를 끌어 핀을 고친다 → 강사 쪽 같은 순간의 핀에 들어간다
+                        Check(student.CanGrabPin, "수강생: 멈추면 내 관절을 잡을 수 있음");
+                        Check(sr.MovePinToward(Joints17.LKnee, new Vector3(0f, -0.5f, 1f)) && studentPinsIn > 0 && tr.ActivePin != null && tr.ActivePin.Has(Joints17.LKnee),
+                            $"수강생이 고친 핀(왼무릎)이 강사에게 감 (받은 것 {studentPinsIn}개)");
                         dragDone = true;
                         tr.SetLoop(1f, 3f); tr.Play(1f);
                         mark = T;

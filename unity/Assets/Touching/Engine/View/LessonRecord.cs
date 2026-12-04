@@ -5,7 +5,8 @@
 // 3) 체크포인트 보기: View(번호) → 그 구간을 되풀이한다. 나와 상대 모두 녹화 → 멈춤 · 0.5×가 둘 다에 걸린다 (12/4 시험 뒤 바꿈. myRecorded = false면 나는 지금 추는 춤)
 // 4) 다른 곳: 수강생 자세와 강사 자세에서 뼈 방향이 diffThresholdDeg 넘게 다른 뼈 → DiffMask (누가 수강생인지는 teacher로 정한다)
 // 5) 핀: 보는 중에 멈추고 MovePin(관절, 자리) · MovePinToward(관절, 방향) → 그 순간의 "바른 자세". 수강생 쪽에서는 그 관절만 핀과 비교한다
-//    멈춰 있으면 잡아 준 자세를 상대 캐릭터에 보인다 (강사 = 수강생 캐릭터가 그 자세로, 수강생 = 강사 캐릭터 자리에 내 자세 + 핀)
+//    핀은 언제나 수강생 몸에 붙는다: 멈춰 있으면 양쪽 화면 모두 수강생 캐릭터가 잡아 준 자세로 (강사 = 상대 캐릭터, 수강생 = 내 캐릭터).
+//    강사도 수강생도 고칠 수 있다 (12/4 노트북 2대 시험 뒤: 예전에는 수강생 화면에서 강사 캐릭터 자리에 보여서 "강사 몸을 만지는" 것처럼 보였다)
 //
 // 상대 화면과 맞추기: 체크포인트 시작 · 정지 · 보는 자리 = 레슨 신호(LessonStage.PollSignal · ApplySignal), 핀 = OnPinPacket · ApplyPinPacket
 // 박자 맞추기는 하지 않는다: "지금 추는 춤"이 녹화와 같은 박자인지는 사람이 맞춘다 (결정 0023 남은 질문)
@@ -232,14 +233,18 @@ namespace Touching.View
         /// <summary>핀이 바뀌었다 (내가 고쳤든 상대에게서 받았든): 체크포인트, 핀, 지웠는가</summary>
         public event Action<Checkpoint, Pin, bool> OnPin;
 
+        /// <summary>수강생의 녹화 (강사 = 상대 녹화, 수강생 = 내 녹화)</summary>
+        PoseTrack StudentTrack => teacher ? peerTrack : myTrack;
+
         /// <summary>
         /// 보는 중에 멈춘 채로, 수강생의 관절 하나를 그 자리(관절과 같은 데이터 좌표)로 옮긴다 → 지금 자리의 핀에 담긴다.
-        /// 강사만 쓴다 (수강생 = 상대의 녹화). 옮길 수 있는 것은 팔꿈치 · 손목 · 무릎 · 발목
+        /// 강사 · 수강생 모두 쓴다 (언제나 수강생의 녹화 위에). 옮길 수 있는 것은 팔꿈치 · 손목 · 무릎 · 발목
         /// </summary>
         public bool MovePin(int joint, Vector3 dataPos)
         {
-            if (!IsViewing || playing || !teacher || peerTrack == null) return false;
-            if (!peerTrack.Sample(viewing.StartSec + pos, scratch)) return false;
+            var track = StudentTrack;
+            if (!IsViewing || playing || track == null) return false;
+            if (!track.Sample(viewing.StartSec + pos, scratch)) return false;
             var pin = ActivePin;
             bool fresh = pin == null;
             if (fresh) pin = new Pin { AtSec = pos };
@@ -256,8 +261,9 @@ namespace Touching.View
         /// </summary>
         public bool MovePinToward(int joint, Vector3 dataDir)
         {
-            if (!IsViewing || playing || !teacher || peerTrack == null || !Pin.Movable(joint)) return false;
-            if (!peerTrack.Sample(viewing.StartSec + pos, scratch)) return false;
+            var track = StudentTrack;
+            if (!IsViewing || playing || track == null || !Pin.Movable(joint)) return false;
+            if (!track.Sample(viewing.StartSec + pos, scratch)) return false;
             int parent = Joints17.Parent[joint];
             var pin = ActivePin;
             var src = pin != null && pin.Has(parent) ? pin.Xyz : scratch.Xyz;
@@ -356,19 +362,15 @@ namespace Touching.View
             float at = viewing.StartSec + pos;
             if (!peerTrack.Sample(at, shownPeer)) return;
             var pin = ActivePin;
-            // 멈춰 있고 핀이 있으면 "잡아 준 자세"를 상대 캐릭터에 보인다 (리타게팅으로 팔 · 다리가 그 자리로 간다)
-            //   강사: 수강생(상대) 녹화에 핀을 입힌 자세 = 강사가 끌어 놓은 그대로
-            //   수강생: 내 녹화에 핀을 입힌 자세를 강사 캐릭터(회색) 자리에 = "이렇게 하세요"
-            bool showPin = false;
-            if (pin != null && !playing)
-            {
-                if (teacher) { pin.ApplyTo(shownPeer.Xyz, scratch.Xyz); CopyExtras(shownPeer, scratch); showPin = true; }
-                else if (myTrack != null && myTrack.Sample(at, pinShown)) { pin.ApplyTo(pinShown.Xyz, pinShown.Xyz); showPin = true; }
-            }
-            if (peerAvatar != null) peerAvatar.ShowRecorded(showPin ? (teacher ? scratch : pinShown) : shownPeer);
+            // 멈춰 있고 핀이 있으면 "잡아 준 자세"를 수강생 캐릭터에 보인다 (리타게팅으로 팔 · 다리가 그 자리로 간다)
+            //   강사 화면: 상대(수강생) 캐릭터 = 수강생 녹화 + 핀 · 수강생 화면: 내 캐릭터 = 내 녹화 + 핀
+            bool showPin = pin != null && !playing;
+            if (showPin && teacher) { pin.ApplyTo(shownPeer.Xyz, scratch.Xyz); CopyExtras(shownPeer, scratch); }
+            if (peerAvatar != null) peerAvatar.ShowRecorded(showPin && teacher ? scratch : shownPeer);
 
-            bool mineRec = myRecorded && myTrack != null && myTrack.Sample(at, shownMine);
-            if (myAvatar != null) { if (mineRec) myAvatar.ShowRecorded(shownMine); else myAvatar.EndRecorded(); }
+            bool mineRec = (myRecorded || (showPin && !teacher)) && myTrack != null && myTrack.Sample(at, shownMine);
+            if (mineRec && showPin && !teacher) { pin.ApplyTo(shownMine.Xyz, pinShown.Xyz); CopyExtras(shownMine, pinShown); }
+            if (myAvatar != null) { if (mineRec) myAvatar.ShowRecorded(showPin && !teacher ? pinShown : shownMine); else myAvatar.EndRecorded(); }
             PoseFrame mine = mineRec ? shownMine : myAvatar != null ? myAvatar.Current : null;
             if (mine == null) return;
 

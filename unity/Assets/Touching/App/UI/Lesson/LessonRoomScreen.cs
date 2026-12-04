@@ -195,10 +195,10 @@ namespace Touching.App.UI
             _stageRender.RegisterCallback<PointerDownEvent>(e =>
             {
                 _downPos = e.position; _downOnStage = true; _chatText?.Blur(); _lesson.Focus();
-                if (_teacher && stage != null && e.button == 0 && stage.BeginPinDrag(ToScreen(e.position)))
+                if (stage != null && e.button == 0 && stage.BeginPinDrag(ToScreen(e.position)))   // 12/4: 수강생도 내 캐릭터를 끌어 핀을 고친다
                 {
                     _stageRender.CapturePointer(e.pointerId);
-                    stage.Point(true, stage.PinJoint);
+                    stage.Point(_teacher, stage.PinJoint);
                     if (stage.Orbit != null) stage.Orbit.inputEnabled = false;
                 }
             });
@@ -211,7 +211,7 @@ namespace Touching.App.UI
                     _stageRender.ReleasePointer(e.pointerId);
                     _downOnStage = false;
                     Bind();
-                    entry?.Toast(Connected ? "핀으로 남겼어요 · 수강생 화면에도 보여요" : "핀으로 남겼어요");
+                    entry?.Toast(Connected ? $"핀으로 남겼어요 · {(_teacher ? "수강생" : "강사")} 화면에도 보여요" : "핀으로 남겼어요");
                     _takesKey = "";
                     return;
                 }
@@ -572,8 +572,8 @@ namespace Touching.App.UI
             if (_stageBadge != null)
                 _stageBadge.text = (take ? $"체크포인트 {r.Viewing.Number} · {r.Loops + 1}번째 바퀴" + (r.Speed < 0.99f ? " · 0.5×" : "") + (r.Playing ? "" : " · 멈춤") : stage.status) + (_mirror ? " · 거울" : "");
             if (_legendPeerText != null)
-                _legendPeerText.text = pinShown ? (_teacher ? "수강생 · 잡아 준 자세" : "강사가 잡아 준 자세") : (_teacher ? "수강생" : "강사") + (take ? " (녹화)" : "");
-            if (_legendMeText != null) _legendMeText.text = take ? "나 (녹화)" : "나";
+                _legendPeerText.text = pinShown && _teacher ? "수강생 · 잡아 준 자세" : (_teacher ? "수강생" : "강사") + (take ? " (녹화)" : "");
+            if (_legendMeText != null) _legendMeText.text = pinShown && !_teacher ? "나 · 잡아 준 자세" : take ? "나 (녹화)" : "나";
 
             // 수강생 "통과": 빨간 곳 없이 한 바퀴 → 알림 + 목록에 표시
             if (take && !_teacher && r.CleanLoops > _lastClean && r.CleanLoops > 0 && _passed.Add(r.Viewing.Number))
@@ -583,13 +583,15 @@ namespace Touching.App.UI
             {
                 string hint = take
                     ? (_teacher ? (r.Playing ? "멈추면(Space) 관절을 잡고 끌어서 자세를 잡아 줄 수 있어요" : stage.PinDragging ? "놓으면 핀으로 남아요" : "수강생 팔꿈치 · 손목 · 무릎 · 발목을 잡고 끌어 보세요 → 핀으로 남아요")
-                                : (pinShown ? "회색 캐릭터 = 강사가 잡아 준 자세" : "빨간색이 없어질 때까지 반복해요"))
+                                : (r.Playing ? (pinShown ? "멈추면 강사가 잡아 준 자세가 내 캐릭터에 보여요" : "빨간색이 없어질 때까지 반복해요")
+                                   : stage.PinDragging ? "놓으면 핀으로 남아요 · 강사 화면에도 보여요"
+                                   : pinShown ? "내 캐릭터 = 잡아 준 자세 · 팔꿈치 · 손목 · 무릎 · 발목을 끌어 고칠 수 있어요" : "내 팔꿈치 · 손목 · 무릎 · 발목을 끌어 \"이렇게요?\" 하고 물어볼 수 있어요"))
                     : !Connected ? "방에 들어가면 상대와 같이 춰요" : link.PeerCount == 0 ? "상대가 들어오면 같이 춰요" : _teacher ? "관절을 누르면 가리켜요" : "";
                 _stageHint.text = hint;
                 _stageHint.EnableInClassList("hint--none", hint.Length == 0);
             }
             if (_stageFoot != null)
-                _stageFoot.text = (can ? "단축키: Space " + (take ? "멈춤 · 재생" : _teacher ? "체크포인트 시작 · 정지" : "") + " · ← → 2초 · L 실시간 · T 체크포인트 보기 · M 거울 · V 마이크  |  드래그 = 돌리기 · 클릭 = 관절 가리키기 · 휠 = 확대" + (take && _teacher ? " · 멈춘 채 수강생 관절 끌기 = 핀" : "")
+                _stageFoot.text = (can ? "단축키: Space " + (take ? "멈춤 · 재생" : _teacher ? "체크포인트 시작 · 정지" : "") + " · ← → 2초 · L 실시간 · T 체크포인트 보기 · M 거울 · V 마이크  |  드래그 = 돌리기 · 클릭 = 관절 가리키기 · 휠 = 확대" + (take ? (_teacher ? " · 멈춘 채 수강생 관절 끌기 = 핀" : " · 멈춘 채 내 관절 끌기 = 핀") : "")
                                        : "강사가 체크포인트 · 멈춤 · 가리키기를 하면 내 화면도 같이 움직여요  |  M 거울 · V 마이크 · 드래그 = 돌리기 · 휠 = 확대");
             RefreshTakes();
         }

@@ -189,10 +189,10 @@ namespace Touching.View
         /// 3D 칸의 이 자리(화면 좌표: 픽셀, 왼쪽 아래 0,0)에서 가장 가까운 관절을 찾는다. pickRadiusPx 안에 없으면 false.
         /// 드래그(돌려 보기)와 구분은 부르는 쪽이 한다 — 누른 자리에서 거의 안 움직이고 뗐을 때만 부른다
         /// </summary>
-        public bool PickJoint(Vector2 screenPos, out bool onPeer, out int joint) => PickJoint(screenPos, out onPeer, out joint, false);
+        public bool PickJoint(Vector2 screenPos, out bool onPeer, out int joint) => PickJoint(screenPos, out onPeer, out joint, false, false);
 
-        /// <summary>peerOnly = 상대 캐릭터의 관절만 찾는다 (핀 잡기: 겹쳐 보기에서 내 관절이 위에 겹쳐 있어도 수강생 것을 잡게)</summary>
-        public bool PickJoint(Vector2 screenPos, out bool onPeer, out int joint, bool peerOnly)
+        /// <summary>peerOnly / mineOnly = 그 캐릭터의 관절만 찾는다 (핀 잡기: 겹쳐 보기에서 다른 캐릭터 관절이 위에 겹쳐 있어도 수강생 것을 잡게)</summary>
+        public bool PickJoint(Vector2 screenPos, out bool onPeer, out int joint, bool peerOnly, bool mineOnly)
         {
             onPeer = false; joint = -1;
             if (viewCamera == null) return false;
@@ -205,6 +205,7 @@ namespace Touching.View
             {
                 if (who == 1 && !peerShown) continue;
                 if (who == 0 && peerOnly) continue;
+                if (who == 1 && mineOnly) continue;
                 for (int j = 0; j < Joints17.Count; j++)
                 {
                     if (!JointPosition(who == 1, j, out Vector3 w)) continue;
@@ -218,7 +219,8 @@ namespace Touching.View
         }
 
         // ───── 핀: 관절을 잡아 끌어 자세 잡아 주기 (결정 0023, 12/4) ─────
-        // 강사가 체크포인트를 멈춘 채로 수강생 캐릭터의 팔꿈치 · 손목 · 무릎 · 발목을 잡아 끈다 → Record.MovePinToward.
+        // 체크포인트를 멈춘 채로 수강생 캐릭터의 팔꿈치 · 손목 · 무릎 · 발목을 잡아 끈다 → Record.MovePinToward.
+        // 강사 = 상대 캐릭터를, 수강생 = 내 캐릭터를 잡는다 (핀은 언제나 수강생 몸, 12/4 노트북 2대 시험 뒤 수강생도 끌 수 있게)
         // 리타게팅은 뼈 "방향"만 캐릭터에 옮기므로, 부모 관절 → 마우스 자리의 방향을 데이터 좌표로 바꿔 넘기면 뼈 길이는 그대로 팔이 따라 움직인다.
         // 마우스 자리 = 잡은 관절을 지나고 카메라를 마주 보는 평면 위의 점. 돌려 보기와 구분은 부르는 쪽이 (BeginPinDrag가 true면 그동안 돌려 보기를 끈다)
         int pinJoint = -1;
@@ -226,8 +228,11 @@ namespace Touching.View
         [Tooltip("관절을 끄는 동안 핀을 고치는 간격 (초). 고칠 때마다 상대에게 보내고 파일에 남긴다")]
         public float pinDragInterval = 0.05f;
 
-        /// <summary>지금 관절을 잡을 수 있나: 강사 · 체크포인트 보는 중 · 멈춤</summary>
-        public bool CanGrabPin => record != null && record.IsViewing && record.teacher && !record.Playing && peerShown;
+        /// <summary>지금 관절을 잡을 수 있나: 체크포인트 보는 중 · 멈춤 (강사는 수강생 캐릭터가 보일 때)</summary>
+        public bool CanGrabPin => record != null && record.IsViewing && !record.Playing && (!record.teacher || peerShown);
+        /// <summary>수강생 캐릭터가 상대 것인가 (강사 화면 = 상대, 수강생 화면 = 나)</summary>
+        bool StudentIsPeer => record != null && record.teacher;
+        RemoteAvatar StudentAvatar => StudentIsPeer ? peerAvatar : myAvatar;
         public bool PinDragging => pinJoint >= 0;
         public int PinJoint => pinJoint;
 
@@ -235,7 +240,7 @@ namespace Touching.View
         public bool BeginPinDrag(Vector2 screenPos)
         {
             pinJoint = -1;
-            if (!CanGrabPin || !PickJoint(screenPos, out bool onPeer, out int joint, true) || !onPeer || !Pin.Movable(joint)) return false;
+            if (!CanGrabPin || !PickJoint(screenPos, out bool onPeer, out int joint, StudentIsPeer, !StudentIsPeer) || onPeer != StudentIsPeer || !Pin.Movable(joint)) return false;
             pinJoint = joint;
             pinNextMove = 0f;
             return true;
@@ -251,12 +256,13 @@ namespace Touching.View
 
         void MovePinTo(Vector2 screenPos, bool final)
         {
-            if (pinJoint < 0 || viewCamera == null || peerAvatar == null) return;
+            if (pinJoint < 0 || viewCamera == null || StudentAvatar == null) return;
             if (!CanGrabPin) { pinJoint = -1; return; }
             if (!final && Time.unscaledTime < pinNextMove) return;
             pinNextMove = Time.unscaledTime + pinDragInterval;
             int parent = Joints17.Parent[pinJoint];
-            if (!JointPosition(true, parent, out Vector3 p) || !JointPosition(true, pinJoint, out Vector3 j)) return;
+            bool sp = StudentIsPeer;
+            if (!JointPosition(sp, parent, out Vector3 p) || !JointPosition(sp, pinJoint, out Vector3 j)) return;
             Rect vp = orbit != null ? orbit.viewport : new Rect(0f, 0f, 1f, 1f);
             float pw = vp.width * Screen.width, ph = vp.height * Screen.height;
             if (pw <= 0f || ph <= 0f) return;
@@ -269,7 +275,7 @@ namespace Touching.View
             // 12/4 노트북 2대 시험: 손목만 돌면 팔꿈치가 그대로라 "들어 올리기"가 안 됐다
             bool end = pinJoint == Joints17.LWrist || pinJoint == Joints17.RWrist || pinJoint == Joints17.LAnkle || pinJoint == Joints17.RAnkle;
             int root = Joints17.Parent[parent];
-            if (end && JointPosition(true, root, out Vector3 s) && SolveTwoBone(s, p, j, target, out Vector3 mid, out Vector3 tip))
+            if (end && JointPosition(sp, root, out Vector3 s) && SolveTwoBone(s, p, j, target, out Vector3 mid, out Vector3 tip))
             {
                 record.MovePinToward(parent, ToData(mid - s));
                 record.MovePinToward(pinJoint, ToData(tip - mid));
@@ -284,7 +290,8 @@ namespace Touching.View
         Vector3 ToData(Vector3 dir)
         {
             var data = new Vector3(dir.x, dir.y, -dir.z);
-            if (peerAvatar != null && peerAvatar.mirror) data.x = -data.x;
+            var who = StudentAvatar;
+            if (who != null && who.mirror) data.x = -data.x;
             return data;
         }
 
