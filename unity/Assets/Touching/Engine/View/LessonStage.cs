@@ -837,7 +837,9 @@ namespace Touching.View
         //    원래 자리 = 옮기지 않은 조상 관절(어깨 · 골반)에서 녹화의 뼈 방향 × 캐릭터 뼈 길이로 이어 간다 (리타게팅과 같은 방향 변환)
         [Header("수강생 몸 표시")]
         public Color diffColor = new Color32(0xFF, 0x3B, 0x3B, 0xFF);
-        public float diffRadius = 0.05f;
+        public float diffRadius = 0.04f;
+        [Tooltip("빨간 막대를 카메라 쪽으로 당기는 거리(m): 팔 · 다리 / 몸통. 불투명한 내 캐릭터 안에 묻히지 않고 겉에 보이게 (12/4 수강생 화면에서 막대가 몸 속에 숨어 끝만 보였다)")]
+        public float diffLiftLimb = 0.07f, diffLiftTorso = 0.17f;
         public Color beforeColor = new Color(1f, 1f, 1f, 1f);
         public float beforeRadius = 0.025f;
         readonly System.Collections.Generic.List<Renderer> bars = new System.Collections.Generic.List<Renderer>(), dots = new System.Collections.Generic.List<Renderer>();
@@ -863,7 +865,10 @@ namespace Touching.View
                 if (visible && diff != 0)
                     for (int k = 0; k < PoseCompare.Bones; k++)
                         if ((diff & (1 << k)) != 0 && JointPosition(sp, PoseCompare.BoneA[k], out Vector3 a) && JointPosition(sp, PoseCompare.BoneB[k], out Vector3 b))
-                            Bar(a, b, diffRadius, diffColor);
+                        {
+                            float lift = IsTorsoBone(k) ? diffLiftTorso : diffLiftLimb;
+                            Bar(TowardCamera(a, lift), TowardCamera(b, lift), diffRadius, diffColor);
+                        }
                 var pin = record.ActivePin;
                 DiffBarsShown = barsUsed;
                 if (visible && pin != null && !record.Playing && record.SampleStudent(beforePose)) DrawBefore(pin, sp);
@@ -873,6 +878,17 @@ namespace Touching.View
             BeforeDotsShown = dotsUsed;
             for (int i = barsUsed; i < bars.Count; i++) if (bars[i].gameObject.activeSelf) bars[i].gameObject.SetActive(false);
             for (int i = dotsUsed; i < dots.Count; i++) if (dots[i].gameObject.activeSelf) dots[i].gameObject.SetActive(false);
+        }
+
+        // 몸통 안쪽 뼈 (골반 → 척추 → 어깨 가운데 → 머리, 어깨 가운데 → 어깨, 골반 → 엉덩이)
+        static bool IsTorsoBone(int k) => k == 0 || k == 1 || k == 2 || k == 3 || k == 6 || k == 9 || k == 12;
+
+        Vector3 TowardCamera(Vector3 p, float dist)
+        {
+            if (viewCamera == null || dist <= 0f) return p;
+            Vector3 d = viewCamera.transform.position - p;
+            float m = d.magnitude;
+            return m > dist * 2f ? p + d / m * dist : p;
         }
 
         void DrawBefore(Pin pin, bool sp)
