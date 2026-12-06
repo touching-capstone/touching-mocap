@@ -28,4 +28,48 @@ py -3.11 -m venv .venv
 | 맥북 M1 Max · Core ML Neural Engine (차례로) | 6.3ms | 12.4ms | 18.7ms |
 | 맥북 M1 Max · ONNX Runtime + Core ML (묶어서) | 17.4ms | 26.6ms | 41.5ms |
 | 시연 PC RTX 5070 · Unity Sentis (묶어서, 에디터) | 15.7ms | 18.9ms | 20.4ms |
-| 시연 PC RTX 5070 · ONNX Runtime + DirectML | ? | ? | ? |
+| **시연 PC RTX 5070 · ONNX Runtime + DirectML (묶어서)** | **6.4ms** | **10.0ms** | **13.9ms** (p90 16.1) |
+
+## 지금까지 알게 된 것 (12/6, 범관 — 현수와 같이 정하려고 정리)
+배경: 폰이 다 안 될 때도 대비해 **폰 1대(정면) + Razer Kiyo X 웹캠 2대(왼쪽 뒤·오른쪽 뒤)**를 최소 구성으로 본다. 웹캠 3대(폰 0대)도 대비. Kiyo X 3대 구매 (노션 물품 목록).
+
+### 시연 PC(RTX 5070)에서 잰 것 — Unity 측정 코드 `Phone/Benchmark/WebcamRtmwBenchmark.cs` (Sandbox_A의 WebcamBench)
+| RTMW (에디터, Sentis GPUCompute) | 1대 | 2대 | 3대 |
+|---|---|---|---|
+| m 256×192, 하나씩 | 10.7ms | 20.2ms | 29.6ms |
+| **l 384×288 (폰과 같은 모델)**, 하나씩 | 15.7ms | 30.1ms | 44.7ms |
+| l 384×288, **묶어서(batch)** | — | 18.9ms | 20.4ms |
+| l 384×288, 묶어서, DX11로 열기 | — | 20.6ms | 22.2ms |
+- 하나씩일 때 시간은 거의 다 "GPU 기다림"(넣기 1~2ms). 묶으면 3대가 2대와 비슷 → Sentis는 한 묶음 약 15ms가 바닥으로 보임. DX11은 효과 없음
+- 에디터 그리기(측정 화면)가 따로 5~7ms → 한 바퀴 25~28ms (36~40fps)
+- 같은 모델을 써야 하는 이유: 웹캠 RTMW-m은 몸 점수 0.4~0.5, RTMW-l은 약 2.0~4 (아이폰 Core ML RTMW-l은 약 5). 같은 자세에서 m은 몸 17점 중 9~12개, l은 17개 다 보임
+
+### 웹캠 자체
+- Kiyo X: 1280×720 60fps 지원. **3대 동시에 720p 60fps가 USB로 들어옴** (계산을 멈췄을 때 61·59·60fps)
+- 하지만 Unity `WebCamTexture`로 열면 **열 때마다 30fps 또는 60fps** (원인 미확인, 자동 노출로 추정). Unity로는 fps·형식·노출을 정할 수 없음
+- Windows에서 이름이 "USB 비디오 장치", "… 1", "… 1 2"로만 보임 (Kiyo로 못 고름). 장치가 4개 잡힘(4번째 미확인). 같은 이름 3대도 따로 열림
+
+### 다른 계산기 (위 "지금까지 숫자" 표)
+- 시연 PC **ONNX Runtime + DirectML: 2대 10.0ms · 3대 13.9ms** → 2대 60fps 여유 6.6ms
+- 맥북 M1 Max **Core ML Neural Engine(폰과 같은 ANE용 모델): 2대 12.4ms**
+
+### 아직 모르는 것 · 위험 (숫자)
+1. **찍은 시각**: 웹캠은 도착 시각만 앎. 보통 50~100ms 늦음 → 춤 손 2m/s면 50ms에 약 10cm 어긋남. 박수로 재서 빼야 함
+2. **렌즈 값**: 폰은 ARKit이 줌, 웹캠은 직접 재야 함 (Kiyo X 대각선 약 82° → 720p에서 초점 약 845px로 추정). 광각이라 휘어짐도 펴서 보내야 함 (Frame2D는 휘어짐을 안 보냄). `PhoneReceiver`는 fx=0이면 버림
+3. **정확도**: 웹캠(720p, 광각)이 폰(1920×1440)보다 얼마나 덜 정확한지 숫자 없음 → 폰 1·2·3번 + 웹캠 4·5번을 한 번에 녹화해 `tools/camera_count.py`로 비교하면 됨
+4. **영상통화 카메라 겹침**: `App/Lesson/LessonLiveKit.cs`가 `WebCamTexture.devices[0]`을 켬 → 시연 PC에서 Kiyo X를 잡으면 웹캠 계산과 다툼 (민채에게 이슈 필요)
+5. **노트북 앱과 같이 돌 때** 그래픽카드를 나눠 씀 → 같이 켜고 다시 재야 함
+
+### 같이 정할 것: 웹캠을 어디서 돌릴까
+웹캠 결과는 어느 쪽이든 **폰처럼 Frame2D(인사·시계·709바이트)로 `PhoneReceiver`에 넣는다** → 엔진·보정(`calibrate.py`·`CameraCalibrator`)·녹화·비교 도구·연결 화면은 그대로.
+
+| | ① 노트북 앱 안 (A 폴더의 프리팹, 민채가 Desktop에 놓음) | ② 따로 도는 Python 프로그램 (`ml/webcam`) |
+|---|---|---|
+| 쓰는 사람 | 앱 하나. 연결 화면에서 웹캠 2대를 폰처럼 보고 자리(2·3번) 지정 | 앱 + 프로그램 하나 더 켬 (화면에는 똑같이 2·3번으로 보임) |
+| 속도 | Sentis면 2대 18.9ms(60fps 안 됨) + 기다리는 동안 앱 화면도 멈춤 → **Unity 안에서 ONNX Runtime DirectML DLL**을 써야 함 (아직 안 해 봄) | DirectML 2대 10.0ms (실측), 맥 Core ML 12.4ms (실측) |
+| 웹캠 설정 | WebCamTexture → 30/60 오락가락 | OpenCV로 MJPG·60fps·노출 고정 가능 (Kiyo X로 아직 확인 안 함) |
+| 보내기 | 같은 PC 안 UDP (시계 거의 같음) | `tools/fake_phone.py`의 인사·시계·Frame2D를 그대로 가져다 씀 |
+| 맥 테스트 | Sentis로 느리게(약 30fps) 또는 Core ML 플러그인 추가 | Core ML 그대로 |
+| 폴더 규칙 | `Core ← Phone` 그대로, 프리팹으로 넘김 | 영향 없음 |
+
+범관 의견: 쓰는 사람에게는 ①이 좋음. ①로 가려면 먼저 "Unity 안 ONNX Runtime + DirectML이 Python처럼 10ms 근처가 나오는가"를 측정 코드에서 확인해야 함.
