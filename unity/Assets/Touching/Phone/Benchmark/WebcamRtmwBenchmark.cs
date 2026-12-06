@@ -16,6 +16,8 @@ namespace Touching.Phone.Benchmark
     /// "카메라 수"(1~4)만큼 한 프레임에 이걸 여러 번 한다 (폰 없이 웹캠 3대만 쓰는 경우도 3으로 잰다).
     /// 웹캠이 모자라면 1번 웹캠 화면을 같이 넣는다(계산량은 같다). 1번 웹캠에 새 화면이 올 때마다 전부 처리한다.
     /// 화면: 왼쪽 위 숫자 · 오른쪽 1번 웹캠 전체 화면 + 노란 칸(RTMW 입력) + 관절 · 아래 칸마다 같은 그림.
+    /// 계산 방식 [B]: 하나씩 = 카메라마다 따로 계산 · 묶어서 = N장을 한 묶음(batch)으로 한 번에 계산하고 한 번만 기다림.
+    /// 어느 쪽이든 칸·결과·좌표는 카메라마다 따로다 (묶는 건 계산뿐).
     /// </summary>
     public class WebcamRtmwBenchmark : MonoBehaviour
     {
@@ -36,6 +38,8 @@ namespace Touching.Phone.Benchmark
         public float framingConf = 0.3f;
         [Tooltip("모델에 들어간 그림이 위아래 뒤집혀 보이면 켠다")]
         public bool flipInput = false;
+        [Tooltip("켜면 카메라 N대의 그림을 한 묶음(batch)으로 한 번에 계산한다. 끄면 카메라마다 따로 계산")]
+        public bool batch = false;
 
         static readonly float[] Mean = { 123.675f, 116.28f, 103.53f };   // RGB, ml/coreml 변환과 같은 값
         static readonly float[] Std = { 58.395f, 57.12f, 57.375f };
@@ -45,16 +49,22 @@ namespace Touching.Phone.Benchmark
             public WebCamTexture tex;   // 같은 웹캠을 여러 칸이 같이 쓸 수 있음
             public RenderTexture crop;
             public Tensor<float> input;
-            public Worker worker;
+            public Worker worker;                                // 하나씩 계산할 때만 (묶어서면 null)
             public Framing framing;
+            public int newFrames;                               // 1초 동안 받은 새 화면 수
+            public float fps;
             public Rect used;                                   // 이번에 잘라 넣은 칸 (웹캠 화면 픽셀, 왼쪽 위 0,0)
             public readonly float[] kp = new float[133 * 3];   // 관절 (웹캠 화면 픽셀 x, y, 점수)
         }
 
-        Model _model;
+        Model _src, _model;                           // 원본 RTMW · 한 장용(색 맞추기 + 결과 줄이기 붙인 것)
+        Worker _batchWorker;                          // 묶어서 계산할 때 (N장 입력 하나)
+        Tensor[] _batchInputs;
         readonly List<WebCamTexture> _webcams = new();
         readonly List<Cam> _cams = new();
         readonly Queue<double> _times = new();       // 최근 처리 시간 (ms)
+        readonly Queue<double> _tPut = new(), _tWait = new(), _tLoop = new();   // 넣기 · 기다림+꺼내기 · Unity 한 바퀴
+        bool _builtBatch, _processedLast;
         readonly Stopwatch _sw = new();
         int _camFrames, _doneFrames;
         float _secStart;
@@ -87,7 +97,8 @@ namespace Touching.Phone.Benchmark
             if (modelAsset == null) { _status = "modelAsset이 비어 있음 → rtmw-m-256x192.onnx를 넣어 주세요 (받는 법: StreamingAssets/Models/README.md)"; yield break; }
             if (WebCamTexture.devices.Length == 0) { _status = "웹캠을 찾지 못함 (macOS: 시스템 설정 → 개인정보 → 카메라에서 Unity 허용)"; yield break; }
 
-            _model = BuildModel(ModelLoader.Load(modelAsset));
+            _src = ModelLoader.Load(modelAsset);
+            _model = BuildModel(_src, 1);
             OpenWebcams(requestFps);
             Rebuild();
         }
@@ -110,7 +121,9 @@ namespace Touching.Phone.Benchmark
         }
 
         /// RTMW 앞에 색 맞추기, 뒤에 SimCC → 칸 번호·점수를 붙여 GPU에서 끝내고 작은 결과만 읽는다.
-        Model BuildModel(Model src)
+        /// n장 입력(카메라마다 1×3×H×W)을 받아 안에서 N×3×H×W 한 묶음으로 이어 붙인다 (RTMW onnx의 batch 크기는 정해져 있지 않음).
+        /// 결과는 [n, 133]: n번째 줄 = n번째 카메라.
+        Model BuildModel(Model src, int n)
         {
             int ox = 0, oy = 1;
             for (int i = 0; i < src.outputs.Count; i++)
@@ -119,7 +132,9 @@ namespace Touching.Phone.Benchmark
                 if (src.outputs[i].name.Contains("simcc_y")) oy = i;
             }
             var g = new FunctionalGraph();
-            var x = g.AddInput(DataType.Float, new TensorShape(1, 3, inputHeight, inputWidth));
+            var ins = new FunctionalTensor[n];
+            for (int i = 0; i < n; i++) ins[i] = g.AddInput(DataType.Float, new TensorShape(1, 3, inputHeight, inputWidth));
+            var x = n == 1 ? ins[0] : Functional.Concat(ins, 0);
             var mean = Functional.Constant(new TensorShape(1, 3, 1, 1), Mean);
             var invStd = Functional.Constant(new TensorShape(1, 3, 1, 1), new[] { 1f / Std[0], 1f / Std[1], 1f / Std[2] });
             var y = Functional.Forward(src, (x * 255f - mean) * invStd);
@@ -130,9 +145,8 @@ namespace Touching.Phone.Benchmark
 
         void Rebuild()
         {
-            foreach (var c in _cams) { c.input.Dispose(); c.worker.Dispose(); c.crop.Release(); }
-            _cams.Clear();
-            _builtCams = cameras; _builtReuse = reuseFirstWebcam;
+            DisposeCams();
+            _builtCams = cameras; _builtReuse = reuseFirstWebcam; _builtBatch = batch;
             var used = new HashSet<WebCamTexture>();
             for (int i = 0; i < cameras; i++)
             {
@@ -145,20 +159,45 @@ namespace Touching.Phone.Benchmark
                     tex = tex,
                     crop = new RenderTexture(inputWidth, inputHeight, 0, RenderTextureFormat.ARGB32),
                     input = new Tensor<float>(new TensorShape(1, 3, inputHeight, inputWidth)),
-                    worker = new Worker(_model, backend),
+                    worker = batch ? null : new Worker(_model, backend),
                     framing = new Framing { aspect = (float)inputWidth / inputHeight, conf = framingConf },
                 });
             }
+            if (batch)
+            {
+                _batchWorker = new Worker(BuildModel(_src, cameras), backend);
+                _batchInputs = new Tensor[cameras];
+                for (int i = 0; i < cameras; i++) _batchInputs[i] = _cams[i].input;
+            }
             foreach (var t in _webcams)   // 안 쓰는 웹캠은 끈다
                 if (!used.Contains(t) && t.isPlaying) t.Stop();
-            _times.Clear();
+            _times.Clear(); _tPut.Clear(); _tWait.Clear(); _tLoop.Clear();
             _playStart = Time.unscaledTime;
+        }
+
+        void DisposeCams()
+        {
+            foreach (var c in _cams) { c.input.Dispose(); c.worker?.Dispose(); c.crop.Release(); }
+            _cams.Clear();
+            _batchWorker?.Dispose(); _batchWorker = null; _batchInputs = null;
+        }
+
+        static void Push(Queue<double> q, double v) { q.Enqueue(v); while (q.Count > 120) q.Dequeue(); }
+
+        static double Median(Queue<double> q)
+        {
+            if (q.Count == 0) return 0;
+            var a = new List<double>(q); a.Sort();
+            return a[a.Count / 2];
         }
 
         void Update()
         {
             if (_cams.Count == 0) return;
-            if (_builtCams != cameras || _builtReuse != reuseFirstWebcam) Rebuild();
+            if (_builtCams != cameras || _builtReuse != reuseFirstWebcam || _builtBatch != batch) Rebuild();
+            // 계산한 바퀴의 길이 (계산 + 그리기 + 에디터). deltaTime은 바로 앞 바퀴의 길이라서 앞 바퀴에서 계산했을 때만 센다
+            if (_processedLast) Push(_tLoop, Time.unscaledDeltaTime * 1000.0);
+            _processedLast = false;
             // 웹캠이 요청 fps를 못 내면(맥북 내장 카메라는 최대 30fps) 안 켜지고 16x16에 멈춘다 → 3초 뒤 30fps로 다시 연다
             if (_cams[0].tex.width < 32 && _openedFps > 30 && Time.unscaledTime - _playStart > 3f)
             {
@@ -173,7 +212,10 @@ namespace Touching.Phone.Benchmark
                 float dt = Time.unscaledTime - _secStart;
                 _camFps = _camFrames / dt; _doneFps = _doneFrames / dt;
                 _camFrames = _doneFrames = 0; _secStart = Time.unscaledTime;
+                foreach (var c in _cams) { c.fps = c.newFrames / dt; c.newFrames = 0; }
             }
+            // 웹캠마다 새 화면을 센다. Unity는 한 바퀴에 한 번만 웹캠 화면을 바꾸므로 한 바퀴 속도(화면 fps)보다 높게 나올 수 없다
+            foreach (var c in _cams) if (c.tex.didUpdateThisFrame) c.newFrames++;
             if (!first.didUpdateThisFrame || first.width < 32) { UpdateStatus(); return; }
             _camFrames++;
 
@@ -186,30 +228,42 @@ namespace Touching.Phone.Benchmark
                 c.used = autoFraming ? c.framing.Crop(size) : c.framing.CenterBox(size);
                 DrawCrop(c.tex, c.crop, c.used, flipInput);
                 TextureConverter.ToTensor(c.crop, c.input);
-                c.worker.Schedule(c.input);
+                if (!batch) c.worker.Schedule(c.input);
             }
+            if (batch) _batchWorker.Schedule(_batchInputs);   // N장을 한 번에
+            double put = _sw.Elapsed.TotalMilliseconds;
             // 2) 결과를 읽는다 (GPU가 끝날 때까지 기다림) → 웹캠 화면 좌표로 바꾸고 다음 칸을 정한다
-            foreach (var c in _cams)
+            if (batch) ReadResults(_batchWorker, 0, _cams.Count);
+            else for (int i = 0; i < _cams.Count; i++) ReadResults(_cams[i].worker, i, 1);
+            _sw.Stop();
+            double all = _sw.Elapsed.TotalMilliseconds;
+            _doneFrames++;
+            Push(_times, all);
+            Push(_tPut, put);
+            Push(_tWait, all - put);
+            _processedLast = true;
+            UpdateStatus();
+        }
+
+        /// worker 결과 [count, 133]의 b번째 줄 → _cams[first + b] (웹캠 화면 좌표로 바꾸고 다음 칸을 정함)
+        void ReadResults(Worker w, int first, int count)
+        {
+            using var ix = (w.PeekOutput(0) as Tensor<int>).ReadbackAndClone();
+            using var iy = (w.PeekOutput(1) as Tensor<int>).ReadbackAndClone();
+            using var vx = (w.PeekOutput(2) as Tensor<float>).ReadbackAndClone();
+            using var vy = (w.PeekOutput(3) as Tensor<float>).ReadbackAndClone();
+            for (int b = 0; b < count; b++)
             {
-                var w = c.worker;
-                using var ix = (w.PeekOutput(0) as Tensor<int>).ReadbackAndClone();
-                using var iy = (w.PeekOutput(1) as Tensor<int>).ReadbackAndClone();
-                using var vx = (w.PeekOutput(2) as Tensor<float>).ReadbackAndClone();
-                using var vy = (w.PeekOutput(3) as Tensor<float>).ReadbackAndClone();
+                var c = _cams[first + b];
                 float kx = c.used.width / inputWidth, ky = c.used.height / inputHeight;
                 for (int j = 0; j < 133; j++)
                 {
-                    c.kp[j * 3] = c.used.x + ix[0, j] * 0.5f * kx;   // SimCC는 한 픽셀을 2칸으로 나눔
-                    c.kp[j * 3 + 1] = c.used.y + iy[0, j] * 0.5f * ky;
-                    c.kp[j * 3 + 2] = Mathf.Min(vx[0, j], vy[0, j]);
+                    c.kp[j * 3] = c.used.x + ix[b, j] * 0.5f * kx;   // SimCC는 한 픽셀을 2칸으로 나눔
+                    c.kp[j * 3 + 1] = c.used.y + iy[b, j] * 0.5f * ky;
+                    c.kp[j * 3 + 2] = Mathf.Min(vx[b, j], vy[b, j]);
                 }
                 c.framing.Update(c.kp, c.used);
             }
-            _sw.Stop();
-            _doneFrames++;
-            _times.Enqueue(_sw.Elapsed.TotalMilliseconds);
-            while (_times.Count > 120) _times.Dequeue();
-            UpdateStatus();
         }
 
         /// 웹캠 화면에서 box(왼쪽 위 기준 픽셀) 부분을 dst 크기로 그린다. box가 화면 밖으로 나간 곳은 검정 (폰과 같게)
@@ -245,15 +299,23 @@ namespace Touching.Phone.Benchmark
             sb.AppendLine(autoFraming
                 ? $"자동 프레이밍: {(fr.Following ? "사람 따라감" : "화면 전체")} · 몸 17점 중 {fr.LastBody}개 보임 · 몸 점수 중앙값 {fr.LastBodyScore:F1} (기준 {fr.conf:F1})"
                 : "자동 프레이밍 꺼짐 (가운데 고정 칸)");
+            sb.AppendLine(batch
+                ? $"계산 방식: 묶어서 ({cameras}장을 한 번에 계산 · 한 번만 기다림)"
+                : $"계산 방식: 하나씩 (카메라마다 따로 계산 · 따로 기다림)");
             if (_times.Count >= 10)
             {
                 var a = new List<double>(_times); a.Sort();
                 double med = a[a.Count / 2], p90 = a[(int)(a.Count * 0.9)];
                 sb.AppendLine($"한 프레임 처리(카메라 {cameras}대 전부): 중앙값 {med:F1}ms · p90 {p90:F1}ms");
+                double loop = Median(_tLoop);
+                sb.AppendLine($"  나눠 보기: 넣기 {Median(_tPut):F1}ms · GPU 기다림+꺼내기 {Median(_tWait):F1}ms · 그 밖(그리기·에디터) {System.Math.Max(0, loop - med):F1}ms → 한 바퀴 {loop:F1}ms");
                 sb.AppendLine($"→ 낼 수 있는 최대 약 {1000.0 / med:F0}fps · 지금 실제 처리 {_doneFps:F0}fps (웹캠 fps보다 높을 수 없음)");
             }
             else sb.AppendLine("재는 중…");
-            sb.Append("[1]~[4] 카메라 수 · [S] 1번 웹캠 같이 쓰기 · [A] 자동 프레이밍 · [F] 입력 위아래 뒤집기");
+            sb.Append("웹캠마다 받은 새 화면:");
+            for (int i = 0; i < _cams.Count; i++) sb.Append($"  {i + 1}번 {_cams[i].fps:F0}fps");
+            sb.AppendLine("  (Unity 한 바퀴 속도보다 높을 수 없음)");
+            sb.Append("[1]~[4] 카메라 수 · [B] 묶어 계산 · [S] 1번 웹캠 같이 쓰기 · [A] 자동 프레이밍 · [F] 입력 위아래 뒤집기");
             _status = sb.ToString();
 #if UNITY_EDITOR
             // 터미널에서 읽을 수 있게 1초마다 unity/Temp/bench_status.txt에도 쓴다 (Temp/은 git 제외)
@@ -272,18 +334,20 @@ namespace Touching.Phone.Benchmark
             var style = new GUIStyle(GUI.skin.label) { fontSize = fs, wordWrap = true };
             style.normal.textColor = Color.white;
             GUI.color = new Color(0, 0, 0, 0.6f);
-            GUI.DrawTexture(new Rect(10, 10, Screen.width * 0.55f, fs * 15), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(10, 10, Screen.width * 0.55f, fs * 19), Texture2D.whiteTexture);
             GUI.color = Color.white;
-            GUI.Label(new Rect(20, 15, Screen.width * 0.53f, fs * 14.5f), _status, style);
+            GUI.Label(new Rect(20, 15, Screen.width * 0.53f, fs * 18.5f), _status, style);
 
             var bs = new GUIStyle(GUI.skin.button) { fontSize = fs };
-            float by = fs * 15 + 20;
+            float by = fs * 19 + 20;
             for (int n = 1; n <= 4; n++)
                 if (GUI.Button(new Rect(20 + (n - 1) * fs * 4, by, fs * 3.5f, fs * 2), $"{n}대", bs)) cameras = n;
             if (GUI.Button(new Rect(20 + 4 * fs * 4, by, fs * 8f, fs * 2), reuseFirstWebcam ? "같이 쓰기 끄기" : "1번 같이 쓰기", bs))
                 reuseFirstWebcam = !reuseFirstWebcam;
             if (GUI.Button(new Rect(20 + 4 * fs * 4 + fs * 8.5f, by, fs * 8f, fs * 2), autoFraming ? "따라가기 끄기" : "따라가기 켜기", bs))
                 autoFraming = !autoFraming;
+            if (GUI.Button(new Rect(20 + 4 * fs * 4 + fs * 17f, by, fs * 8f, fs * 2), batch ? "하나씩 계산" : "묶어 계산", bs))
+                batch = !batch;
             var e = Event.current;
             if (e.type == EventType.KeyDown)
             {
@@ -291,6 +355,7 @@ namespace Touching.Phone.Benchmark
                 if (e.keyCode == KeyCode.S) reuseFirstWebcam = !reuseFirstWebcam;
                 if (e.keyCode == KeyCode.A) autoFraming = !autoFraming;
                 if (e.keyCode == KeyCode.F) flipInput = !flipInput;
+                if (e.keyCode == KeyCode.B) batch = !batch;
             }
 
             if (_cams.Count == 0 || _cams[0].tex.width < 32) return;
@@ -346,7 +411,7 @@ namespace Touching.Phone.Benchmark
 
         void OnDestroy()
         {
-            foreach (var c in _cams) { c.input.Dispose(); c.worker.Dispose(); c.crop.Release(); }
+            DisposeCams();
             foreach (var t in _webcams) t.Stop();
         }
 
