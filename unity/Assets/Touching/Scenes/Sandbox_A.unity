@@ -169,6 +169,62 @@ Transform:
   - {fileID: 2116680654}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &622333618
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 622333620}
+  - component: {fileID: 622333619}
+  m_Layer: 0
+  m_Name: WebcamBench
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &622333619
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 622333618}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dd8002e5aacad4e9785795d77e8e94ed, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Touching.Phone::Touching.Phone.Benchmark.WebcamRtmwBenchmark
+  modelAsset: {fileID: 0}
+  backend: 256
+  inputWidth: 192
+  inputHeight: 256
+  requestWidth: 1280
+  requestHeight: 720
+  requestFps: 60
+  cameras: 3
+  deviceNameFilter: Kiyo
+  reuseFirstWebcam: 0
+  autoFraming: 1
+  flipInput: 0
+--- !u!4 &622333620
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 622333618}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &723795939
 GameObject:
   m_ObjectHideFlags: 0
@@ -450,6 +506,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d24095424a0d2408ab82619ca75810f7, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Touching.Phone::Touching.Phone.Probe.ArCameraProbe
+  showText: 0
 --- !u!114 &1160944209
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -740,3 +797,4 @@ SceneRoots:
   - {fileID: 990563675}
   - {fileID: 112667970}
   - {fileID: 723795941}
+  - {fileID: 622333620}
