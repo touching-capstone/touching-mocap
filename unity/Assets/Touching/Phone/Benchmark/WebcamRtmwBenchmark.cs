@@ -65,6 +65,7 @@ namespace Touching.Phone.Benchmark
         readonly Queue<double> _times = new();       // 최근 처리 시간 (ms)
         readonly Queue<double> _tPut = new(), _tWait = new(), _tLoop = new();   // 넣기 · 기다림+꺼내기 · Unity 한 바퀴
         bool _builtBatch, _processedLast;
+        string _batchError;                           // 묶음 모델을 못 만든 이유 (화면에 보임)
         readonly Stopwatch _sw = new();
         int _camFrames, _doneFrames;
         float _secStart;
@@ -137,7 +138,8 @@ namespace Touching.Phone.Benchmark
             var x = n == 1 ? ins[0] : Functional.Concat(ins, 0);
             var mean = Functional.Constant(new TensorShape(1, 3, 1, 1), Mean);
             var invStd = Functional.Constant(new TensorShape(1, 3, 1, 1), new[] { 1f / Std[0], 1f / Std[1], 1f / Std[2] });
-            var y = Functional.Forward(src, (x * 255f - mean) * invStd);
+            // Forward는 원본 모델을 망가뜨린다 → 한 장용·묶음용을 같은 원본으로 여러 번 만들므로 복사본으로
+            var y = Functional.ForwardWithCopy(src, (x * 255f - mean) * invStd);
             return g.Compile(
                 Functional.ArgMax(y[ox], 2), Functional.ArgMax(y[oy], 2),
                 Functional.ReduceMax(y[ox], 2), Functional.ReduceMax(y[oy], 2));
@@ -165,9 +167,20 @@ namespace Touching.Phone.Benchmark
             }
             if (batch)
             {
-                _batchWorker = new Worker(BuildModel(_src, cameras), backend);
-                _batchInputs = new Tensor[cameras];
-                for (int i = 0; i < cameras; i++) _batchInputs[i] = _cams[i].input;
+                try
+                {
+                    _batchWorker = new Worker(BuildModel(_src, cameras), backend);
+                    _batchInputs = new Tensor[cameras];
+                    for (int i = 0; i < cameras; i++) _batchInputs[i] = _cams[i].input;
+                    _batchError = null;
+                }
+                catch (System.Exception e)
+                {
+                    // 묶음 모델을 못 만들면 하나씩으로 되돌리고 이유를 화면에 보인다 (다음 바퀴에 다시 만듦)
+                    _batchError = e.GetType().Name + ": " + e.Message;
+                    UnityEngine.Debug.LogException(e);
+                    batch = false;
+                }
             }
             foreach (var t in _webcams)   // 안 쓰는 웹캠은 끈다
                 if (!used.Contains(t) && t.isPlaying) t.Stop();
@@ -194,7 +207,7 @@ namespace Touching.Phone.Benchmark
         void Update()
         {
             if (_cams.Count == 0) return;
-            if (_builtCams != cameras || _builtReuse != reuseFirstWebcam || _builtBatch != batch) Rebuild();
+            if (_builtCams != cameras || _builtReuse != reuseFirstWebcam || _builtBatch != batch) { Rebuild(); return; }
             // 계산한 바퀴의 길이 (계산 + 그리기 + 에디터). deltaTime은 바로 앞 바퀴의 길이라서 앞 바퀴에서 계산했을 때만 센다
             if (_processedLast) Push(_tLoop, Time.unscaledDeltaTime * 1000.0);
             _processedLast = false;
@@ -302,6 +315,7 @@ namespace Touching.Phone.Benchmark
             sb.AppendLine(batch
                 ? $"계산 방식: 묶어서 ({cameras}장을 한 번에 계산 · 한 번만 기다림)"
                 : $"계산 방식: 하나씩 (카메라마다 따로 계산 · 따로 기다림)");
+            if (_batchError != null) sb.AppendLine($"묶어 계산 실패 → 하나씩으로 되돌림: {_batchError}");
             if (_times.Count >= 10)
             {
                 var a = new List<double>(_times); a.Sort();
