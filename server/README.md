@@ -65,6 +65,7 @@
 - **두 파일 모두 강사 노트북이 올린다**: 강사 노트북의 수업 시계로 적힌 파일이라 체크포인트 시각과 맞는다 (수강생 노트북의 시계는 수업을 시작한 순간이 달라서 안 맞는다)
 - 표: `lesson` · `lesson_member` · `motion_recording` · `lesson_checkpoint` · `lesson_pin` · `practice` (서버가 켜질 때 자동으로 생긴다)
 - 아직 없음: 기록 지우기 · 보관 기간 · 동의 기록 (결정 0023 남은 질문), 홈 화면용 표(프로필 · 계획 · 노트)
+
 ## Railway에 올린 서버 (다른 노트북·전시용, 결정 0024)
 - 주소: https://app-server-production-2644e361.up.railway.app
 - 살아 있는지 확인: 위 주소 + `/actuator/health` → `{"status":"UP"}`
