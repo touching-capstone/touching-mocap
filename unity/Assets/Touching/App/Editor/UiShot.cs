@@ -5,8 +5,9 @@
 // 사용법 (Unity 에디터를 닫은 상태에서, 저장소 맨 위에서)
 //   <Unity> -batchmode -projectPath unity -executeMethod Touching.App.Editor.UiShot.Run -logFile data/shots/ui.log
 //   -uiScene  씬 이름 (기본 Desktop)
-// 결과: data/shots/ui_1_connect.png · ui_2_preview.png · ui_3_lesson_join.png(방 연결 칸 열림) · ui_4_lesson.png · ui_5_lesson_side.png · ui_6_lesson_video.png (git 제외)
-// 화면 넘기기는 진짜 단추(다음 · 레슨 룸 입장)를 누르는 것과 같은 이벤트를 보낸다. 폰이 없으므로 장면의 allowWithoutPhones가 켜져 있어야 넘어간다.
+// 결과 (git 제외, data/shots/): ui_01_login · 02_home · 03_home_teacher · 04_connect · 05_calib · 06_preview · 07_lesson · 08_lesson_teacher
+//        · 09_lesson_side · 10_lesson_video · 11_settings · 12_lesson_chat · 13_signup(가입 · 강사 고름) (12/4 HTML 기준 화면으로 바꿈)
+// 화면 넘기기는 EntryScreens.ShowScreen (위 메뉴를 누르는 것과 같다). 역할은 EntryScreens.SetRole로 모양만 바꾼다. 방에는 들어가지 않는다.
 using System;
 using System.IO;
 using UnityEditor;
@@ -53,7 +54,7 @@ namespace Touching.App.Editor
         static VisualElement Root()
         {
             foreach (var doc in UnityEngine.Object.FindObjectsByType<UIDocument>(FindObjectsSortMode.None))
-                if (doc.rootVisualElement != null && doc.rootVisualElement.Q("screen-connect") != null) return doc.rootVisualElement;
+                if (doc.rootVisualElement != null && doc.rootVisualElement.Q("screen-login") != null) return doc.rootVisualElement;
             return null;
         }
 
@@ -90,16 +91,45 @@ namespace Touching.App.Editor
                 return;
             }
             if (t < stepAt) return;
+            var entry = UnityEngine.Object.FindFirstObjectByType<Touching.App.UI.EntryScreens>();
             switch (step)
             {
-                case 1: Save("ui_1_connect"); Click("next"); break;
-                case 2: Save("ui_2_preview"); Click("enter-lesson"); break;
-                case 3: Save("ui_3_lesson_join"); Click("src-mocap"); Click("room-toggle"); break;   // 내 동작은 폰 3대로 돌려놓는다 (이 선택은 컴퓨터에 저장된다)
-                case 4: Save("ui_4_lesson"); Click("view-side"); break;
-                case 5: Save("ui_5_lesson_side"); Click("view-overlay"); Tap("video-card"); break;
-                case 6: Save("ui_6_lesson_video"); Tap("video-card"); Finish(0); return;
+                case 1: entry?.ShowScreen("login"); break;
+                case 2: Save("ui_01_login"); entry?.SetRole(false); entry?.ShowScreen("home"); break;
+                case 3: Save("ui_02_home"); entry?.SetRole(true); break;
+                case 4: Save("ui_03_home_teacher"); entry?.SetRole(false); entry?.ShowScreen("connect"); break;
+                case 5: Save("ui_04_connect"); entry?.ShowScreen("calib"); break;
+                case 6: Save("ui_05_calib"); entry?.ShowScreen("preview"); break;
+                case 7: Save("ui_06_preview"); Click("src-mocap"); entry?.ShowScreen("lesson"); break;
+                case 8: Save("ui_07_lesson"); entry?.SetRole(true); break;
+                case 9: Save("ui_08_lesson_teacher"); entry?.SetRole(false); Click("view-side"); break;
+                case 10: Save("ui_09_lesson_side"); Click("view-overlay"); Click("vbig-btn"); break;
+                case 11: Save("ui_10_lesson_video"); Click("vbig-btn"); entry?.ShowScreen("settings"); break;
+                case 12: Save("ui_11_settings"); entry?.ShowScreen("lesson"); ChatBig(); break;
+                case 13: Save("ui_12_lesson_chat"); entry?.ShowScreen("login"); Click("login-switch"); Click("login-role-teacher"); break;
+                case 14: Save("ui_13_signup"); Click("login-switch"); Finish(0); return;
             }
             Next(t);
+        }
+
+        // 채팅 크게 (방 밖에서는 채팅 카드가 숨어 있어서, 레슨 룸 코드를 잠깐 끄고 모양만 켠다)
+        static void ChatBig()
+        {
+            var room = UnityEngine.Object.FindFirstObjectByType<Touching.App.UI.LessonRoomScreen>();
+            if (room != null) room.enabled = false;
+            var r = Root();
+            r?.Q("chat-card")?.RemoveFromClassList("chat--hidden");
+            r?.Q("lesson-body")?.AddToClassList("room--chat");
+            var b = r?.Q<Button>("chat-big"); if (b != null) b.text = "↙ 작게";
+            var list = r?.Q<ScrollView>("chat-list");
+            if (list == null) return;
+            foreach (var (who, text, me) in new[] { ("강사", "왼팔을 귀 옆까지 올려 볼까요?", false), ("나", "이렇게요?", true), ("강사", "네 좋아요! 체크포인트 1 다시 볼게요", false) })
+            {
+                var card = new VisualElement(); card.AddToClassList("schat-msg"); if (me) card.AddToClassList("schat-msg--me");
+                var n = new Label(who); n.AddToClassList("schat-msg__name"); if (!me) n.AddToClassList("schat-msg__name--teacher");
+                var t = new Label(text); t.AddToClassList("schat-msg__text");
+                card.Add(n); card.Add(t); list.Add(card);
+            }
         }
 
         static void Next(float now) { step++; stepAt = now + 2f; }

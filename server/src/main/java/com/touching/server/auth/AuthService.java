@@ -50,6 +50,14 @@ public class AuthService {
 
     @Transactional
     public Account signup(String username, String password) {
+        return signup(username, password, null);
+    }
+
+    /** role = "instructor" | "student" | null(고르지 않음 = 예전처럼 방을 만든 사람이 강사) */
+    @Transactional
+    public Account signup(String username, String password, String role) {
+        if (role != null && !role.equals("instructor") && !role.equals("student"))
+            throw bad(HttpStatus.BAD_REQUEST, "역할은 강사 또는 수강생이에요");
         String name = normalize(username);
         if (!name.matches(USERNAME_RULE))
             throw bad(HttpStatus.BAD_REQUEST, "아이디는 영문 소문자·숫자·_ 3~20자예요");
@@ -57,7 +65,7 @@ public class AuthService {
             throw bad(HttpStatus.BAD_REQUEST, "비밀번호는 " + PASSWORD_MIN + "~" + PASSWORD_MAX + "자예요");
         if (accounts.existsByUsername(name))
             throw bad(HttpStatus.CONFLICT, "이미 있는 아이디예요");
-        return accounts.save(new Account(name, encoder.encode(password)));
+        return accounts.save(new Account(name, encoder.encode(password), role));
     }
 
     @Transactional

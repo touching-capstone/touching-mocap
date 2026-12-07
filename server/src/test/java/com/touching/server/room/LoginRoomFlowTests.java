@@ -96,6 +96,35 @@ class LoginRoomFlowTests {
     }
 
     @Test
+    void 가입할_때_고른_역할대로_들어간다() throws Exception {
+        for (String[] u : new String[][]{{"rteacher", "instructor"}, {"rstudent", "student"}})
+            mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
+                            .content(json("{'username':'" + u[0] + "','password':'password-9','role':'" + u[1] + "'}")))
+                    .andExpect(status().isCreated()).andExpect(jsonPath("$.role").value(u[1]));
+        mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
+                        .content(json("{'username':'rbad','password':'password-9','role':'admin'}")))
+                .andExpect(status().isBadRequest());
+
+        String t = login("rteacher", "password-9");
+        String s = login("rstudent", "password-9");
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(json("{'username':'rstudent','password':'password-9'}")))
+                .andExpect(jsonPath("$.role").value("student"));
+        mvc.perform(get("/api/auth/me").header("Authorization", bearer(t))).andExpect(jsonPath("$.role").value("instructor"));
+
+        // 수강생 계정은 방을 못 만든다
+        mvc.perform(post("/api/rooms").header("Authorization", bearer(s))).andExpect(status().isForbidden());
+
+        String code = JsonPath.read(mvc.perform(post("/api/rooms").header("Authorization", bearer(t)))
+                .andReturn().getResponse().getContentAsString(), "$.code");
+        String body = json("{'displayName':'이름'}");
+        mvc.perform(post("/api/rooms/" + code + "/join").header("Authorization", bearer(t))
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(jsonPath("$.role").value("instructor"));
+        mvc.perform(post("/api/rooms/" + code + "/join").header("Authorization", bearer(s))
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(jsonPath("$.role").value("student"));
+    }
+
+    @Test
     void 같은_계정으로_두_대가_들어와도_identity가_겹치지_않는다() throws Exception {
         signup("booth", "password-3");
         String a = login("booth", "password-3");

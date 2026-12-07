@@ -1,408 +1,423 @@
-<!-- 입장 준비 화면 2개 (#142) + 레슨 룸. 디자인: Figma "weiv app" · Desktop · 학생 06 · 07 · 08 (D 민지, 11/23 확정)
-     ① 휴대폰 카메라 연결 (Desktop / 01 폰 3대 연결 확인)  ② 입장 전 미리보기 (Desktop / 02)
-     글씨·값은 EntryScreens.cs 가 채운다. 이름(name)은 코드에서 찾는 열쇠라 바꾸면 코드도 같이. -->
+<!-- WEIV 노트북 앱 화면 전체 (12/4 다시 짬). 기준 = HTML 프로토타입 data/prototype/weiv-desktop.html (12/2~12/4 현수 확정)
+     로그인 → 홈 → 입장 준비(① 폰 연결 → ② 위치 맞추기 → ③ 입장) → 레슨 룸 · 설정
+     모양은 Theme/WeivTheme.uss, 값 채우기 · 넘기기는 EntryScreens.cs(입장 준비 · 홈) · LessonRoomScreen.cs(입장 · 레슨 룸 · 설정) · LoginScreen.cs
+     이름(name)은 코드에서 찾는 열쇠라 바꾸면 코드도 같이. only-teacher / only-student = 역할에 따라 숨김 -->
 <ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements" editor-extension-mode="False">
     <Style src="project://database/Assets/Touching/App/UI/Theme/WeivTheme.uss" />
-    <ui:VisualElement name="app-root" class="app-root">
+    <ui:VisualElement name="app-root" class="app-root role-student">
         <ui:VisualElement name="glow-layer" class="glow-layer" picking-mode="Ignore" />
 
-        <!-- ⓪ 로그인 · 가입 (#48, 결정 0022). Figma 디자인 전 1차 — WEIV 테마로만 맞춤. 값은 Login/LoginScreen.cs 가 채운다 -->
+        <!-- 위쪽 줄: 탭 + 내 계정 (로그인 화면에서는 숨김) -->
+        <ui:VisualElement name="topbar" class="topbar">
+            <ui:VisualElement class="nav">
+                <ui:Button name="nav-home" text="홈" class="nav__item" />
+                <ui:Button name="nav-entry" text="입장 준비" class="nav__item" />
+                <ui:Button name="nav-lesson" text="레슨 룸" class="nav__item" />
+                <ui:Button name="nav-settings" text="설정" class="nav__item" />
+            </ui:VisualElement>
+            <ui:VisualElement class="topbar__right">
+                <ui:Label name="top-user" text="" class="ghost ghost--label" />
+                <ui:Button name="top-logout" text="↪ 로그아웃" class="ghost" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- ⓪ 로그인 · 가입 (결정 0022). 값은 Login/LoginScreen.cs -->
         <ui:VisualElement name="screen-login" class="screen screen--hidden login-screen">
             <ui:VisualElement class="card login-card">
                 <ui:Label text="WEIV" class="login-card__logo" />
-                <ui:Label name="login-title" text="로그인" class="screen-title login-card__title" />
-                <ui:Label name="login-desc" text="강사 · 수강생 계정으로 로그인하세요. 한 번 로그인하면 다음에도 그대로예요." class="screen-desc" />
-                <ui:Label text="아이디" class="label-sm" />
+                <ui:Label name="login-title" text="로그인" class="h1" />
+                <ui:Label name="login-desc" text="" class="sub login-card__desc" />
+                <ui:Label text="아이디" class="label" />
                 <ui:TextField name="login-user" max-length="20" class="field" />
-                <ui:Label text="비밀번호" class="label-sm" />
+                <ui:Label text="비밀번호" class="label" />
                 <ui:TextField name="login-pass" password="true" max-length="64" class="field" />
-                <ui:Button name="login-go" text="로그인" class="join-button" />
-                <ui:Label name="login-message" text="" class="join-card__message" />
-                <ui:VisualElement class="login-card__links">
-                    <ui:Button name="login-switch" text="계정이 없어요 · 가입하기" class="ghost-button login-card__link" />
-                    <ui:Button name="login-dev" text="로그인 없이 (개발용)" class="ghost-button login-card__link" />
+                <!-- 가입할 때만 보인다: 역할 고르기 (12/4) -->
+                <ui:VisualElement name="login-role-box">
+                    <ui:Label text="나는" class="label" />
+                    <ui:VisualElement class="seg login-card__role">
+                        <ui:Button name="login-role-student" text="수강생" class="seg__item seg__item--on" />
+                        <ui:Button name="login-role-teacher" text="강사" class="seg__item" />
+                    </ui:VisualElement>
                 </ui:VisualElement>
-                <ui:Label text="앱 서버 주소" class="label-sm login-card__server-label" />
-                <ui:TextField name="login-server" class="field" />
+                <ui:Button name="login-go" text="로그인" class="cta cta--plain login-card__go" />
+                <ui:Label name="login-message" text="" class="sub login-card__msg" />
+                <ui:VisualElement class="row login-card__links">
+                    <ui:Button name="login-switch" text="계정이 없어요 · 가입하기" class="ghost" />
+                    <ui:Button name="login-dev" text="로그인 없이 (개발용)" class="ghost" />
+                </ui:VisualElement>
+                <!-- 앱 서버 주소: 개발할 때만 보인다 (LoginScreen.showServerField). 기본 = 인터넷 서버 -->
+                <ui:VisualElement name="login-server-box" class="login-card__server">
+                    <ui:Label text="앱 서버 주소 (개발용)" class="label" />
+                    <ui:TextField name="login-server" class="field" />
+                </ui:VisualElement>
             </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- 홈 (HTML 홈. 숫자 · 목록은 아직 서버에 없는 보기용 예시) -->
+        <ui:VisualElement name="screen-home" class="screen screen--hidden">
+            <ui:ScrollView class="screen__scroll" vertical-scroller-visibility="Hidden" horizontal-scroller-visibility="Hidden">
+                <ui:VisualElement class="title">
+                    <ui:Label name="home-avatar" text="나" class="chip chip--fill avatar" />
+                    <ui:VisualElement>
+                        <ui:Label text="안녕하세요," class="sub" />
+                        <ui:Label name="home-title" text="마이페이지" class="h2" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement class="home">
+                    <ui:VisualElement class="home__col">
+                        <ui:VisualElement class="card">
+                            <ui:VisualElement class="row row--tight">
+                                <ui:Label text="수강생" class="chip chip--fill only-student" />
+                                <ui:Label text="강사" class="chip chip--fill only-teacher" />
+                                <ui:Label text="K-pop · 중급" class="chip" />
+                                <ui:Label text="데모 강사 반" class="chip only-student" />
+                                <ui:Label text="담당 수강생 관리" class="chip only-teacher" />
+                            </ui:VisualElement>
+                            <ui:VisualElement class="row row--center home__goal">
+                                <ui:Label text="07" class="mono-big" />
+                                <ui:VisualElement class="grow">
+                                    <ui:Label text="이번 달 목표 · 출석 11 / 16회" class="sub only-student" />
+                                    <ui:Label text="이번 달 수업 · 진행 11 / 16회" class="sub only-teacher" />
+                                    <ui:VisualElement class="bar"><ui:VisualElement class="bar__fill" style="width: 68%;" /></ui:VisualElement>
+                                    <ui:Label text="68%" class="bold" />
+                                </ui:VisualElement>
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:VisualElement name="home-stats" class="stats" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="home__col">
+                        <ui:VisualElement class="row row--between home__head">
+                            <ui:Label text="다음 레슨" class="h3 only-student" />
+                            <ui:Label text="다음 수업" class="h3 only-teacher" />
+                            <ui:Label name="home-date" text="" class="sub" />
+                        </ui:VisualElement>
+                        <ui:Button name="home-next" class="next">
+                            <ui:Label text="PRIVATE LESSON · 비공개" class="next__eyebrow" />
+                            <ui:Label text="19:00" class="next__time" />
+                            <ui:Label text="After LIKE · 후렴 파트" class="next__title" />
+                            <ui:Label text="45분 · 동작 기록 ON · 눌러서 입장 준비" class="next__desc" />
+                        </ui:Button>
+                    </ui:VisualElement>
+                    <ui:VisualElement class="card home__col">
+                        <ui:VisualElement class="row row--between">
+                            <ui:Label text="이번 주 계획" class="h3 only-student" />
+                            <ui:Label text="이번 주 수업 준비" class="h3 only-teacher" />
+                            <ui:Label text="2 / 4 완료" class="sub" />
+                        </ui:VisualElement>
+                        <ui:VisualElement name="home-todo" class="todo" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement class="home home--bottom">
+                    <ui:VisualElement class="home__wide">
+                        <ui:Label text="수업 전 연습 자료" class="h3 only-student" />
+                        <ui:Label text="수업 자료 관리" class="h3 only-teacher" />
+                        <ui:Label text="레슨 전에 기본 동작을 미리 따라 해 보세요" class="sub only-student" />
+                        <ui:Label text="수강생에게 공유할 시범과 연습 자료예요" class="sub only-teacher" />
+                        <ui:VisualElement name="home-tiles" class="tiles" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="home__narrow">
+                        <ui:Label text="레슨 노트" class="h3 only-student" />
+                        <ui:Label text="수강생 피드백" class="h3 only-teacher" />
+                        <ui:VisualElement name="home-notes" class="notes" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:ScrollView>
         </ui:VisualElement>
 
         <!-- ① 휴대폰 카메라 연결 -->
         <ui:VisualElement name="screen-connect" class="screen screen--hidden">
-            <ui:VisualElement class="topnav">
-                <ui:Button text="홈" class="topnav__item" enabled="false" />
-                <ui:Button text="입장 준비" class="topnav__item topnav__item--selected" />
-                <ui:Button text="레슨 룸" class="topnav__item" enabled="false" />
-                <ui:Button text="설정" class="topnav__item" enabled="false" />
-            </ui:VisualElement>
-            <ui:Label text="휴대폰 카메라 연결" class="screen-title" />
-            <ui:Label text="폰 앱에서 QR을 찍어 정면 · 왼쪽 뒤 · 오른쪽 뒤 카메라를 연결하세요." class="screen-desc" />
-
-            <ui:VisualElement class="cards-row">
-                <ui:VisualElement name="cam-1" class="card cam-card">
-                    <ui:VisualElement class="cam-card__head">
-                        <ui:Label text="정면" class="cam-card__name" />
-                        <ui:Label name="status" text="기다리는 중" class="chip chip--waiting" />
-                    </ui:VisualElement>
-                    <ui:VisualElement name="viewport" class="viewport cam-card__viewport">
-                        <ui:Label name="hint" text="카메라 영상 미리보기" class="cam-card__hint" />
-                    </ui:VisualElement>
-                    <ui:VisualElement class="cam-card__foot">
-                        <ui:Label text="폰 카메라" />
-                        <ui:Label name="info" text="—" class="cam-card__foot-right" />
-                    </ui:VisualElement>
+            <ui:Label text="휴대폰 카메라 연결" class="h1" />
+            <ui:VisualElement name="stepper-1" class="stepper" />
+            <ui:Label text="폰 앱에서 QR을 찍어 정면 · 왼쪽 뒤 · 오른쪽 뒤 카메라를 연결하세요." class="sub screen-desc" />
+            <ui:VisualElement class="phones">
+                <ui:VisualElement name="cam-1" class="card phone">
+                    <ui:VisualElement class="phone__head"><ui:Label text="정면" class="bold" /><ui:Label name="status" text="기다리는 중" class="state" /></ui:VisualElement>
+                    <ui:VisualElement name="viewport" class="phone__view"><ui:Label name="hint" text="폰 앱에서 QR을 찍어 주세요" class="phone__hint" /></ui:VisualElement>
+                    <ui:VisualElement class="row row--between"><ui:Label text="폰 카메라" class="sub" /><ui:Label name="info" text="—" class="sub" /></ui:VisualElement>
                 </ui:VisualElement>
-                <ui:VisualElement name="cam-2" class="card cam-card">
-                    <ui:VisualElement class="cam-card__head">
-                        <ui:Label text="왼쪽 뒤" class="cam-card__name" />
-                        <ui:Label name="status" text="기다리는 중" class="chip chip--waiting" />
-                    </ui:VisualElement>
-                    <ui:VisualElement name="viewport" class="viewport cam-card__viewport">
-                        <ui:Label name="hint" text="카메라 영상 미리보기" class="cam-card__hint" />
-                    </ui:VisualElement>
-                    <ui:VisualElement class="cam-card__foot">
-                        <ui:Label text="폰 카메라" />
-                        <ui:Label name="info" text="—" class="cam-card__foot-right" />
-                    </ui:VisualElement>
+                <ui:VisualElement name="cam-2" class="card phone">
+                    <ui:VisualElement class="phone__head"><ui:Label text="왼쪽 뒤" class="bold" /><ui:Label name="status" text="기다리는 중" class="state" /></ui:VisualElement>
+                    <ui:VisualElement name="viewport" class="phone__view"><ui:Label name="hint" text="폰 앱에서 QR을 찍어 주세요" class="phone__hint" /></ui:VisualElement>
+                    <ui:VisualElement class="row row--between"><ui:Label text="폰 카메라" class="sub" /><ui:Label name="info" text="—" class="sub" /></ui:VisualElement>
                 </ui:VisualElement>
-                <ui:VisualElement name="cam-3" class="card cam-card">
-                    <ui:VisualElement class="cam-card__head">
-                        <ui:Label text="오른쪽 뒤" class="cam-card__name" />
-                        <ui:Label name="status" text="기다리는 중" class="chip chip--waiting" />
-                    </ui:VisualElement>
-                    <ui:VisualElement name="viewport" class="viewport cam-card__viewport">
-                        <ui:Label name="hint" text="카메라 영상 미리보기" class="cam-card__hint" />
-                    </ui:VisualElement>
-                    <ui:VisualElement class="cam-card__foot">
-                        <ui:Label text="폰 카메라" />
-                        <ui:Label name="info" text="—" class="cam-card__foot-right" />
-                    </ui:VisualElement>
+                <ui:VisualElement name="cam-3" class="card phone">
+                    <ui:VisualElement class="phone__head"><ui:Label text="오른쪽 뒤" class="bold" /><ui:Label name="status" text="기다리는 중" class="state" /></ui:VisualElement>
+                    <ui:VisualElement name="viewport" class="phone__view"><ui:Label name="hint" text="폰 앱에서 QR을 찍어 주세요" class="phone__hint" /></ui:VisualElement>
+                    <ui:VisualElement class="row row--between"><ui:Label text="폰 카메라" class="sub" /><ui:Label name="info" text="—" class="sub" /></ui:VisualElement>
                 </ui:VisualElement>
-
-                <ui:VisualElement class="card connect-card">
-                    <!-- Figma 06: QR이 기본 방법, 주소·확인 번호는 QR이 안 될 때만 쓰는 보조 -->
-                    <ui:Label text="폰으로 QR 찍기" class="connect-card__title" />
+                <ui:VisualElement class="card phone phone--qr">
+                    <ui:Label text="폰으로 QR 찍기" class="bold" />
                     <ui:VisualElement class="qr-row">
-                        <ui:VisualElement name="qr-image" class="qr-box" />
-                        <ui:VisualElement class="qr-note">
-                            <ui:Label name="qr-title" text="" class="qr-note__title" />
-                            <ui:Label name="qr-desc" text="폰 앱의 노트북 찾기에서 이 QR을 찍으면 바로 연결돼요." class="qr-note__desc" />
+                        <ui:VisualElement name="qr-image" class="qr" />
+                        <ui:VisualElement class="grow">
+                            <ui:Label name="qr-title" text="" class="bold" />
+                            <ui:Label name="qr-desc" text="폰 앱의 노트북 찾기에서 이 QR을 찍으면 바로 연결돼요." class="sub" />
                         </ui:VisualElement>
                     </ui:VisualElement>
-                    <ui:Label text="QR이 안 될 때 직접 입력" class="label-sm manual-label" />
-                    <ui:VisualElement class="manual-row">
-                        <ui:Label name="laptop-address" text="—" class="connect-card__address" />
-                        <ui:Label name="confirm-code" text="0000" class="connect-card__code" />
-                        <ui:Button name="new-code" text="새 번호" class="ghost-button" style="display: none;" />
+                    <ui:Label text="QR이 안 될 때 직접 입력" class="sub" />
+                    <ui:VisualElement class="row row--center">
+                        <ui:Label name="laptop-address" text="—" class="manual-addr" />
+                        <ui:Label name="confirm-code" text="0000" class="manual-code" />
+                        <ui:Button name="new-code" text="새 번호" class="ghost" style="display: none;" />
                     </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
-
-            <ui:VisualElement class="status-guide">
-                <ui:Label text="상태 안내" class="status-guide__label" />
-                <ui:Label text="기다리는 중" class="chip chip--lg" />
-                <ui:Label text="연결됨" class="chip chip--lg" />
-                <ui:Label text="사람 안 잡힘" class="chip chip--lg" />
-                <ui:Label text="연결 끊김" class="chip chip--lg" />
+            <ui:VisualElement class="row row--center bottom-row">
+                <ui:Button name="skip-phones" text="폰 없이 들어가기 (보기만)" class="ghost" />
+                <ui:Label name="connect-hint" text="" class="sub grow bottom-row__note" />
+                <ui:Button name="next" class="cta cta--fixed"><ui:Label text="다음 · 위치 맞추기" class="cta__text" /><ui:Label text="→" class="cta__arrow" /></ui:Button>
             </ui:VisualElement>
-            <ui:Label name="connect-hint" text="카메라 세 대의 상태가 모두 ‘연결됨’으로 바뀌면 다음 단계로 이동할 수 있어요." class="hint" />
-
-            <!-- 폰이 없는 노트북(원격 수강생 · 보기만)은 폰 연결 없이 레슨 룸으로 (전시: 강사 쪽만 폰 3대) -->
-            <ui:Button name="skip-phones" text="폰 없이 레슨 룸으로 (보기만)" class="ghost-button skip-phones" />
-            <ui:Button name="next" class="primary-action">
-                <ui:Label text="다음" class="primary-action__label" />
-                <ui:Label text="→" class="primary-action__arrow" />
-            </ui:Button>
         </ui:VisualElement>
 
-        <!-- ② 입장 전 미리보기 -->
+        <!-- ② 카메라 위치 맞추기 (보정). 엔진: CameraCalibrator · CalibrationView (#207) -->
+        <ui:VisualElement name="screen-calib" class="screen screen--hidden">
+            <ui:Label text="카메라 위치 맞추기" class="h1" />
+            <ui:VisualElement name="stepper-2" class="stepper" />
+            <ui:Label text="폰 3대가 어디에 서 있는지 계산해요. 폰을 세운 자리가 바뀌었을 때만 한 번 하면 돼요." class="sub screen-desc" />
+            <ui:VisualElement name="calib" class="calib">
+                <ui:VisualElement class="card calib__left">
+                    <ui:VisualElement class="row row--between"><ui:Label name="calib-left-title" text="폰 3대가 본 모습" class="bold" /><ui:Label name="calib-cover" text="" class="sub" /></ui:VisualElement>
+                    <!-- 걷는 동안: 폰마다 사람이 보이는지 · 화면 어디까지 찍혔는지 (위에서 본 자리는 아직 모른다) -->
+                    <ui:VisualElement name="calib-views" class="calib__views">
+                        <ui:VisualElement name="calib-cams" class="camviews" />
+                        <ui:VisualElement class="allseen">
+                            <ui:VisualElement class="row row--between"><ui:Label text="3대가 같이 본 시간" /><ui:Label name="calib-seen" text="0초 / 30초" class="bold" /></ui:VisualElement>
+                            <ui:VisualElement class="pbar"><ui:VisualElement name="calib-fill" class="pbar__fill" /></ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:Label text="폰 화면 아래 막대 = 그 폰 화면에서 사람이 지나간 곳. 3대가 같이 본 시간이 길고, 막대가 끝까지 찰수록 정확해져요." class="sub calib__note" />
+                    </ui:VisualElement>
+                    <!-- 계산이 끝난 뒤 · 지난번 위치: 위에서 본 폰 자리 + 걸은 경로 -->
+                    <ui:VisualElement name="calib-top" class="calib__top">
+                        <ui:VisualElement name="calib-map" class="topview" />
+                        <ui:Label text="계산된 폰 자리가 실제로 세운 자리와 맞는지 눈으로 확인하세요. 크게 다르면 다시 하기." class="sub calib__note" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement class="card calib__right">
+                    <ui:VisualElement name="cs1" class="cstep cstep--first cstep--on">
+                        <ui:Label text="1" class="cstep__no" />
+                        <ui:VisualElement class="grow">
+                            <ui:Label text="키 입력" class="bold" />
+                            <ui:Label text="3D 크기(미터)를 맞추는 데 써요" class="sub" />
+                            <ui:VisualElement class="row row--center"><ui:TextField name="calib-height" value="170" max-length="3" class="field field--short" /><ui:Label text="cm" class="sub" /></ui:VisualElement>
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:VisualElement name="cs2" class="cstep">
+                        <ui:Label text="2" class="cstep__no" />
+                        <ui:VisualElement class="grow"><ui:Label text="30초 걷기" class="bold" /><ui:Label text="시작을 누르면 3초 뒤부터. 구역을 구석구석 걸으며 팔을 크게 움직여요" class="sub" /></ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:VisualElement name="cs3" class="cstep">
+                        <ui:Label text="3" class="cstep__no" />
+                        <ui:VisualElement class="grow"><ui:Label text="계산 · 오차 확인" class="bold" /><ui:Label text="오차가 10px보다 작으면 좋아요" class="sub" /></ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:VisualElement class="result"><ui:Label name="calib-msg" text="" /></ui:VisualElement>
+                    <ui:Button name="calib-btn" class="cta calib__btn"><ui:Label name="calib-btn-text" text="시작 (30초)" class="cta__text" /><ui:Label text="▶" class="cta__arrow" /></ui:Button>
+                    <ui:Button name="calib-reuse" text="지난번 위치 그대로 쓰기" class="ghost ghost--wide" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement class="row row--center bottom-row">
+                <ui:Button name="calib-back" text="← 폰 연결" class="ghost" />
+                <ui:Label name="calib-note" text="" class="sub grow bottom-row__note bottom-row__note--right" />
+                <ui:Button name="calib-next" class="cta cta--fixed"><ui:Label text="다음 · 입장" class="cta__text" /><ui:Label text="→" class="cta__arrow" /></ui:Button>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- ③ 입장: 왼쪽 내 3D(나를 따라 움직임) · 오른쪽 내 정면 카메라 · 아래 방 코드 + 이름 → 방 입장하기 -->
         <ui:VisualElement name="screen-preview" class="screen screen--hidden">
-            <ui:VisualElement class="topnav">
-                <ui:Button text="홈" class="topnav__item" enabled="false" />
-                <ui:Button name="nav-entry" text="입장 준비" class="topnav__item topnav__item--selected" />
-                <ui:Button text="레슨 룸" class="topnav__item" enabled="false" />
-                <ui:Button text="설정" class="topnav__item" enabled="false" />
+            <ui:Label text="입장" class="h1" />
+            <ui:VisualElement name="stepper-3" class="stepper" />
+            <ui:VisualElement class="row screen-desc">
+                <ui:Label text="움직여 보면서 내 3D와 카메라를 확인하고 방에 들어가요. " class="sub" />
+                <ui:Label name="calib-chip" text="" class="sub accent" />
             </ui:VisualElement>
-            <ui:Label text="입장 전 미리보기" class="screen-title" />
-            <!-- 입장 흐름 (12/4): ① 폰 연결(앞 화면) → ② 카메라 위치 맞추기(아래 카드, 기본 = 지난번 위치) → ③ 레슨 룸 입장 -->
-            <ui:Label text="내 3D 캐릭터를 확인하고, 폰을 옮겼으면 카메라 위치를 맞춘 뒤 레슨 룸에 입장하세요." class="screen-desc" />
-
-            <ui:VisualElement class="preview-row">
-                <ui:VisualElement name="pv-1" class="card preview-card">
-                    <ui:VisualElement class="preview-card__head">
-                        <ui:Label text="정면" class="preview-card__name" />
+            <ui:VisualElement class="enter">
+                <ui:VisualElement class="card enter__me">
+                    <ui:VisualElement class="row row--between"><ui:Label text="내 3D" class="bold" /><ui:Label name="char-hint" text="폰 3대 · 움직이면 따라 움직여요" class="sub" /></ui:VisualElement>
+                    <ui:VisualElement class="stage enter__stage">
+                        <ui:VisualElement name="char-render" class="stage__render" />
+                        <ui:Label name="char-count" text="드래그해서 돌려 보기" class="badge" picking-mode="Ignore" />
+                        <ui:Label name="pre-wait" text="폰 없이 들어가요&#10;내 3D는 보내지 않고 상대 화면만 봐요" class="waitbox" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement name="pv-1" class="card enter__cam">
+                    <ui:VisualElement class="row row--between">
+                        <ui:Label text="내 정면 카메라" class="bold" />
                         <ui:VisualElement class="live"><ui:VisualElement name="live-dot" class="live__dot" /><ui:Label name="live-text" text="LIVE" class="live__text" /></ui:VisualElement>
                     </ui:VisualElement>
-                    <ui:VisualElement name="viewport" class="viewport preview-card__viewport">
-                        <ui:Label name="hint" text="실시간 영상" class="preview-card__hint" />
+                    <ui:VisualElement name="viewport" class="phone__view enter__video">
+                        <ui:Label name="hint" text="정면 폰을 기다리는 중" class="phone__hint" />
+                        <ui:Label name="cam-off" text="영상통화에 내 모습을 보내지 않아요" class="waitbox" picking-mode="Ignore" />
                     </ui:VisualElement>
-                    <ui:Label name="info" text="—" class="preview-card__foot" />
-                </ui:VisualElement>
-                <ui:VisualElement name="pv-2" class="card preview-card">
-                    <ui:VisualElement class="preview-card__head">
-                        <ui:Label text="왼쪽 뒤" class="preview-card__name" />
-                        <ui:VisualElement class="live"><ui:VisualElement name="live-dot" class="live__dot" /><ui:Label name="live-text" text="LIVE" class="live__text" /></ui:VisualElement>
-                    </ui:VisualElement>
-                    <ui:VisualElement name="viewport" class="viewport preview-card__viewport">
-                        <ui:Label name="hint" text="실시간 영상" class="preview-card__hint" />
-                    </ui:VisualElement>
-                    <ui:Label name="info" text="—" class="preview-card__foot" />
-                </ui:VisualElement>
-                <ui:VisualElement name="pv-3" class="card preview-card">
-                    <ui:VisualElement class="preview-card__head">
-                        <ui:Label text="오른쪽 뒤" class="preview-card__name" />
-                        <ui:VisualElement class="live"><ui:VisualElement name="live-dot" class="live__dot" /><ui:Label name="live-text" text="LIVE" class="live__text" /></ui:VisualElement>
-                    </ui:VisualElement>
-                    <ui:VisualElement name="viewport" class="viewport preview-card__viewport">
-                        <ui:Label name="hint" text="실시간 영상" class="preview-card__hint" />
-                    </ui:VisualElement>
-                    <ui:Label name="info" text="—" class="preview-card__foot" />
-                </ui:VisualElement>
-
-                <ui:VisualElement class="card char-card">
-                    <ui:Label text="MY 3D CHARACTER" class="char-card__eyebrow" />
-                    <ui:VisualElement class="char-card__viewport">
-                        <ui:VisualElement name="char-render" class="char-card__render" />
-                        <ui:Label text="내 3D 캐릭터" class="char-card__title" />
-                        <ui:Label name="char-hint" text="동작 인식 준비 완료" class="char-card__hint" />
-                    </ui:VisualElement>
-                    <ui:VisualElement class="char-card__foot">
-                        <ui:Label text="드래그해서 돌려 보기" />
-                        <ui:Label name="char-count" text="0 / 3 연결" class="char-card__count" />
-                    </ui:VisualElement>
+                    <ui:Label name="info" text="정면 폰이 본 내 모습이에요. 방에 들어가면 이 노트북 카메라 영상이 영상통화로 가요 (저장하지 않아요)" class="sub enter__camnote" />
                 </ui:VisualElement>
             </ui:VisualElement>
-
-            <ui:Label name="preview-status" text="—" class="preview-status" />
-
-            <!-- 카메라 위치 맞추기 (11/23 제안 07 ⑤, Figma 반영 전). 폰 3대를 세운 뒤 한 번: 키 입력 → 3초 준비 → 30초 걷기 → 계산 → 오차.
-                 기능은 B의 Engine/Triangulate/CameraCalibrator, 값은 EntryScreens.cs 가 채운다 -->
-            <ui:VisualElement name="calib" class="card calib">
-                <ui:VisualElement class="calib__text">
-                    <ui:Label text="카메라 위치 맞추기" class="tog__title" />
-                    <ui:Label name="calib-msg" text="폰 3대를 세운 뒤 한 번만. 30초 동안 구역을 구석구석 걸으며 팔을 크게 움직여요." class="calib__msg" />
-                    <ui:VisualElement class="calib__bar"><ui:VisualElement name="calib-fill" class="calib__fill" /></ui:VisualElement>
+            <ui:VisualElement class="card enter__room">
+                <ui:VisualElement class="enter__field enter__code">
+                    <ui:Label text="방 코드 (6자리)" class="label" />
+                    <ui:VisualElement class="row row--center row--nowrap">
+                        <ui:TextField name="room-code" max-length="6" class="field code-in grow" />
+                        <ui:Button name="room-create" text="방 만들기" class="ghost only-teacher" />
+                    </ui:VisualElement>
+                    <ui:Label name="code-hint" text="강사는 방 만들기 → 코드를 수강생에게 알려 주세요" class="sub" />
                 </ui:VisualElement>
-                <!-- 걷는 동안: 폰마다 이름(보이면 밝게) + 화면 가로 8칸(지나간 칸 채움) + 지금 사람 자리 점 (#207).
-                     끝난 뒤 · 지난번 위치: 위에서 본 그림(폰 자리 · 방향 + 걸은 길, 정면 폰이 아래). 줄 · 그림은 EntryScreens.cs 가 만든다 -->
-                <ui:VisualElement name="calib-cams" class="calib__vis calib__cams" />
-                <ui:VisualElement name="calib-map" class="calib__vis calib__map" />
-                <ui:Label text="키" class="calib__unit" />
-                <ui:TextField name="calib-height" value="170" max-length="3" class="field calib__height" />
-                <ui:Label text="cm" class="calib__unit" />
-                <ui:Button name="calib-btn" text="시작 (30초)" class="calib__btn" />
+                <ui:VisualElement class="enter__field">
+                    <ui:Label text="화면에 보일 이름" class="label" />
+                    <ui:TextField name="display-name" max-length="20" class="field" />
+                    <ui:Label name="join-message" text="" class="sub enter__msg" />
+                </ui:VisualElement>
+                <ui:VisualElement class="minitogs">
+                    <ui:VisualElement class="tog tog--mini"><ui:Label text="마이크" class="bold" /><ui:Button name="pre-mic" class="sw"><ui:VisualElement class="sw__knob" /></ui:Button></ui:VisualElement>
+                    <ui:VisualElement class="tog tog--mini"><ui:Label text="영상통화에 내 모습" class="bold" /><ui:Button name="pre-cam" class="sw"><ui:VisualElement class="sw__knob" /></ui:Button></ui:VisualElement>
+                    <ui:VisualElement class="tog tog--mini"><ui:VisualElement class="row row--tight row--center"><ui:Label text="동작 기록" class="bold" /><ui:Label text="관절 좌표만" class="sub" /></ui:VisualElement><ui:Button name="pre-rec" class="sw"><ui:VisualElement class="sw__knob" /></ui:Button></ui:VisualElement>
+                </ui:VisualElement>
+                <ui:Button name="enter-lesson" class="cta enter__go"><ui:Label name="enter-text" text="방 입장하기" class="cta__text" /><ui:Label text="→" class="cta__arrow" /></ui:Button>
             </ui:VisualElement>
-
-            <!-- Figma 07: 마이크 · 영상통화 · 녹화 동의 스위치. 값은 LessonRoomScreen.cs 가 채운다 -->
-            <ui:VisualElement class="pre-row">
-                <ui:VisualElement class="card tog tog--mic">
-                    <ui:VisualElement>
-                        <ui:Label text="마이크" class="tog__title" />
-                        <ui:VisualElement name="mic-dots" class="mic-dots" />
-                    </ui:VisualElement>
-                    <ui:Button name="pre-mic" class="sw"><ui:Label text="On" class="sw__text" /><ui:VisualElement class="sw__knob" /></ui:Button>
-                </ui:VisualElement>
-                <ui:VisualElement class="card tog">
-                    <ui:VisualElement>
-                        <ui:Label text="영상통화에 내 모습" class="tog__title" />
-                        <ui:Label text="정면 폰 영상을 상대에게 보내요" class="tog__sub" />
-                    </ui:VisualElement>
-                    <ui:Button name="pre-cam" class="sw"><ui:Label text="On" class="sw__text" /><ui:VisualElement class="sw__knob" /></ui:Button>
-                </ui:VisualElement>
-                <ui:VisualElement class="card tog">
-                    <ui:VisualElement>
-                        <ui:Label text="레슨 녹화 동의" class="tog__title" />
-                        <ui:Label text="기본 OFF · 동의해도 강사 시작" class="tog__sub" />
-                    </ui:VisualElement>
-                    <ui:Button name="pre-rec" class="sw sw--off"><ui:Label text="Off" class="sw__text" /><ui:VisualElement class="sw__knob" /></ui:Button>
-                </ui:VisualElement>
-            </ui:VisualElement>
-
-            <ui:Button name="enter-lesson" class="primary-action">
-                <ui:Label text="레슨 룸 입장" class="primary-action__label" />
-                <ui:Label text="→" class="primary-action__arrow" />
-            </ui:Button>
+            <ui:VisualElement class="row bottom-row"><ui:Button name="join-back" text="← 이전" class="ghost" /></ui:VisualElement>
         </ui:VisualElement>
 
-        <!-- ③ 레슨 룸 (#41). Figma 08 (D 민지, 11/23): 3D가 크게, 상대 얼굴 영상은 오른쪽. 영상을 누르면 둘이 자리를 바꾼다 (08 · 영상 확대).
-             값은 LessonRoomScreen.cs 가 채운다 -->
+        <!-- 레슨 룸: 실시간 ↔ 체크포인트 보기 (결정 0020 · 0023) -->
         <ui:VisualElement name="screen-lesson" class="screen screen--hidden">
-            <ui:VisualElement class="topnav">
-                <ui:Button text="홈" class="topnav__item" enabled="false" />
-                <ui:Button name="nav-entry-from-lesson" text="입장 준비" class="topnav__item" />
-                <ui:Button text="레슨 룸" class="topnav__item topnav__item--selected" />
-                <ui:Button text="설정" class="topnav__item" enabled="false" />
+            <ui:VisualElement class="title">
+                <ui:Label text="레슨 룸" class="h1" />
+                <ui:Label name="room-chip" text="방 —" class="chip" />
+                <ui:Label name="peer-chip" text="상대 기다리는 중" class="chip" />
+                <ui:VisualElement class="chip chip--line accent"><ui:VisualElement class="dot" /><ui:Label name="clock" text="00:00" class="accent" /></ui:VisualElement>
+                <ui:Label text="수강생" class="chip chip--acc only-student" />
+                <ui:Label text="강사 · 호스트" class="chip chip--acc only-teacher" />
+                <ui:Button name="leave" text="방 나가기" class="ghost title__end" />
             </ui:VisualElement>
-            <ui:VisualElement class="lesson-head">
-                <ui:Label text="레슨 룸" class="screen-title" />
-                <ui:VisualElement class="pill pill--row pill--first"><ui:VisualElement class="pill__dot" /><ui:Label text="방 잠김" class="pill__text" /></ui:VisualElement>
-                <ui:VisualElement class="pill pill--row"><ui:VisualElement class="pill__dot" /><ui:Label text="녹화 OFF" class="pill__text" /></ui:VisualElement>
-                <ui:Label name="role-pill" text="수강생" class="pill pill--role" />
-                <!-- 디자인에는 없음: 방 연결 상태(글자만) + 방 연결 칸 열고 닫기 단추. 예전에는 상태 칩을 누르면 열렸는데(#185) 이름과 하는 일이 안 맞아 나눴다 -->
-                <ui:Label name="room-state" text="연결 전" class="pill pill--state" />
-                <ui:Button name="room-toggle" text="방 연결 닫기" class="pill pill--toggle" />
-                <ui:Button name="leave" text="나가기" class="pill pill--leave" style="display: none;" />
-            </ui:VisualElement>
-
-            <ui:VisualElement name="lesson-body" class="lesson-body">
-                <!-- 3D · 돌려 보기 (B의 LessonStage 그림) -->
-                <ui:VisualElement name="stage-card" class="card stage-card">
-                    <ui:VisualElement class="stage-card__bar">
-                        <ui:Label text="3D · 돌려 보기" class="char-card__eyebrow stage-card__eyebrow" />
+            <ui:VisualElement name="lesson-body" class="room">
+                <ui:VisualElement name="stage-card" class="card room__main">
+                    <ui:VisualElement class="stage-head">
+                        <ui:Label name="stage-title" text="실시간" class="stage-head__title accent" />
                         <ui:VisualElement class="seg">
                             <ui:Button name="view-overlay" text="겹쳐" class="seg__item" />
                             <ui:Button name="view-side" text="나란히" class="seg__item" />
                             <ui:Button name="view-mine" text="내 동작만" class="seg__item" />
                         </ui:VisualElement>
-                        <ui:VisualElement class="stage-card__right">
-                            <!-- 거울 모드: 연습실 거울처럼 좌우를 뒤집어 본다 (내 화면만, 상대에게 가는 자세는 그대로) -->
-                            <ui:Button name="mirror" text="거울" class="seg__item mirror-btn" />
-                            <ui:VisualElement class="seg stage-card__angles">
+                        <ui:VisualElement class="row row--tight row--center">
+                            <ui:VisualElement class="seg">
                                 <ui:Button name="angle-front" text="정면" class="seg__item" />
                                 <ui:Button name="angle-side" text="옆" class="seg__item" />
                                 <ui:Button name="angle-top" text="위" class="seg__item" />
                             </ui:VisualElement>
+                            <!-- 거울 모드: 내 화면만 좌우를 뒤집는다 (상대에게 가는 자세는 그대로) -->
+                            <ui:Button name="mirror" text="⇋ 거울 모드 꺼짐" class="mirror" />
                         </ui:VisualElement>
                     </ui:VisualElement>
-                    <ui:VisualElement class="stage-card__viewport">
-                        <ui:VisualElement name="stage-render" class="char-card__render" />
-                        <ui:VisualElement class="legend">
-                            <ui:VisualElement class="legend__dot legend__dot--peer" /><ui:Label name="legend-peer-text" text="강사" class="legend__text" />
-                            <ui:VisualElement name="legend-me" class="legend__dot legend__dot--student legend__dot--next" /><ui:Label name="legend-me-text" text="나" class="legend__text" />
-                            <ui:VisualElement class="legend__dot legend__dot--diff legend__dot--next" /><ui:Label text="차이" class="legend__text" />
+                    <ui:VisualElement class="stage room__stage">
+                        <ui:VisualElement name="stage-render" class="stage__render" />
+                        <ui:VisualElement class="legend" picking-mode="Ignore">
+                            <ui:VisualElement name="legend-peer-dot" class="legend__dot legend__dot--peer" /><ui:Label name="legend-peer-text" text="강사" class="legend__text" />
+                            <ui:VisualElement name="legend-me" class="legend__dot legend__dot--me" /><ui:Label name="legend-me-text" text="나" class="legend__text" />
+                            <ui:VisualElement class="legend__dot legend__dot--diff" /><ui:Label text="다른 곳" class="legend__text" />
                         </ui:VisualElement>
-                        <ui:Label name="stage-status" text="대기" class="stage-card__status" />
+                        <ui:Label name="stage-status" text="" class="status" picking-mode="Ignore" />
+                        <ui:Label name="stage-badge" text="" class="badge" picking-mode="Ignore" />
+                        <ui:Label name="stage-hint" text="" class="hint" picking-mode="Ignore" />
                     </ui:VisualElement>
-                    <!-- 멈춤 · 되감기 · 느리게 · 가리키기 (#46 · #166, B의 LessonStage). 강사가 누르면 수강생 화면도 같이 (레슨 신호, 결정 0020).
-                         수강생은 방 안에서는 강사를 따라가고, 방 밖에서는 혼자 돌려 볼 수 있다. 값은 LessonRoomScreen.cs 가 채운다 -->
-                    <ui:VisualElement name="play-bar" class="play-bar">
-                        <ui:Button name="pb-rewind" text="5초 뒤로" class="pb-btn" />
-                        <ui:Button name="pb-pause" text="멈춤" class="pb-btn pb-btn--main" />
-                        <ui:Button name="pb-forward" text="5초 앞으로" class="pb-btn" />
-                        <ui:Button name="pb-slow" text="느리게" class="pb-btn" />
-                        <ui:VisualElement name="pb-track" class="pb-track"><ui:VisualElement name="pb-fill" class="pb-fill" picking-mode="Ignore" /></ui:VisualElement>
-                        <ui:Label name="pb-time" text="실시간" class="pb-time" />
-                        <ui:Button name="pb-live" text="LIVE" class="pb-btn pb-live" />
-                        <ui:Button name="pb-clear" text="가리키기 지우기" class="pb-btn" />
+                    <ui:VisualElement name="ctrl" class="ctrl">
+                        <ui:VisualElement class="seg">
+                            <ui:Button name="mode-live" text="● 실시간" class="seg__item" />
+                            <ui:Button name="mode-take" text="↻ 체크포인트 보기" class="seg__item" />
+                        </ui:VisualElement>
+                        <!-- 실시간일 때만 -->
+                        <ui:VisualElement name="live-ctl" class="ctrl__group">
+                            <ui:Button name="mark-btn" text="◉ 체크포인트 시작" class="ctrl__btn ctrl__btn--main only-teacher" />
+                            <ui:Label name="mark-note" text="" class="sub grow only-teacher" />
+                            <ui:Label name="student-note" text="수업 전체는 계속 기록돼요 · 강사가 체크포인트를 남기면 오른쪽에 떠요" class="sub grow only-student" />
+                            <ui:Button name="diff-btn" text="다른 곳 표시" class="ctrl__btn" />
+                            <ui:Button name="pb-clear" text="가리키기 지우기" class="ctrl__btn" />
+                        </ui:VisualElement>
+                        <!-- 체크포인트 보기일 때만 -->
+                        <ui:VisualElement name="take-ctl" class="ctrl__group">
+                            <ui:Button name="tk-back" text="◀ 2초" class="ctrl__btn" />
+                            <ui:Button name="tk-play" text="멈춤" class="ctrl__btn ctrl__btn--main" />
+                            <ui:Button name="tk-fwd" text="2초 ▶" class="ctrl__btn" />
+                            <ui:Button name="tk-slow" text="0.5×" class="ctrl__btn" />
+                            <ui:VisualElement name="tk-track" class="tl">
+                                <ui:VisualElement name="tk-range" class="tl__range" picking-mode="Ignore" />
+                                <ui:VisualElement name="tk-pins" class="tl__pins" picking-mode="Ignore" />
+                                <ui:VisualElement name="tk-head" class="tl__head" picking-mode="Ignore" />
+                            </ui:VisualElement>
+                            <ui:Label name="tk-time" text="0.0 / 0.0" class="ctrl__time" />
+                            <ui:Button name="tk-in" text="[ 여기부터" class="ctrl__btn" />
+                            <ui:Button name="tk-out" text="여기까지 ]" class="ctrl__btn" />
+                            <ui:Button name="tk-all" text="전체" class="ctrl__btn" />
+                            <ui:Button name="tk-unpin" text="핀 지우기" class="ctrl__btn only-teacher" />
+                        </ui:VisualElement>
                     </ui:VisualElement>
-                    <ui:Label name="stage-foot" text="드래그 = 돌리기 · 클릭 = 관절 가리키기 · 휠 = 확대 · 더블 클릭 = 처음 각도" class="stage-card__foot" />
+                    <ui:Label name="stage-foot" text="" class="sub stage-foot" />
                 </ui:VisualElement>
 
-                <!-- 상대 얼굴 영상 + 내 영상(작은 창) + 마이크 · 녹화 · 영상 단추. 누르면 크게 -->
-                <ui:VisualElement name="video-card" class="card video-card">
-                    <ui:VisualElement class="video-card__head">
-                        <ui:Label name="peer-video-name" text="상대 영상" class="video-card__name" />
-                        <ui:Label name="video-size-hint" text="눌러서 크게" class="video-card__hintsize" />
-                    </ui:VisualElement>
-                    <ui:VisualElement name="peer-video" class="viewport video-card__view">
-                        <ui:VisualElement name="peer-silhouette" class="silhouette" picking-mode="Ignore">
-                            <ui:VisualElement class="silhouette__head" />
-                            <ui:VisualElement class="silhouette__body" />
+                <ui:VisualElement name="room-side" class="room__side">
+                    <!-- 영상통화: 상대 영상 + 내 영상(작은 창) + 마이크 · 영상. ↗를 누르면 영상이 크게 (3D와 자리 바꿈) -->
+                    <ui:VisualElement name="video-card" class="card">
+                        <ui:VisualElement class="row row--between row--center">
+                            <ui:Label name="peer-video-name" text="상대 · 기다리는 중" class="bold" />
+                            <ui:Button name="vbig-btn" text="↗ 크게 보기" class="vbig" />
                         </ui:VisualElement>
-                        <ui:Label name="peer-video-hint" text="상대가 들어오면 보여요" class="preview-card__hint video-card__wait" />
-                        <ui:VisualElement name="my-video" class="viewport video-card__mine"><ui:Label name="my-video-label" text="나" class="video-card__me" /></ui:VisualElement>
-                        <ui:VisualElement class="video-card__buttons">
-                            <ui:Button name="btn-mic" text="마이크" class="round" />
-                            <ui:Button name="btn-rec" class="round round--rec" enabled="false"><ui:VisualElement class="round__dot" /></ui:Button>
-                            <ui:Button name="btn-cam" text="영상" class="round" />
+                        <ui:VisualElement name="peer-video" class="call">
+                            <ui:VisualElement name="peer-silhouette" class="silhouette" picking-mode="Ignore"><ui:VisualElement class="silhouette__head" /><ui:VisualElement class="silhouette__body" /></ui:VisualElement>
+                            <ui:Label name="peer-off" text="" class="call__off" picking-mode="Ignore" />
+                            <ui:VisualElement name="my-video" class="call__me"><ui:Label name="my-video-label" text="나" class="sub" /></ui:VisualElement>
+                            <ui:Label name="my-mic-tag" text="내 마이크 꺼짐" class="call__mymic" picking-mode="Ignore" />
+                            <ui:Label name="peer-mic-tag" text="" class="call__talk" picking-mode="Ignore" />
+                            <ui:VisualElement class="call__btns">
+                                <ui:Button name="btn-mic" text="마이크" class="round" />
+                                <ui:Button name="btn-cam" text="영상" class="round" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                    <!-- 체크포인트 목록 -->
+                    <ui:VisualElement name="takes-card" class="card takes-card">
+                        <ui:VisualElement class="row row--between"><ui:Label text="체크포인트" class="bold" /><ui:Label name="take-count" text="" class="sub" /></ui:VisualElement>
+                        <ui:Label text="내가 시작 ~ 정지로 남긴 것만 떠요. 고르면 그 구간의 나와 수강생을 다시 틀어 멈추고 느리게 자세히 볼 수 있어요" class="sub only-teacher take-desc" />
+                        <ui:Label text="강사가 남긴 부분이에요. 고르면 강사 시범을 겹쳐 놓고 빨간 곳이 없어질 때까지 반복해요" class="sub only-student take-desc" />
+                        <ui:ScrollView name="take-list" class="takes" vertical-scroller-visibility="Hidden" horizontal-scroller-visibility="Hidden" />
+                    </ui:VisualElement>
+                    <!-- 세션 채팅: 방 안의 두 사람만, 저장하지 않는다. 카드를 누르면 크게 (영상 작게 · 체크포인트 목록 숨김) -->
+                    <ui:VisualElement name="chat-card" class="card chat">
+                        <ui:VisualElement class="row row--between row--center"><ui:Label text="채팅" class="bold" /><ui:Label name="chat-state" text="" class="sub chat__state" /><ui:Button name="chat-big" text="↗ 크게" class="vbig" /></ui:VisualElement>
+                        <ui:ScrollView name="chat-list" class="chat__list" vertical-scroller-visibility="Hidden" horizontal-scroller-visibility="Hidden" mouse-wheel-scroll-size="60" />
+                        <ui:VisualElement class="chat__compose">
+                            <ui:TextField name="chat-text" max-length="200" class="field chat__field" />
+                            <!-- 안내 글자: Unity placeholder 대신 칸 위에 얹는다 (한글 입력 오류, 12/4) -->
+                            <ui:Label name="chat-hint" text="메시지 보내기 (Enter)" picking-mode="Ignore" class="chat__hint" />
+                            <ui:Button name="chat-send" text="↑" class="chat__send" />
                         </ui:VisualElement>
                     </ui:VisualElement>
                 </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
 
-                <!-- 세션 채팅 (#46): 카드를 누르면 세션 채팅 화면(screen-chat, Figma "10 Session chat")으로 넘어간다. 방에 들어갔을 때만 보인다. 방 안의 두 사람만, 저장하지 않는다 -->
-                <ui:VisualElement name="chat-card" class="card chat-card">
-                    <ui:Label text="#" class="chat-card__icon" />
-                    <ui:VisualElement class="chat-card__text">
-                        <ui:Label text="세션 채팅" class="chat-card__title" />
-                        <ui:Label name="chat-last" text="눌러서 열기" class="tog__sub chat-card__last" />
-                    </ui:VisualElement>
-                    <ui:Label name="chat-pill" text="연결 전" class="pill pill--chat" />
+        <!-- 설정 -->
+        <ui:VisualElement name="screen-settings" class="screen screen--hidden">
+            <ui:Label text="설정" class="h1" />
+            <ui:VisualElement class="row settings">
+                <ui:VisualElement class="card grow">
+                    <ui:Label text="계정 · 역할" class="bold" />
+                    <ui:Label name="set-user" text="" class="sub settings__line" />
+                    <ui:Label name="set-role" text="" class="sub settings__line" />
+                    <ui:Button name="set-logout" text="↪ 로그아웃" class="ghost" />
                 </ui:VisualElement>
-
-                <ui:VisualElement name="branch-card" class="branch-card">
-                    <ui:Label name="branch-eyebrow" text="Student" class="branch-card__eyebrow" />
-                    <ui:Label name="branch-title" text="틀린 곳 보기" class="branch-card__title" />
-                    <ui:Label name="branch-desc" text="교정 지점 → 구간 재시도 → 완료" class="branch-card__desc" />
-                    <ui:Label text="→" class="branch-card__arrow" />
+                <ui:VisualElement class="card grow">
+                    <ui:Label text="기록 · 보안" class="bold" />
+                    <ui:VisualElement class="tog settings__tog"><ui:Label text="방 잠금 (코드를 아는 사람만)" /><ui:Button name="set-lock" class="sw"><ui:VisualElement class="sw__knob" /></ui:Button></ui:VisualElement>
+                    <ui:VisualElement class="tog settings__tog"><ui:Label text="동작 기록 (관절 좌표만)" /><ui:Button name="set-rec" class="sw"><ui:VisualElement class="sw__knob" /></ui:Button></ui:VisualElement>
+                    <ui:VisualElement class="tog settings__tog"><ui:Label text="수업 기록을 서버에 남기기" /><ui:Button name="set-server" class="sw"><ui:VisualElement class="sw__knob" /></ui:Button></ui:VisualElement>
+                    <ui:Label text="폰 영상은 저장하지 않아요. 기록되는 것은 관절 좌표뿐이고, 상대에게는 관절 좌표와 영상통화만 가요." class="sub settings__line" />
                 </ui:VisualElement>
-
-                <!-- 방 연결 (개발용, 디자인에는 없음). 제목 줄 끝의 상태 칩을 누르면 열고 닫는다. 방에 들어가면 스스로 닫힌다 -->
-                <ui:VisualElement name="join-card" class="card join-card">
-                    <ui:Label text="방 연결" class="connect-card__title" />
-                    <!-- 로그인했을 때 (#48): 강사는 방 만들기 → 6자리 코드, 수강생은 코드 입력. 역할은 서버가 정한다 (방을 만든 계정 = 강사) -->
-                    <ui:VisualElement name="join-login" class="join-section">
-                        <ui:VisualElement class="join-account">
-                            <ui:Label name="join-user" text="" class="join-account__name" />
-                            <ui:Button name="join-logout" text="로그아웃" class="ghost-button" />
-                        </ui:VisualElement>
-                        <ui:Label text="방 코드 (6자리)" class="label-sm" />
-                        <ui:VisualElement class="code-entry">
-                            <ui:TextField name="room-code" max-length="6" class="field code-entry__field" />
-                            <ui:Button name="room-create" text="방 만들기" class="ghost-button code-entry__make" />
-                        </ui:VisualElement>
-                        <ui:Label text="화면에 보일 이름 (한글 가능, 1~20자)" class="label-sm" />
-                        <ui:TextField name="display-name" max-length="20" class="field" />
-                    </ui:VisualElement>
-                    <!-- 로그인 없이 (개발용 /api/livekit/token, #34) -->
-                    <ui:VisualElement name="join-dev" class="join-section">
-                        <ui:Label text="내 역할" class="label-sm" />
-                        <ui:VisualElement class="seg seg--wide">
-                            <ui:Button name="role-teacher" text="강사" class="seg__item" />
-                            <ui:Button name="role-student" text="수강생" class="seg__item" />
-                        </ui:VisualElement>
-                    </ui:VisualElement>
-                    <ui:Label text="내 동작" class="label-sm" />
-                    <ui:VisualElement class="seg seg--wide">
+                <ui:VisualElement class="card grow">
+                    <ui:Label text="내 동작" class="bold" />
+                    <ui:Label text="폰이 없을 때는 영상에서 뽑은 춤을 내 동작으로 쓸 수 있어요 (화면에 표시돼요)" class="sub settings__line" />
+                    <ui:VisualElement class="seg">
                         <ui:Button name="src-mocap" text="폰 3대" class="seg__item" />
                         <ui:Button name="src-dance" text="영상 춤" class="seg__item" />
                     </ui:VisualElement>
-                    <ui:VisualElement name="join-dev-2" class="join-section">
-                        <ui:Label text="앱 서버 주소" class="label-sm" />
-                        <ui:TextField name="server-url" class="field" />
-                        <ui:Label text="내 이름 (영문 · 숫자, 상대와 달라야 해요)" class="label-sm" />
-                        <ui:TextField name="my-name" class="field" />
-                    </ui:VisualElement>
-                    <ui:VisualElement class="toggle-row">
-                        <ui:Toggle name="use-camera" label="웹캠" class="toggle" />
-                        <ui:Toggle name="use-mic" label="마이크" class="toggle" />
-                    </ui:VisualElement>
-                    <ui:Button name="join" text="방에 들어가기" class="join-button" />
-                    <ui:Label name="join-message" text="" class="join-card__message" />
                 </ui:VisualElement>
             </ui:VisualElement>
         </ui:VisualElement>
-        <!-- ④ 세션 채팅 (#46, Figma "Desktop · Dark / 10 Session chat"). 레슨 룸의 채팅 카드를 누르면 온다.
-             왼쪽 = 글 쓰는 칸, 오른쪽 = 주고받은 글. Figma의 탭(채팅 · 파일 · 코멘트)은 파일 · 코멘트 기능이 없어 뺐다 (12/3) -->
-        <ui:VisualElement name="screen-chat" class="screen screen--hidden">
-            <ui:VisualElement class="topnav">
-                <ui:Button text="홈" class="topnav__item" enabled="false" />
-                <ui:Button text="입장 준비" class="topnav__item" enabled="false" />
-                <ui:Button name="nav-lesson-from-chat" text="레슨 룸" class="topnav__item topnav__item--selected" />
-                <ui:Button text="설정" class="topnav__item" enabled="false" />
-            </ui:VisualElement>
-            <ui:VisualElement class="schat-head">
-                <ui:Button name="chat-back" text="←" class="schat-back" />
-                <ui:VisualElement class="schat-head__text">
-                    <ui:Label text="Session chat" class="schat-title" />
-                    <ui:Label text="레슨룸 채팅 · 파일 · 코멘트" class="schat-sub" />
-                </ui:VisualElement>
-                <ui:Label text="CHAT / DM" class="schat-badge" />
-            </ui:VisualElement>
-            <ui:VisualElement class="schat-body">
-                <ui:VisualElement class="schat-left">
-                    <ui:VisualElement class="schat-compose">
-                        <ui:TextField name="chat-text" multiline="true" max-length="200" class="schat-field" />
-                        <!-- 안내 글자: Unity placeholder 대신 칸 위에 얹는다 (한글 입력 오류, 12/4). 누르기는 아래 글 칸으로 통과 -->
-                        <ui:Label name="chat-hint" text="#레슨실에 메시지 보내기" picking-mode="Ignore" class="schat-hint" />
-                        <ui:VisualElement class="schat-compose__bar">
-                            <ui:Button name="chat-send" text="↑" class="schat-send" />
-                        </ui:VisualElement>
-                    </ui:VisualElement>
-                    <ui:Label name="chat-state" text="" class="schat-state" />
-                </ui:VisualElement>
-                <!-- 스크롤 막대는 숨기고 마우스 휠로만 움직인다 -->
-                <ui:ScrollView name="chat-list" vertical-scroller-visibility="Hidden" horizontal-scroller-visibility="Hidden" mouse-wheel-scroll-size="60" class="schat-list" />
-            </ui:VisualElement>
-        </ui:VisualElement>
+
+        <ui:Label name="toast" text="" class="toast" picking-mode="Ignore" />
     </ui:VisualElement>
 </ui:UXML>
