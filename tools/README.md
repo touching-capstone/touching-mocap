@@ -14,6 +14,7 @@
 | `replay_pack.py` | 비상용 녹화 묶음 (#54): `<녹화.tmr>` → `data/replay_pack/`에 녹화 + 그 녹화를 찍을 때의 보정(같은 이름 `.cameras.json`). 시연 PC의 녹화 폴더에 복사해 두면 폰이 죽었을 때 녹화 재생으로 넘어간다. git에 올리지 않는다 |
 | `webcam_intrinsics.py` | **웹캠 렌즈 값** (결정 0025): `board`(체커보드 그림) → `capture --cam 0 --label kiyo1 --square <mm>`(보드를 보여 주면 저절로 25장 찍고 계산) → `check`(휘어짐 편 화면). 결과 `data/calibration/webcam_<label>.intrinsics.json` = fx · fy · cx · cy · 휘어짐 → 웹캠 보내기 프로그램(A)이 씀. **opencv 필요** |
 | `webcam_latency.py` | **웹캠 늦음** (결정 0025): 화면을 깜빡이고 그 화면을 보는 웹캠에 도착하기까지 시간 → `webcam_<label>.latency.json`의 `latency_ms` (찍은 시각 = 도착 − 이 값). 혼자 잴 수 있음, 화면 바뀌는 시간이 포함된 위쪽 값 |
+| `webcam_send.py` | **웹캠 → 엔진 (시험판, 맥 전용)**: 웹캠 → RTMW-l(Core ML, 폰과 같은 모델 · 같은 사람 칸 따라가기) → 렌즈 휨 펴기 → 찍은 시각 = 도착 − 늦음 → 폰과 같은 Frame2D UDP 9870. 엔진은 폰인지 모른다. `--webcam 1=kiyo1:1 --webcam 0=kiyo2:3` (OpenCV 번호=렌즈 값 이름:카메라 번호, 1번 = 정면), `--code` 확인 번호, `--show` 뼈대 화면, `--dry` 보내지 않기. M1 Max에서 2대 59fps · 모델 6~8ms (12/8). 진짜 프로그램(Windows)은 A의 `ml/webcam` |
 | `clap_offset.py` | 녹화에서 카메라끼리 시각 어긋남 (박수): 머리 위 박수 5~10번 찍은 `.tmr` → 기준 폰에 비해 카메라마다 몇 ms. 웹캠 늦음 값을 다듬을 때. `--test-shift 2:40`으로 시험 |
 | `bodycheck_to_unity.py` | bodycheck 앱 JSON → Unity 클립 변환 |
 | `video_to_3d.py` | 춤 영상 하나 → 3D 관절 CSV (기본 MediaPipe, `--model rtmw3d`도 됨, #162). `.venv/bin/python tools/video_to_3d.py <영상.mp4>` → `data/video3d/`. Unity 메뉴 `Touching > 엔진 > 영상 춤 틀기 (Play 시작)`으로 재생. 준비: `pip install mediapipe` |
