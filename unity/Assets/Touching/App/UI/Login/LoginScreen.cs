@@ -2,6 +2,7 @@
 //
 // 흐름: 앱 시작 → 저장된 출입증이 있으면 서버에 "나 누구?"(/api/auth/me)로 확인 → 쓸 수 있으면 바로 ① 폰 연결 화면
 //       없거나 만료 → 이 화면에서 아이디 · 비밀번호로 로그인 (가입하기를 누르면 가입 → 바로 로그인)
+// 가입할 때 수강생 · 강사를 고른다 (12/4). 레슨 방에서는 수강생 계정이면 항상 수강생, 강사 계정은 내가 만든 방에서 강사
 // 전시: 팀원 계정 2개(강사용 · 학생용)로 노트북마다 미리 로그인해 둔다 → 체험객은 레슨 룸에서 이름만 넣는다.
 // "로그인 없이 (개발용)"은 예전처럼 개발용 입장권(/api/livekit/token)으로 들어간다. 전시에서는 숨긴다 (showDevLogin 기본 꺼짐)
 
@@ -17,11 +18,14 @@ namespace Touching.App.UI
         [SerializeField] EntryScreens entry;
         [Tooltip("\"로그인 없이 (개발용)\" 단추를 보인다. 전시에서는 끈다 (체험객이 누르면 로그인 흐름을 벗어난다, 12/4). 개발할 때만 Inspector에서 켠다")]
         [SerializeField] bool showDevLogin;
+        [Tooltip("앱 서버 주소 칸을 보인다. 기본은 숨김 = 인터넷 앱 서버(AppServerClient.DefaultServer)로 바로 간다 (12/4). 맥에서 서버를 켜고 시험할 때만 켠다")]
+        [SerializeField] bool showServerField;
 
         TextField _user, _pass, _server;
         Label _title, _desc, _message;
-        Button _go, _switch;
-        bool _signup, _busy;
+        Button _go, _switch, _roleStudent, _roleTeacher;
+        VisualElement _roleBox;
+        bool _signup, _busy, _signupTeacher;
 
         void OnEnable()
         {
@@ -37,8 +41,16 @@ namespace Touching.App.UI
             _message = root.Q<Label>("login-message");
             _go = root.Q<Button>("login-go");
             _switch = root.Q<Button>("login-switch");
+            _roleBox = root.Q("login-role-box");
+            _roleStudent = root.Q<Button>("login-role-student");
+            _roleTeacher = root.Q<Button>("login-role-teacher");
+            if (_roleStudent != null) _roleStudent.clicked += () => SetSignupRole(false);
+            if (_roleTeacher != null) _roleTeacher.clicked += () => SetSignupRole(true);
+            SetSignupRole(false);
 
             _server.SetValueWithoutNotify(AppServerClient.ServerUrl);
+            var serverBox = root.Q("login-server-box");
+            if (serverBox != null) serverBox.style.display = showServerField ? DisplayStyle.Flex : DisplayStyle.None;
             _user.SetValueWithoutNotify(AppServerClient.Username);
             _go.clicked += Submit;
             _switch.clicked += () => SetSignup(!_signup);
@@ -48,7 +60,7 @@ namespace Touching.App.UI
             {
                 SaveServer();
                 AppServerClient.Forget();   // 로그인 없이 = 개발용 입장권. 레슨 룸이 이것을 보고 칸을 바꾼다
-                entry?.ShowScreen("connect");
+                entry?.ShowScreen("home");
             };
             // 비밀번호 칸에서 Enter = 로그인
             _pass.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) Submit(); }, TrickleDown.TrickleDown);
@@ -67,7 +79,7 @@ namespace Touching.App.UI
             StartCoroutine(AppServerClient.Me(r =>
             {
                 _busy = false;
-                if (r.Ok) { _message.text = ""; entry?.ShowScreen("connect"); }
+                if (r.Ok) { _message.text = ""; entry?.ShowScreen("home"); }
                 else _message.text = r.Status == 401 ? "로그인이 만료됐어요. 다시 로그인해 주세요" : r.Error;
             }));
         }
@@ -89,7 +101,15 @@ namespace Touching.App.UI
                 : "강사 · 수강생 계정으로 로그인하세요. 한 번 로그인하면 다음에도 그대로예요.";
             _go.text = signup ? "가입하고 로그인" : "로그인";
             _switch.text = signup ? "이미 계정이 있어요 · 로그인" : "계정이 없어요 · 가입하기";
+            if (_roleBox != null) _roleBox.style.display = signup ? DisplayStyle.Flex : DisplayStyle.None;
             _message.text = "";
+        }
+
+        void SetSignupRole(bool teacher)
+        {
+            _signupTeacher = teacher;
+            _roleStudent?.EnableInClassList("seg__item--on", !teacher);
+            _roleTeacher?.EnableInClassList("seg__item--on", teacher);
         }
 
         void SaveServer()
@@ -116,7 +136,7 @@ namespace Touching.App.UI
         System.Collections.IEnumerator SignupThenLogin(string user, string pass)
         {
             bool ok = false;
-            yield return AppServerClient.Signup(user, pass, r => { ok = r.Ok; if (!r.Ok) _message.text = r.Error; });
+            yield return AppServerClient.Signup(user, pass, _signupTeacher ? "instructor" : "student", r => { ok = r.Ok; if (!r.Ok) _message.text = r.Error; });
             if (ok) yield return LoginOnly(user, pass);
             else Done();
         }
@@ -130,7 +150,7 @@ namespace Touching.App.UI
                     _pass.SetValueWithoutNotify("");   // 비밀번호는 화면에도 남기지 않는다
                     _message.text = "";
                     SetSignup(false);
-                    entry?.ShowScreen("connect");
+                    entry?.ShowScreen("home");
                 }
                 else _message.text = r.Error;
             });
