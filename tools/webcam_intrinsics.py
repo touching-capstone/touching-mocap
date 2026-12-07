@@ -138,7 +138,10 @@ def cmd_list(a):
     for i in range(8):
         cap = cv2.VideoCapture(i, api)
         if cap.isOpened():
+            t0 = time.time()
             ok, img = cap.read()
+            while not ok and time.time() - t0 < 2.0:          # 맥은 첫 장이 늦게 오는 카메라가 있다
+                ok, img = cap.read()
             print(f"  {i}번: {'%d×%d' % (img.shape[1], img.shape[0]) if ok else '열리지만 화면 없음'}")
             cap.release()
     print("(이름은 OpenCV로 안 보인다 → 하나씩 꽂아 보며 번호를 확인하고 웹캠에 붙인 번호와 맞출 것)")
@@ -149,8 +152,16 @@ def cmd_capture(a):
     h, w = img.shape[:2]
     shot_dir = os.path.join(OUT, f"webcam_{a.label}_shots")
     os.makedirs(shot_dir, exist_ok=True)
+    for f in os.listdir(shot_dir):                  # 지난번 사진과 섞이지 않게
+        if f.endswith(".png"):
+            os.remove(os.path.join(shot_dir, f))
     shots, keys, last = [], [], 0.0
+    prev, calm = None, 0                           # 보드가 멈춰 있던 프레임 수 (흔들린 사진은 렌즈 값을 망친다)
     cover = np.zeros((h // 40 + 1, w // 40 + 1), bool)
+    win = "webcam_intrinsics"                       # 창 이름은 영어로 (맥에서 한글 이름 창이 안 뜨는 경우가 있음)
+    cv2.namedWindow(win, cv2.WINDOW_NORMAL)
+    cv2.resizeWindow(win, 960, 540); cv2.moveWindow(win, 40, 40)
+    cv2.setWindowProperty(win, cv2.WND_PROP_TOPMOST, 1)
     print(f"보드를 천천히 움직이세요: 가운데 · 네 구석 · 가까이 · 멀리 · 기울여서. {a.count}장이면 계산합니다. [Space] 지금 찍기 · [Enter] 지금 계산 · [Esc] 그만")
     while True:
         ok, img = cap.read()
@@ -168,9 +179,15 @@ def cmd_capture(a):
             cv2.drawChessboardCorners(view, (a.cols, a.rows), c.reshape(-1, 1, 2), True)
             k = pose_key(c, w, h)
             far = all(np.linalg.norm(k - q) > 0.08 for q in keys)
-            still = time.time() - last > 0.7
+            moved = np.abs(c - prev).mean() if prev is not None and prev.shape == c.shape else 99
+            calm = calm + 1 if moved < 1.0 else 0       # 한 장 사이 1픽셀 안쪽으로만 움직임
+            still = time.time() - last > 0.7 and calm >= 8   # 60fps 기준 약 0.13초 멈춤
             take = (far and still) or key == 32
+        prev = c
+        if c is None:
+            calm = 0
         if take:
+            calm = 0
             shots.append(c)
             keys.append(pose_key(c, w, h))
             last = time.time()
@@ -178,10 +195,10 @@ def cmd_capture(a):
             for x, y in c.astype(int):
                 cover[min(y // 40, cover.shape[0] - 1), min(x // 40, cover.shape[1] - 1)] = True
             cv2.rectangle(view, (0, 0), (w - 1, h - 1), (255, 255, 255), 12)
-        msg = f"{len(shots)}/{a.count}장 · 화면 덮은 곳 {100 * cover.mean():.0f}% (초록) · {'보드 보임' if c is not None else '보드 안 보임'}"
+        msg = f"{len(shots)}/{a.count} shots  cover {100 * cover.mean():.0f}% (green)  {'BOARD OK' if c is not None else 'no board'}  [Enter] solve [Esc] quit"
         cv2.putText(view, msg, (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 0), 5)
         cv2.putText(view, msg, (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 2)
-        cv2.imshow("webcam_intrinsics (Esc 그만 · Enter 계산)", view)
+        cv2.imshow(win, view)
         if key == 27:
             sys.exit("그만둠 (찍은 사진은 " + shot_dir + ")")
         if len(shots) >= a.count or (key == 13 and len(shots) >= 10):
