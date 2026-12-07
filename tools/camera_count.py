@@ -9,6 +9,8 @@ numpy · opencv · scipy 필요 (.venv). 녹화·결과는 커밋하지 않는�
   .venv/bin/python tools/camera_count.py subset <보정.cameras.json> 1,4 -o data/calibration/two_front_side.cameras.json
   # 회차 여러 개 → 표 하나 + 그래프 (녹화 이름 끝 _A_dance, 보정 녹화 끝 _A_보정, 웹캠 CSV data/video3d/A_dance.csv)
   .venv/bin/python tools/camera_count.py table           # → data/results/camera_table.md · .json · .png
+  # 옆 카메라(웹캠 자리 2 · 3번)가 30fps일 때 3D 오차 (60fps 폰 녹화를 솎아서 흉내)
+  .venv/bin/python tools/camera_count.py fps <녹화.tmr> <보정.cameras.json> --slow 2,3 --cams 1,2,3
 
 표의 뜻
 - 풀린 비율: 몸 17관절 × 프레임 중 3D가 나온 비율. 카메라가 줄면 가장 먼저 이것이 줄어든다 (11/25: 2대는 정밀도보다 풀리는 관절 수를 잃는다)
@@ -245,6 +247,33 @@ def bone_cv(X):
 def angle_diff(X, Aref):
     A = angles(X)
     d = np.concatenate([np.abs(A[k] - Aref[k]) for k in ANGLES])
+    d = d[np.isfinite(d)]
+    return float(np.mean(d)) if len(d) else float("nan")
+
+
+# 뼈 방향 점수(A)에 쓰는 뼈 14개 = 레슨 룸 "다른 곳" 표시(Core PoseCompare, 15°)의 뼈를 COCO 17점으로 옮긴 것:
+# 몸통 · 목 · 가슴 → 어깨 2 · 위팔 2 · 아래팔 2 · 골반 중심 → 골반 2 · 허벅지 2 · 정강이 2
+def dir_bones(Y):
+    hip, sh = (Y[:, 11] + Y[:, 12]) / 2, (Y[:, 5] + Y[:, 6]) / 2
+    v = [sh - hip, Y[:, 0] - sh, Y[:, 5] - sh, Y[:, 6] - sh, Y[:, 11] - hip, Y[:, 12] - hip]
+    v += [Y[:, b] - Y[:, a] for a, b in LIMBS]
+    return np.stack(v, 1)                                                    # (N, 14, 3)
+
+
+def bone_diff(X, Xref, align=False):
+    """A. 뼈 방향 점수 (°, 평균): 뼈마다 기준 뼈와 벌어진 각도. 리타게팅이 캐릭터에 옮기는 것 = 뼈 방향이라 화면에 보이는 차이와 같다.
+    같은 보정으로 만든 3D끼리만 바로 비교된다. align=True면(1대 모델 CSV처럼 좌표계가 다를 때) 녹화 전체에 회전 하나를 맞춘 뒤 잰다"""
+    vx, vr = dir_bones(X), dir_bones(Xref)
+    if align:
+        ok = np.isfinite(vx).all(2) & np.isfinite(vr).all(2)
+        a = vx[ok] / np.linalg.norm(vx[ok], axis=1, keepdims=True)
+        b = vr[ok] / np.linalg.norm(vr[ok], axis=1, keepdims=True)
+        u, _, wt = np.linalg.svd(a.T @ b)
+        R = (u @ np.diag([1, 1, np.sign(np.linalg.det(u @ wt))]) @ wt).T   # a를 b 쪽으로 돌리는 회전 (Kabsch)
+        vx = vx @ R.T
+    with np.errstate(invalid="ignore", divide="ignore"):
+        cos = np.sum(vx * vr, 2) / (np.linalg.norm(vx, axis=2) * np.linalg.norm(vr, axis=2))
+    d = np.degrees(np.arccos(np.clip(cos, -1, 1)))
     d = d[np.isfinite(d)]
     return float(np.mean(d)) if len(d) else float("nan")
 
@@ -574,10 +603,16 @@ def hold(X):
     return Y
 
 
+SCORE_NAME = "뼈 방향 차이"     # combos 점수 이름 (--bend면 "관절 각도 차이")
+
+
 def cmd_combos(a):
     """한 회차(폰 N대)의 모든 조합(1대 ~ N-1대)을 재서, 대수마다 가장 좋은 조합을 고른다. 기준 = 폰 N대 전부.
-    점수 = "화면에 보이는 자세"가 기준과 다른 정도: 못 잡은 관절은 직전 자세로 멈춘 것으로 보고 잰 관절 각도 차이 (동작 평균, 낮을수록 좋음).
+    점수 = "화면에 보이는 자세"가 기준과 다른 정도: 못 잡은 관절은 직전 자세로 멈춘 것으로 보고 잰 뼈 방향 차이 (bone_diff, 동작 평균, 낮을수록 좋음).
+    (12/4까지는 굽힌 각도 차이(angle_diff)였다. 팔 전체가 틀어져도 굽힘이 같으면 0이라 뼈 방향으로 바꿨다. 예전 값은 --bend)
     1대 = tools/lift_1cam.py 결과 (data/video3d/<회차>_<동작>_rtmw1cam[번호].csv, 폰 1은 번호 없음)"""
+    global SCORE_NAME
+    SCORE_NAME = "관절 각도 차이" if a.bend else "뼈 방향 차이"
     r = a.round
     cal = find_file(a.recordings, rf"_{r}[_-]보정.*\.cameras\.json$")
     names = PHONE_NAME.get(r, {})
@@ -602,12 +637,12 @@ def cmd_combos(a):
                 tc, Xc = read_csv(csvp)
                 if len(tc) != len(T):
                     Xc = np.stack([np.stack([resample(tc, Xc[:, j, k], T) for k in range(3)], 1) for j in range(17)], 1)
-                e["shown"][m] = angle_diff(hold(Xc), Aref)
+                e["shown"][m] = angle_diff(hold(Xc), Aref) if a.bend else bone_diff(hold(Xc), Href, align=True)
                 if Rv is not None:
                     e["front"][m] = view_diff(hold(Xc), Href, Rv)
             else:
                 X = fill(solve(xy, sc, P, f, list(c)), xy, sc, P, list(c))
-                e["shown"][m] = angle_diff(hold(X), Aref)
+                e["shown"][m] = angle_diff(hold(X), Aref) if a.bend else bone_diff(hold(X), Href)
                 if Rv is not None:
                     e["front"][m] = view_diff(hold(X), Href, Rv)
                 e["rate"][m] = 100 * float(np.mean(np.isfinite(X[..., 0])))
@@ -637,7 +672,7 @@ def cmd_combos(a):
                      f" | {'-' if e['rate_mean'] is None else f'{e['rate_mean']:.1f}%'} | {'-' if e['check_mean'] is None else f'{e['check_mean']:.1f}cm'} |")
     md = "\n".join(lines) + f"""
 
-- 점수 = 화면에 보이는 자세가 기준({N}대 전부)과 다른 정도: 못 잡은 관절은 직전 자세로 멈춘 것으로 보고 잰 관절 각도 차이. 낮을수록 좋음. ★ = 대수별 가장 좋은 조합
+- 점수 = 화면에 보이는 자세가 기준({N}대 전부)과 다른 정도: 못 잡은 관절은 직전 자세로 멈춘 것으로 보고 잰 {SCORE_NAME}. 낮을수록 좋음. ★ = 대수별 가장 좋은 조합
 - {vname}에서 본 점수 = 한 방향에서만 볼 때(거울 모드) 틀려 보이는 정도: {vname} 폰의 화면에 비친 뼈(팔다리 · 어깨선 · 골반선 · 몸통)의 기울기가 기준과 다른 각도. 깊이가 틀린 것은 이 점수에 안 잡힌다
 - 1대 = 그 폰의 2D + 공개 모델(MotionBERT). 잡은 관절 칸이 없는 이유: 모델이 안 보이는 관절도 짐작해서 늘 다 내놓는다
 - 기준은 정답(슈트)이 아니다. 고른 조합과 점수를 같은 녹화에서 냈으므로 "가장 좋은 조합"의 점수는 조금 좋게 나온다 (조합 {len(rows)}개 중 고름)
@@ -675,7 +710,7 @@ def combos_chart(rows, N, path):
         if prev is not None and k != prev:
             y += gap
         ys.append(y); labels.append(e["name"] + ("  ★" if e["best"] else "")); y += 1; prev = k
-    for ax_, key, unit, title, sub in ((ax, "score", "°", f"① 화면에 보이는 자세가 {N}대(기준)와 얼마나 다른가", "관절 각도 차이 · 동작 평균 · 낮을수록 좋음 · 못 잡은 관절은 멈춘 것으로 계산"),
+    for ax_, key, unit, title, sub in ((ax, "score", "°", f"① 화면에 보이는 자세가 {N}대(기준)와 얼마나 다른가", f"{SCORE_NAME} · 동작 평균 · 낮을수록 좋음 · 못 잡은 관절은 멈춘 것으로 계산"),
                                        (ax2, "rate_mean", "%", "② 관절을 얼마나 잡나", "카메라 2대 이상이 실제로 본 몸 관절 · 높을수록 좋음 (1대는 해당 없음)")):
         vals = [e.get(key) for e in rows]
         cols = [COL.get(len(e["cams"]), "#6a4ce2") if e["best"] else MUTE for e in rows]
@@ -809,6 +844,9 @@ def cmd_summary(a):
 
 # 11/26 회차별 폰 자리 (정면 0°, 사람 기준 왼쪽 +). calib 명령이 보정 결과와 비교한다
 LAYOUT = {"A": {1: 0, 2: 123, 3: -114}, "B": {1: 0, 2: -45, 3: 45}, "C": {1: 0, 2: 90, 3: -135}, "D": {1: 0, 2: 90, 3: 131, 4: -146}}
+# 12/4 카메라 위치 · 방향 실험 (docs/experiments/2026-12-04-camera-position.md): 방향 4가지 + 확인 촬영, 자리는 모두 같다
+for _r in ("EV", "EF", "EH", "ES", "EC"):
+    LAYOUT[_r] = {1: 0, 2: 90, 3: 135, 4: -135}
 
 
 def cmd_calib(a):
@@ -819,7 +857,7 @@ def cmd_calib(a):
     if rec is None:
         sys.exit(f"오류: '{r}_보정' 녹화가 없다 ({a.recordings})")
     out = rec[:-4] + ".cameras.json"
-    use_height = a.height or (1.70 if len(LAYOUT.get(r, {})) != 3 else None)     # 줄자 배치(--rig)는 3대 전용 → 4대는 키로
+    use_height = a.height      # 키를 주면 키로, 안 주면 줄자로 잰 배치(--rig 렌즈 높이 · 가운데 거리, 3대 이상)
     cmd = [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "calibrate.py"), rec] + (["--height", str(use_height)] if use_height else ["--rig", str(a.lens), str(a.radius)]) + ["--out", out]
     print("보정:", os.path.basename(rec))
     p = subprocess.run(cmd, capture_output=True, text=True)
@@ -868,6 +906,73 @@ def cmd_subset(a):
     print(f"카메라 {[c['cam'] for c in J['cameras']]}만 남김 → {a.out}")
 
 
+# ---- 옆 카메라가 30fps일 때 (결정 0025 웹캠 · 0018 짐작, #219) ----
+def thin(c, fps):
+    """카메라 프레임을 fps로 솎는다 (앞 프레임에서 1/fps의 90%가 지난 것만 남김)"""
+    keep, last = [], -1e9
+    for i, t in enumerate(c["t"]):
+        if t - last >= 0.9 / fps:
+            keep.append(i); last = t
+    keep = np.asarray(keep)
+    return {"t": c["t"][keep], "xy": c["xy"][keep], "s": c["s"][keep], "K": c["K"]}
+
+
+def causal(c, T, max_extrap=0.05, max_gap=0.12):
+    """실시간처럼: 시각 T에 이미 온 프레임만 쓴다. 마지막 두 프레임으로 T까지 이어서 짐작 (엔진 결정 0018과 같은 50ms 한도)"""
+    i1 = np.searchsorted(c["t"], T, side="right") - 1
+    i0 = i1 - 1
+    ok = i0 >= 0
+    i0c, i1c = np.clip(i0, 0, None), np.clip(i1, 0, None)
+    gap = c["t"][i1c] - c["t"][i0c]
+    dt = T - c["t"][i1c]
+    ok &= (gap > 0) & (gap <= max_gap) & (dt <= max_extrap)
+    a = np.where(ok, dt / np.where(gap > 0, gap, 1), 0)[:, None, None]
+    xy = c["xy"][i1c] + (c["xy"][i1c] - c["xy"][i0c]) * a
+    s = np.minimum(c["s"][i0c], c["s"][i1c]) * ok[:, None]
+    return xy, s
+
+
+def cmd_fps(a):
+    J, P = read_cameras(a.cameras)
+    f = {c["cam"]: c["fx"] for c in J["cameras"]}
+    raw = load(a.recording, 0.0)
+    ids = sorted(c for c in P if c in raw)
+    slow = [int(x) for x in a.slow.split(",")]
+    ref = a.ref or min(c for c in ids if c not in slow)
+    if ref in slow or any(c not in ids for c in slow):
+        sys.exit(f"오류: 기준 카메라 {ref}는 느린 카메라가 아니어야 하고, 느린 카메라 {slow}는 녹화에 있어야 한다 (있는 카메라 {ids})")
+    use = ids
+    if a.cams:
+        use = [int(x) for x in a.cams.split(",")]
+    for c in ids:
+        n, d = len(raw[c]["t"]), raw[c]["t"][-1] - raw[c]["t"][0]
+        print(f"  카메라 {c}: {n / d:5.1f}fps 녹화")
+
+    def build(rate, live):
+        cams = {c: (thin(raw[c], rate) if (c in slow and rate) else raw[c]) for c in ids}
+        T, al = align(cams, ref, 0.12)
+        if live:
+            for c in slow:
+                al[c] = causal(cams[c], T)
+        xy = {c: al[c][0][:, :17] for c in ids}
+        sc = {c: al[c][1][:, :17] for c in ids}
+        return T, fill(solve(xy, sc, P, f, use), xy, sc, P, use)
+
+    T, Xref = build(None, False)
+    Aref = angles(Xref)
+    print(f"\n## {os.path.basename(a.recording)}  ({T[-1] - T[0]:.0f}초) · 카메라 {use} · 느린 카메라 {slow} → {a.fps:g}fps")
+    print(f"  기준 = 모두 녹화 그대로(앞뒤 프레임 보간, 가장 좋은 경우). 느린 카메라만 솎고 나머지는 그대로")
+    print(f"  {'경우':<30}{'풀린 비율':>7}   {'위치 차이 중앙/95%':>16}   {'각도 차이':>6}   {'남은 카메라 검사':>14}   {'뼈 흔들림':>6}")
+    row("녹화 그대로 (보간)", Xref, Aref, Xref)
+    for name, rate, live in ((f"녹화 그대로 + 실시간 짐작", None, True),
+                             (f"{a.fps:g}fps (보간)", a.fps, False),
+                             (f"{a.fps:g}fps + 실시간 짐작 ← 실제", a.fps, True)):
+        _, X = build(rate, live)
+        row(name, X, Aref, Xref)
+    print("  읽는 법: '30fps + 실시간 짐작'과 '녹화 그대로 + 실시간 짐작'의 차이 = 옆 카메라가 30fps라서 생기는 오차.")
+    print("  실시간 짐작 = 느린 카메라는 이미 온 마지막 두 프레임으로 이어서 짐작 (50ms 한도). 엔진은 그때그때 가장 늦은 카메라만 짐작하므로 이 줄은 위쪽 값")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -878,16 +983,23 @@ def main():
     c.add_argument("--offset", type=float, help="CSV 시간 + 이 값 = 녹화 시간 (초). 없으면 자동")
     c.add_argument("--no-fill", action="store_true", help="채우기 줄을 빼기")
     c.set_defaults(fn=cmd_compare)
+    r = sub.add_parser("fps", help="옆 카메라가 30fps일 때 3D가 얼마나 달라지나 (웹캠, 결정 0025)")
+    r.add_argument("recording"); r.add_argument("cameras")
+    r.add_argument("--slow", default="2,3", help="솎을 카메라 (기본 2,3 = 왼쪽 뒤 · 오른쪽 뒤 웹캠 자리)")
+    r.add_argument("--fps", type=float, default=30)
+    r.add_argument("--ref", type=int, help="시간 기준 카메라 (기본: 느리지 않은 가장 작은 번호)")
+    r.add_argument("--cams", help="3D에 쓸 카메라 (기본: 전부), 예: 1,2,3")
+    r.set_defaults(fn=cmd_fps)
     s = sub.add_parser("subset", help="보정 파일에서 일부 카메라만 남기기")
     s.add_argument("cameras"); s.add_argument("cams")
     s.add_argument("-o", "--out", required=True)
     s.set_defaults(fn=cmd_subset)
     k = sub.add_parser("calib", help="현장용: 회차 보정 + 폰 자리 확인 (녹화 이름 _<회차>_보정)")
-    k.add_argument("round", help="A · B · C")
+    k.add_argument("round", help="A · B · C · D · EV · EF · EH · ES · EC")
     k.add_argument("--recordings", default="data/recordings")
     k.add_argument("--lens", type=float, default=1.20, help="렌즈 높이 (m)")
     k.add_argument("--radius", type=float, default=3.00, help="가운데에서 거리 (m)")
-    k.add_argument("--height", type=float, help="줄자 배치 대신 사람 키(m)로 크기를 맞춘다 (폰 높이 · 거리가 제각각일 때)")
+    k.add_argument("--height", type=float, help="줄자 배치 대신 사람 키(m)로 크기를 맞춘다 (폰 높이 · 거리가 제각각일 때). 안 주면 --lens · --radius(줄자)로")
     k.set_defaults(fn=cmd_calib)
     b = sub.add_parser("combos", help="한 회차의 모든 카메라 조합을 재서 대수별 가장 좋은 조합 고르기")
     b.add_argument("round")
@@ -895,6 +1007,7 @@ def main():
     b.add_argument("--recordings", default="data/recordings"); b.add_argument("--video3d", default="data/video3d")
     b.add_argument("--out", default="data/results"); b.add_argument("--name")
     b.add_argument("--view", type=int, default=1, help="한 방향에서 본 점수를 낼 폰 번호 (기본 1 = 정면, 거울 모드)")
+    b.add_argument("--bend", action="store_true", help="점수를 예전 방식(관절 굽힌 각도 차이)으로 (11/27 결과와 비교할 때)")
     b.set_defaults(fn=cmd_combos)
     y = sub.add_parser("summary", help="table의 .json → 한눈에 보는 요약 그림")
     y.add_argument("json"); y.add_argument("--out"); y.add_argument("--title")

@@ -43,6 +43,8 @@ namespace Touching.Remote
         public Color stickColor = new Color(0.25f, 0.8f, 1f, 1f);
         [Tooltip("못 잡아서 이전 값을 유지 중인 관절")]
         public Color heldColor = new Color(1f, 0.3f, 0.3f, 1f);
+        [Tooltip("강사와 다른 곳(diffMask)인 뼈의 색")]
+        public Color diffColor = new Color32(0xFF, 0x4D, 0x5E, 0xFF);
         public float jointSize = 0.06f;
         public float boneWidth = 0.035f;
 
@@ -61,7 +63,7 @@ namespace Touching.Remote
         /// <summary>마지막으로 받은 자세 = 실시간 (읽기 전용으로 쓸 것). 돌려 보는 중에도 실시간 값이다 → 상대에게 보낼 때 쓴다</summary>
         public PoseFrame Current => current;
         /// <summary>지금 화면에 보이는 자세 (실시간이면 Current와 같다)</summary>
-        public PoseFrame Shown => live ? current : review;
+        public PoseFrame Shown => showRecorded ? recorded : live ? current : review;
 
         // ───────── 멈춤 · 되감기 · 느리게 (#166) ─────────
         /// <summary>실시간을 보여 주는 중인가 (false = 기록을 돌려 보는 중)</summary>
@@ -118,6 +120,31 @@ namespace Touching.Remote
             return true;
         }
 
+        // ── 수업 기록에서 꺼낸 자세 보기 (체크포인트, 결정 0023) ──
+        /// <summary>수업 기록에서 꺼낸 자세를 보여 주는 중인가</summary>
+        public bool IsRecorded => showRecorded;
+
+        /// <summary>
+        /// 수업 기록에서 꺼낸 자세를 화면에 보인다 (매 프레임 불러 준다). 실시간 자세는 계속 받아서 Current와 최근 기록에 쌓인다.
+        /// 최근 30초 돌려 보기(Pause · Play)보다 먼저다. EndRecorded()로 돌아간다. 메인 스레드에서 부른다
+        /// </summary>
+        public void ShowRecorded(PoseFrame f)
+        {
+            if (f == null) return;
+            recorded.CopyFrom(f);
+            showRecorded = true; recordedDirty = true;
+        }
+
+        public void EndRecorded()
+        {
+            if (!showRecorded) return;
+            showRecorded = false;
+            liveDirty = true; reviewDirty = true;
+        }
+
+        /// <summary>강사와 "다른 곳"인 뼈 (PoseCompare의 뼈 번호 비트). 막대 인형에서 그 뼈를 diffColor로 칠한다. 0 = 없음</summary>
+        [System.NonSerialized] public ushort diffMask;
+
         /// <summary>실시간으로 돌아간다 (최신 자세부터 이어진다)</summary>
         public void GoLive()
         {
@@ -155,6 +182,8 @@ namespace Touching.Remote
 
         readonly PoseFrame current = new PoseFrame();
         readonly PoseFrame review = new PoseFrame();   // 돌려 보는 중에 화면에 보이는 자세
+        readonly PoseFrame recorded = new PoseFrame(); // 수업 기록에서 꺼낸 자세 (체크포인트 보기)
+        bool showRecorded, recordedDirty;
         PoseHistory history;                            // gate 안에서만 만진다
         bool live = true, playing, frozen;
         float speed = 1f;
@@ -226,6 +255,12 @@ namespace Touching.Remote
                 if (apply) { current.CopyFrom(pending); hasPending = false; }
             }
             if (apply) hasCurrent = true;
+            if (showRecorded)
+            {
+                if (recordedDirty) { recordedDirty = false; hasCurrent = true; Show(recorded); }
+                UpdateStick();
+                return;
+            }
             if (live)
             {
                 if (apply || (liveDirty && hasCurrent)) Show(current);
@@ -297,11 +332,21 @@ namespace Touching.Remote
                 t.localPosition = (a + b) * 0.5f;
                 t.localRotation = Quaternion.FromToRotation(Vector3.up, d / len);
                 t.localScale = new Vector3(boneWidth, len * 0.5f, boneWidth);   // 실린더 기본 높이 2
-                Paint(boneRs[j], held[Src(j)] ? heldColor : stickColor);
+                Paint(boneRs[j], DiffBone(j) ? diffColor : held[Src(j)] ? heldColor : stickColor);
             }
         }
 
         int Src(int j) => mirror ? Joints17.MirrorOf[j] : j;
+
+        // 막대 j(부모 → j)가 "다른 곳"인가. PoseCompare의 뼈는 (BoneA → BoneB)라 BoneB가 j인 것을 찾는다
+        bool DiffBone(int j)
+        {
+            if (diffMask == 0) return false;
+            int src = Src(j);
+            for (int k = 0; k < PoseCompare.Bones; k++)
+                if (PoseCompare.BoneB[k] == src) return (diffMask & (1 << k)) != 0;
+            return false;
+        }
 
         Vector3 Data(float[] p, int j)
         {

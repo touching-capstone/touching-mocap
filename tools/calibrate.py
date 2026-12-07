@@ -151,7 +151,7 @@ def main():
     ap.add_argument("--height", type=float, default=1.70, help="보정용 녹화에 나온 사람의 키 (m). 크기를 맞추는 데 쓴다")
     ap.add_argument("--dist", nargs=3, metavar=("카메라A", "카메라B", "미터"), help="줄자로 잰 두 카메라 사이 거리. 주면 키 대신 이것으로 크기를 맞춘다")
     ap.add_argument("--rig", nargs=2, type=float, metavar=("렌즈높이", "가운데거리"),
-                    help="줄자로 잰 배치 (m): 카메라 3대의 렌즈 높이가 모두 같고, 가운데에서 거리도 모두 같을 때. 크기·위 방향·원점을 이 값으로 정한다")
+                    help="줄자로 잰 배치 (m): 카메라 3대 이상의 렌즈 높이가 모두 같고, 가운데에서 거리도 모두 같을 때. 크기·위 방향·원점을 이 값으로 정한다")
     ap.add_argument("--min-score", type=float, default=0.3, help="이 신뢰도보다 낮은 점은 안 쓴다 (패킷 값 0~1)")
     ap.add_argument("--max-gap", type=float, default=0.12, help="보간할 앞뒤 프레임의 최대 간격 (초)")
     ap.add_argument("--ref", type=int, default=1, help="기준 카메라 (정면 = 1)")
@@ -246,17 +246,26 @@ def main():
     person_units = np.nanmedian(total) / SEGMENTS_OF_HEIGHT        # 사람 키 (아직 크기 모르는 단위)
     rig = None
     if a.rig:
-        if len(ids) != 3:
-            sys.exit(f"오류: --rig는 카메라 3대일 때만 됩니다 (지금 {ids})")
+        if len(ids) < 3:
+            sys.exit(f"오류: --rig는 카메라 3대 이상일 때만 됩니다 (지금 {ids})")
         lens_h, radius = a.rig
-        p0, p1, p2 = (centers[k] for k in ids)
-        n = np.cross(p1 - p0, p2 - p0)
-        if np.linalg.norm(n) < 1e-6 * np.linalg.norm(p1 - p0) * np.linalg.norm(p2 - p0) + 1e-12:
-            sys.exit("오류: 카메라 3대가 한 줄에 있어 --rig를 쓸 수 없습니다")
-        # 세 카메라를 지나는 원의 중심 (세 점에서 같은 거리, 세 점의 평면 위)
-        u, v = p1 - p0, p2 - p0
-        cc = p0 + (np.cross(n, u) * (v @ v) - np.cross(n, v) * (u @ u)) / (2 * (n @ n))
-        scale = radius / np.linalg.norm(p0 - cc)
+        Pc = np.array([centers[k] for k in ids])
+        m = Pc.mean(axis=0)
+        _, sv, vt = np.linalg.svd(Pc - m)
+        if sv[1] < 1e-6 * (sv[0] + 1e-12):
+            sys.exit("오류: 카메라들이 한 줄에 있어 --rig를 쓸 수 없습니다")
+        # 카메라들이 놓인 평면(3대면 딱 맞고, 4대 이상이면 가장 잘 맞는 평면) 위에서 카메라들을 지나는 원의 중심
+        n = vt[2]
+        q = (Pc - m) @ vt[:2].T
+        A = np.column_stack([2 * q[:, 0], 2 * q[:, 1], np.ones(len(q))])
+        sol, *_ = np.linalg.lstsq(A, (q ** 2).sum(1), rcond=None)
+        cc = m + sol[0] * vt[0] + sol[1] * vt[1]
+        rad = np.linalg.norm(Pc - cc, axis=1)
+        scale = radius / rad.mean()
+        if len(ids) > 3:
+            off_h = np.abs((Pc - m) @ n) * scale
+            print(f"  [잰 배치 확인] 원 가운데에서 거리 " + " · ".join(f"폰{k} {r_ * scale:.2f}m" for k, r_ in zip(ids, rad))
+                  + f" (모두 {radius}m여야 함) · 평면에서 벗어난 높이 최대 {off_h.max() * 100:.0f}cm (렌즈 높이가 다르면 커짐)")
         rig = (n / np.linalg.norm(n), cc * scale, lens_h)
         how = f"잰 배치: 렌즈 높이 {lens_h}m · 가운데에서 {radius}m"
     elif a.dist:
@@ -302,7 +311,7 @@ def main():
             floor_n = vt[2] * np.sign(vt[2] @ up)
     check = ""
     if rig:
-        # 잰 배치: 위 = 카메라 3대가 놓인 평면에 수직, 원점 = 세 카메라에서 같은 거리인 점의 바로 아래 바닥
+        # 잰 배치: 위 = 카메라들이 놓인 평면에 수직, 원점 = 카메라들에서 같은 거리인 점(원 가운데)의 바로 아래 바닥
         n, cc, lens_h = rig
         if n @ up < 0:
             n = -n

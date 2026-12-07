@@ -11,6 +11,7 @@
 //   - 팔·다리·목: 부모의 회전을 먼저 반영한 뒤, "휴식 자세의 뼈 방향 → 데이터의 뼈 방향"으로 꺾는다(swing)
 //   - 발: 데이터에 발끝이 없어 골반의 좌우 회전(yaw)만 따라가고 바닥과 평평하게 유지
 //   - 접지: 가장 낮은 발을 휴식 자세의 발 높이에 맞춘다
+//   - 점프: 두 발이 다 데이터의 바닥보다 5cm 넘게 뜨면 그만큼 캐릭터도 띄운다 (바닥 = 낮은 발의 최저값, 발이 바닥 근처일 때만 초당 5cm씩 올라가며 따라감)
 using System;
 using System.Collections.Generic;
 using Touching.Core;
@@ -59,6 +60,8 @@ namespace Touching.Retarget
         public bool rootMotion = true;
         [Tooltip("가장 낮은 발을 바닥에 붙인다")]
         public bool groundFeet = true;
+        [Tooltip("두 발이 다 바닥에서 뜨면(점프) 캐릭터도 그만큼 뜬다. 끄면 언제나 바닥에 붙는다")]
+        public bool jump = true;
         [Tooltip("거울처럼 좌우를 뒤집는다 (내 오른손 = 화면 오른쪽)")]
         public bool mirror = false;
         [Tooltip("캐릭터를 옆으로 옮겨 놓는다 (월드 미터, x·z만 씀). Play 중에 바꿔도 된다 — 나란히 보기에서 두 캐릭터를 벌릴 때 (LessonStage)")]
@@ -129,7 +132,14 @@ namespace Touching.Retarget
         bool hasSmooth;
         Vector3 root0, lastRoot;
         bool recenter;
-        const float JumpSqr = 1f;   // 한 프레임에 1m 넘게 움직이면 사람이 아니라 입력이 바뀐 것
+        const float JumpSqr = 1f;   // 한 프레임에 1m 넘게 움직이면 사람이 아니라 입력이 바뀐 것 (점프 기능과 상관없음)
+
+        // 점프: 데이터의 바닥 높이를 따라가다가 두 발이 다 뜨면 캐릭터를 띄운다
+        // 11/23 · 11/26 녹화(폰 3대): 춤 · 빠른 춤 · 스쿼트 · 한 발 서기에서 낮은 발은 최대 1.5~2.8cm, 점프는 85~95cm 떴다 → 5cm부터 띄운다
+        const float AirDead = 0.05f;    // 이보다 낮게 뜬 건 떨림으로 보고 바닥에 붙인다. 5~10cm는 0에서 부드럽게 이어 붙인다
+        const float FloorRise = 0.05f;  // 바닥이 위로 따라가는 빠르기 (m/초). 떨림으로 한 번 내려간 바닥 · 바닥이 살짝 기운 보정을 따라간다
+        float floorY, lastPushAt;
+        bool hasFloor;
         float dataLegLen = 1f, clipTime;
         int frameIndex;
         bool ready;
@@ -282,6 +292,7 @@ namespace Touching.Retarget
             hasSmooth = false;
             ReadFrame(0, 0f, target);
             root0 = target[ROOT];
+            hasFloor = false;
             float l = Vector3.Distance(target[LHIP], target[LKN]) + Vector3.Distance(target[LKN], target[LAN]);
             float r = Vector3.Distance(target[RHIP], target[RKN]) + Vector3.Distance(target[RKN], target[RAN]);
             dataLegLen = Mathf.Max(0.1f, (l + r) * 0.5f);
@@ -315,13 +326,19 @@ namespace Touching.Retarget
                 liveCount = 0;
                 legSum = 0f;
                 root0 = target[ROOT];
+                hasFloor = false;
             }
             else if ((target[ROOT] - lastRoot).sqrMagnitude > JumpSqr)
             {
                 // 입력이 바뀌었다(가짜 동작 → 영상 춤 → 폰 3대, 상대가 입력을 바꿈 등): 좌표 원점이 달라 캐릭터가 멀리 튄다 → 지금 자리에서 이어 간다
                 root0 += target[ROOT] - lastRoot;
+                floorY += target[ROOT].y - lastRoot.y;
             }
             lastRoot = target[ROOT];
+            // 바닥은 새 자세가 들어올 때만 따라간다 (멈춤 화면에서 같은 자세를 계속 보여 줄 때 공중의 캐릭터가 내려오지 않게)
+            float now = Time.unscaledTime;
+            TrackFloor(target, now - lastPushAt);
+            lastPushAt = now;
             // 다리 길이(이동량 환산용)는 처음 60프레임 평균으로 고정
             if (liveCount < 60)
             {
@@ -405,6 +422,7 @@ namespace Touching.Retarget
             float span = fr[i1].t - fr[frameIndex].t;
             float a = span > 1e-5f ? Mathf.Clamp01((clipTime - fr[frameIndex].t) / span) : 0f;
             ReadFrame(frameIndex, a, target);
+            TrackFloor(target, play ? Time.deltaTime * speed : 0f);
 
             float k = hasSmooth ? 1f - smoothing : 1f;
             for (int j = 0; j < N; j++) smooth[j] = Vector3.Lerp(smooth[j], target[j], k);
@@ -489,8 +507,26 @@ namespace Touching.Retarget
             if (groundFeet)
             {
                 float minY = Mathf.Min(lFoot.position.y, rFoot.position.y);
-                hips.position = pos + Vector3.up * (restFootY - minY);
+                hips.position = pos + Vector3.up * (restFootY - minY + AirLift(p));
             }
+        }
+
+        void TrackFloor(Vector3[] t, float dt)
+        {
+            float low = Mathf.Min(t[LAN].y, t[RAN].y);
+            if (!hasFloor) { floorY = low; hasFloor = true; return; }
+            if (low - floorY < AirDead) floorY += FloorRise * Mathf.Clamp(dt, 0f, 0.1f);   // 공중에 있는 동안은 바닥을 올리지 않는다
+            floorY = Mathf.Min(floorY, low);
+        }
+
+        // 두 발이 다 뜬 높이 (캐릭터 크기로 환산). 낮게 뜬 건 0
+        float AirLift(Vector3[] p)
+        {
+            if (!jump || !hasFloor) return 0f;
+            float h = Mathf.Min(p[LAN].y, p[RAN].y) - floorY;
+            if (h < AirDead) return 0f;
+            if (h < 2f * AirDead) h = (h - AirDead) * 2f;
+            return h * (rigLegLen / dataLegLen);
         }
 
         // 손목 회전 + 주먹. side = 캐릭터의 손(0 왼손, 1 오른손). 거울 모드면 반대쪽 손 값을 좌우로 뒤집어 쓴다

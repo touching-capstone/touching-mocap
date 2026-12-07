@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>춤 순서 안내 · 카메라 위치 실험 12/4</title>
+<!-- 춤추는 사람이 보는 화면. 실험 녹화 화면(Unity ExperimentScreen E 모드)과 같은 순서 · 같은 녹화 이름.
+     동작 그림은 「기본 동작 5종_v2.html」의 스틱 피겨를 그대로 쓴다. 조합 춤 3개는 그 동작을 이어 붙인 것.
+     키: → / Space 다음 · ← 이전 · Enter 시작(박수 1초 → 8번 → 21초에 끝) · M 박자 소리 -->
+<style>
+:root{color-scheme:dark;--bg:#0e1513;--ink:#e6eee9;--soft:#9fb1aa;--left:#55706a;--line:#24312d;--green:#0b3a32;--lime:#e6f5c8;--coral:#ff6f59;--panel:#141e1b}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px -apple-system,BlinkMacSystemFont,"Noto Sans KR",sans-serif}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 300px;height:100vh}
+.main{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;padding:22px 28px;gap:14px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.cond{font-size:15px;color:var(--soft);font-weight:700}
+.cond b{color:var(--lime);background:var(--green);padding:3px 10px;border-radius:999px;margin-right:8px}
+.name{font-size:clamp(34px,5vw,60px);font-weight:900;letter-spacing:-.02em;line-height:1.05;margin-top:6px}
+.name small{font-size:.45em;color:var(--soft);font-weight:700;margin-left:10px}
+.count{font-size:15px;color:var(--soft);text-align:right;white-space:nowrap}
+.count b{display:block;font-size:30px;color:var(--ink)}
+.how{font-size:19px;line-height:1.5;max-width:70ch}
+.how .combo{color:var(--coral);font-weight:700}
+.stage{display:grid;grid-template-columns:1fr 1fr;gap:14px;min-height:0}
+.view{background:var(--panel);border-radius:16px;padding:10px;display:flex;flex-direction:column;min-height:0;position:relative}
+.view .lb{display:flex;justify-content:space-between;font-size:14px;font-weight:700;color:var(--soft);padding:0 6px}
+.view svg{flex:1;width:100%;min-height:0}
+.calib{grid-column:1/-1;display:grid;place-items:center;text-align:center;font-size:22px;line-height:1.7;color:var(--soft)}
+.calib b{color:var(--ink);font-size:34px;display:block;margin-bottom:8px}
+.over{position:absolute;inset:0;display:none;place-items:center;font-size:clamp(60px,9vw,120px);font-weight:900;color:var(--coral);background:rgba(14,21,19,.55);border-radius:16px}
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.bar button{font:inherit;font-weight:700;min-height:50px;padding:0 20px;border-radius:999px;border:1.5px solid rgba(255,255,255,.4);background:transparent;color:#fff;cursor:pointer}
+.bar button.go{background:var(--lime);color:var(--green);border-color:var(--lime);min-width:150px}
+.bar button[aria-pressed=true]{background:var(--lime);color:var(--green);border-color:var(--lime)}
+.beat{display:flex;gap:8px}
+.beat span{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:900;background:rgba(255,255,255,.1)}
+.beat span.on{background:var(--coral)}
+.reps{display:flex;gap:5px;margin-left:auto}
+.reps i{width:26px;height:12px;border-radius:3px;background:var(--line)}
+.reps i.on{background:var(--lime)}
+.timer{font-size:22px;font-weight:900;min-width:110px;text-align:right}
+aside{background:var(--panel);border-left:1px solid var(--line);overflow:auto;padding:16px 12px}
+aside h3{font-size:13px;color:var(--soft);margin:14px 6px 6px;letter-spacing:.02em}
+aside h3:first-child{margin-top:0}
+aside button{display:flex;width:100%;gap:8px;align-items:center;text-align:left;font:inherit;font-size:15px;padding:7px 8px;border:0;border-radius:8px;background:transparent;color:var(--soft);cursor:pointer}
+aside button .n{width:22px;color:var(--left);font-weight:700}
+aside button.cur{background:var(--green);color:var(--lime);font-weight:700}
+aside button.done{color:var(--ink)}
+aside button.done .n::after{content:"✓";color:var(--lime)}
+aside button.done .n{font-size:0}
+aside button.done .n::after{font-size:15px}
+.legend{font-size:13px;color:var(--soft);display:flex;gap:16px;flex-wrap:wrap}
+.legend i{display:inline-block;width:18px;height:4px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.legend b{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--coral);vertical-align:middle;margin-right:5px}
+@media(max-width:900px){.app{grid-template-columns:1fr}aside{display:none}}
+</style></head>
+<body>
+<div class="app">
+<div class="main">
+  <div class="top">
+    <div><div class="cond" id="cond"></div><div class="name" id="name"></div></div>
+    <div class="count"><b id="idx"></b>번째 녹화</div>
+  </div>
+  <div class="how" id="how"></div>
+  <div class="stage" id="stage">
+    <div class="view"><div class="lb"><span>정면 (거울처럼 보기)</span></div><svg id="fv" viewBox="-.9 -1.88 1.8 1.92"></svg><div class="over" id="over1"></div></div>
+    <div class="view"><div class="lb"><span>옆</span><span>앞 →</span></div><svg id="sv" viewBox="-.9 -1.88 1.8 1.92"></svg><div class="over" id="over2"></div></div>
+    <div class="view calib" id="calib" style="display:none"><div><b>보정 30초</b>정해진 구역 안을 구석구석 천천히 걷기<br>팔을 크게 위 · 옆 · 앞으로 뻗으며<br>폰 4대 모두에 온몸이 보이게</div><div class="over" id="over3"></div></div>
+  </div>
+  <div class="bar">
+    <button id="prev">← 이전</button>
+    <button id="go" class="go">▶ 시작</button>
+    <button id="next">다음 →</button>
+    <button id="snd" aria-pressed="false">박자 소리</button>
+    <button id="slow" aria-pressed="false">0.5배로 연습</button>
+    <div class="beat" id="beat"><span>1</span><span>2</span><span>3</span><span>4</span></div>
+    <div class="reps" id="reps"></div>
+    <div class="timer" id="timer"></div>
+  </div>
+</div>
+<aside id="list"></aside>
+</div>
+
+<script>
+{
+// ── 동작 그림: 「기본 동작 5종_v2.html」과 같은 몸 모델 ──
+const C=Math.cos,S=Math.sin,P=Math.PI;
+const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],mul=(a,k)=>[a[0]*k,a[1]*k,a[2]*k];
+const len=a=>Math.hypot(a[0],a[1],a[2]),nrm=a=>{const l=len(a)||1;return mul(a,1/l)},dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const rot=(v,a)=>[v[0]*C(a)+v[2]*S(a),v[1],-v[0]*S(a)+v[2]*C(a)];
+const lerp=(a,b,u)=>[a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u];
+const ease=u=>u<0?0:u>1?1:u*u*(3-2*u);
+function ik(r,e,la,lb,hint){let d=sub(e,r),L=len(d);if(L>la+lb-.002){d=mul(nrm(d),la+lb-.002);e=add(r,d);L=len(d)}
+const a=(la*la-lb*lb+L*L)/(2*L),h=Math.sqrt(Math.max(0,la*la-a*a)),u=nrm(d);let n=sub(hint,mul(u,dot(hint,u)));n=nrm(n);
+return [add(add(r,mul(u,a)),mul(n,h)),e]}
+function body(p){const Y=p.yaw||0,T=Y+(p.twist||0),pel=[p.px||0,p.py,p.pz||0],R=p.roll||0,rz=v=>[v[0]*C(R)-v[1]*S(R),v[0]*S(R)+v[1]*C(R),v[2]];
+const cz=p.cz||0,neck=add(pel,rot(rz([0,.5,cz]),T)),head=add(pel,rot(rz([p.hx||0,.64,cz+(p.hz||0)]),T));
+const rS=add(neck,rot(rz([.17,-.03,0]),T)),lS=add(neck,rot(rz([-.17,-.03,0]),T));
+const rH=add(pel,rot([.1,0,0],Y)),lH=add(pel,rot([-.1,0,0],Y));
+const eh=p.eh||[0,-.3,-1];
+const [rE,rW]=ik(rS,add(rS,rot(rz(p.rW),T)),.29,.27,rot(rz([eh[0],eh[1],eh[2]]),T));
+const [lE,lW]=ik(lS,add(lS,rot(rz(p.lW),T)),.29,.27,rot(rz([-eh[0],eh[1],eh[2]]),T));
+const fw=rot([0,0,1],Y);
+const [rK,rA]=ik(rH,p.rA,.45,.44,fw),[lK,lA]=ik(lH,p.lA,.45,.44,fw);
+const toe=(a,y)=>add(a,rot([0,-.07,.13],Y+(y||0)));
+return {pel,neck,head,rS,lS,rH,lH,rE,lE,rW,lW,rK,lK,rA,lA,rT:toe(rA,p.rTy),lT:toe(lA,p.lTy)}}
+// t = 4박(2.4초) 안의 위치 0~1. 조합 춤 4+5는 8박이라 u = 8박 안의 위치
+function pose(k,t,u){
+if(k==='bounce'){const b=.5-.5*C(4*P*t);return body({py:.97-.14*b,rA:[.13,.1,0],lA:[-.13,.1,0],rW:[.05,-.5,.06+.08*b],lW:[-.05,-.5,.06+.08*b]})}
+if(k==='step'){const s=S(2*P*t),c=C(2*P*t),px=.2*s;return body({px,py:.95-.04*Math.abs(c),rA:[px+.12+.07*Math.max(0,c),.1+.07*Math.max(0,-c),0],lA:[px-.12-.07*Math.max(0,-c),.1+.07*Math.max(0,c),0],rW:[.12+.12*s,-.47,.12*c],lW:[-.12+.12*s,-.47,-.12*c]})}
+if(k==='reach'){const D=[nrm([0,.15,1]),nrm([1,.1,0]),nrm([0,-.1,-1]),nrm([.1,-1,0])],TT=[[.18,.1,.3],[.36,.1,0],[.18,.1,-.3],[.13,.1,0]],TY=[0,1.2,0,0],q=t*4,i=Math.floor(q)%4,n=(i+1)%4,e=ease((q%1)*1.6),ft=lerp(TT[i],TT[n],e);
+return body({px:.08*(ft[0]-.13),py:.95,rA:ft,lA:[-.13,.1,0],rTy:TY[i]+(TY[n]-TY[i])*e,rW:mul(nrm(lerp(D[i],D[n],e)),.55),lW:[-.05,-.5,.05],eh:[.3,-1,-.4]})}
+if(k==='iso'){const q=t*4,i=Math.floor(q)%4,e=S(P*(q%1))**2;
+return body({py:.96,cz:i===0?.08*e:i===1?-.08*e:0,hx:i===2?.07*e:i===3?-.07*e:0,rA:[.15,.1,0],lA:[-.15,.1,0],rW:[-.02,-.42,.12],lW:[.02,-.42,.12],eh:[1,-.2,-.3]})}
+if(k==='wave'){const f=2*P*t;
+return body({py:.97-.08*(.5-.5*C(f-2.4)),pz:.07*S(f-1.3),cz:.09*S(f),hz:.04*S(f+1),rA:[.14,.1,0],lA:[-.14,.1,0],rW:[.04,-.5,.02],lW:[-.04,-.5,.02]})}
+// 1 + 2 그루브 스텝: 사이드 스텝 위에 박마다 바운스(무릎 굽힘)를 얹는다
+if(k==='combo12'){const s=S(2*P*t),c=C(2*P*t),px=.2*s,b=.5-.5*C(8*P*t);
+return body({px,py:.95-.04*Math.abs(c)-.09*b,rA:[px+.12+.07*Math.max(0,c),.1+.07*Math.max(0,-c),0],lA:[px-.12-.07*Math.max(0,-c),.1+.07*Math.max(0,c),0],rW:[.12+.12*s,-.47,.12*c+.06*b],lW:[-.12+.12*s,-.47,-.12*c+.06*b]})}
+// 3 + 1 포인트 안무: 바운스 리듬 위에서 2박 오른쪽 손끝 · 발끝, 2박 왼쪽 손끝 · 발끝
+if(k==='combo31'){const q=(t*2)%1,e=S(P*q)**2,rest=[.03,-.5,.05];
+if(t<.5)return body({px:.06*e,py:.97-.05*e,rA:lerp([.13,.1,0],[.33,.1,.28],e),lA:[-.13,.1,0],rTy:.6*e,rW:lerp(rest,mul(nrm([.55,.35,.75]),.55),e),lW:[-.03,-.5,.05],eh:[.3,-1,-.4]});
+return body({px:-.06*e,py:.97-.05*e,rA:[.13,.1,0],lA:lerp([-.13,.1,0],[-.32,.1,-.26],e),lTy:-.6*e,rW:rest,lW:lerp([-.03,-.5,.05],mul(nrm([-.55,.3,-.75]),.55),e),eh:[.3,-1,-.4]})}
+// 4 + 5 상체 그루브: 앞 4박 아이솔레이션(가슴 앞 · 뒤 · 머리 오른 · 왼) → 뒤 4박 바디 웨이브 한 번
+if(k==='combo45'){return u<.5?pose('iso',u*2):pose('wave',u*2-1)}
+}
+const SEG=[['pel','neck','c'],['lS','rS','c'],['lH','rH','c'],['rS','rE','r'],['rE','rW','r'],['lS','lE','l'],['lE','lW','l'],['rH','rK','r'],['rK','rA','r'],['rA','rT','r'],['lH','lK','l'],['lK','lA','l'],['lA','lT','l']];
+const proj={front:p=>[p[0],p[1]],side:p=>[p[2],p[1]]};   // 정면은 거울처럼 (내 오른팔 = 화면 오른쪽) — 춤추는 사람이 보고 따라 하니까
+function svg(j,view,hl){const f=proj[view],pt=n=>{const q=f(j[n]);return [q[0].toFixed(3),(-q[1]).toFixed(3)]};
+let o='<line x1="-.9" x2=".9" y1="0" y2="0" stroke="var(--line)" stroke-width="2" vector-effect="non-scaling-stroke"/>';
+if(view==='side')o+='<path d="M.35 -.04 h.3 m-.06 -.035 l.06 .035 l-.06 .035" fill="none" stroke="var(--soft)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>';
+const order=view==='side'?SEG.slice().sort((a,b)=>(a[2]==='l'?-1:0)-(b[2]==='l'?-1:0)):SEG;
+for(const [a,b,s] of order){const A=pt(a),B=pt(b),col=s==='l'?'var(--left)':'var(--ink)';o+=`<line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="${col}" stroke-width="${s==='c'?7:8}" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`}
+const h=pt('head');o+=`<circle cx="${h[0]}" cy="${h[1]}" r=".1" fill="var(--panel)" stroke="var(--ink)" stroke-width="7" vector-effect="non-scaling-stroke"/>`;
+for(const n of hl){const q=pt(n);o+=`<circle cx="${q[0]}" cy="${q[1]}" r=".045" fill="#ff6f59"/>`}
+return o}
+
+// ── 동작 · 녹화 순서 (실험 문서 7장 · Unity 실험 화면과 같다) ──
+const MOVE={
+ bounce:{n:1,t:'다운 바운스',how:'제자리에서 박자에 맞춰 무릎을 굽혔다 펴기 (한 박에 한 번)',hl:['rK','lK']},
+ step:{n:2,t:'사이드 스텝 터치',how:'옆으로 한 발 딛고 반대발을 붙이며 좌우 반복, 팔은 자연스럽게 스윙. 디딘 발은 미끄러지지 않게',hl:['rA','lA','pel']},
+ reach:{n:3,t:'팔 뻗기 + 발끝 포인트',how:'오른팔을 앞 → 옆 → 뒤로 뻗어 손끝 방향을 바꾸고, 같은 쪽 발끝을 같은 방향 바닥에 찍기. 8번 중 앞 4번 오른쪽, 뒤 4번 왼쪽 (그림은 오른쪽)',hl:['rW','rT']},
+ iso:{n:4,t:'아이솔레이션 (가슴·머리)',how:'하체는 고정한 채 한 박씩 가슴 앞 → 뒤, 머리 오른쪽 → 왼쪽',hl:['head','neck']},
+ wave:{n:5,t:'바디 웨이브',how:'가슴 → 골반 → 무릎 순서로 앞뒤 움직임을 이어 몸 전체에 물결 (4박에 한 번)',hl:['neck','pel','rK','lK']},
+ combo12:{n:'1+2',t:'그루브 스텝',how:'<span class="combo">① 바운스 + ② 사이드 스텝</span> — 사이드 스텝을 하면서 박마다 무릎을 굽혔다 편다. 좌우로 움직여도 바운스가 끊기지 않게',hl:['rK','lK','rA','lA']},
+ combo31:{n:'3+1',t:'포인트 안무',how:'<span class="combo">③ 팔 뻗기 · 발끝 + ① 바운스</span> — 바운스 리듬을 타면서 2박 오른손 · 오른발끝을 대각선 앞으로, 2박 왼손 · 왼발끝을 대각선 뒤로 찍는다',hl:['rW','lW','rT','lT']},
+ combo45:{n:'4+5',t:'상체 그루브',how:'<span class="combo">④ 아이솔레이션 + ⑤ 바디 웨이브</span> — 앞 4박은 가슴 앞 · 뒤, 머리 오른 · 왼 (아이솔레이션), 뒤 4박은 바디 웨이브 한 번. 8박이 한 묶음 → 4번 반복',hl:['head','neck','pel']},
+};
+const KEYS=['bounce','step','reach','iso','wave'];
+const COND=[
+ {r:'EV',t:'모두 세로',turn:'폰 4대 모두 세로',order:[1,2,3,4,5]},
+ {r:'EF',t:'정면만 가로',turn:'정면 폰(1번)만 가로로 돌리기',order:[3,5,1,4,2]},
+ {r:'EH',t:'모두 가로',turn:'옆 · 뒤 폰(2 · 3 · 4번)도 가로로 돌리기',order:[5,4,3,2,1]},
+ {r:'ES',t:'정면만 세로',turn:'정면 폰(1번)만 다시 세로로',order:[2,4,1,5,3]},
+];
+const SEQ=[];
+for(const c of COND){
+  SEQ.push({cond:c,key:'보정',name:c.r+'_보정'});
+  for(const i of c.order)SEQ.push({cond:c,key:KEYS[i-1],name:c.r+'_'+KEYS[i-1]});
+}
+const EXTRA={r:'EV',t:'시간 남으면 · 조합 춤 (모두 세로)',turn:'폰 4대 모두 세로로 되돌리기',order:[]};
+for(const k of ['combo12','combo31','combo45'])SEQ.push({cond:EXTRA,key:k,name:'EV_'+k,extra:true});
+const CONF={r:'EC',t:'확인 촬영 (현장 계산으로 고른 방향)',turn:'고른 방향으로 폰 돌리기',order:[1,2,3,4,5]};
+SEQ.push({cond:CONF,key:'보정',name:'EC_보정',extra:true});
+for(const k of KEYS)SEQ.push({cond:CONF,key:k,name:'EC_'+k,extra:true});
+
+// ── 화면 ──
+const $=id=>document.getElementById(id);
+const fv=$('fv'),sv=$('sv'),beats=[...document.querySelectorAll('#beat span')];
+$('reps').innerHTML='<i></i>'.repeat(8);const reps=[...document.querySelectorAll('#reps i')];
+let cur=location.hash?+location.hash.slice(1)-1:+(localStorage.getItem('danceGuide.cur')||0);   // 주소 끝 #7 = 7번째 녹화로if(!(cur>=0&&cur<SEQ.length))cur=0;
+const done=new Set(JSON.parse(localStorage.getItem('danceGuide.done')||'[]'));
+let t=0,last=performance.now(),slow=false,sound=false,run=null;   // run = {at: 시작 시각(ms), dur}
+const LOOP=2.4,CLAP=1,REC=21,CAL=30;
+
+function list(){
+  let h='',g='';
+  SEQ.forEach((s,i)=>{
+    const head=s.cond.r+' '+s.cond.t;
+    if(head!==g){g=head;h+=`<h3>${s.cond.r==='EC'||s.extra?'':s.cond.r+' · '}${s.cond.t}</h3>`}
+    const m=MOVE[s.key];
+    h+=`<button data-i="${i}" class="${i===cur?'cur':''} ${done.has(s.name)?'done':''}"><span class="n">${s.key==='보정'?'·':m.n}</span>${s.key==='보정'?'보정 (30초 걷기)':m.t}</button>`;
+  });
+  $('list').innerHTML=h;
+  $('list').querySelectorAll('button').forEach(b=>b.onclick=()=>go(+b.dataset.i));
+  $('list').querySelector('.cur')?.scrollIntoView({block:'nearest'});
+}
+function show(){
+  const s=SEQ[cur],m=MOVE[s.key];
+  $('cond').innerHTML=`<b>${s.cond.r==='EC'?'확인':s.cond.r}</b>${s.cond.t}`;
+  $('idx').textContent=`${cur+1} / ${SEQ.length}`;
+  const calib=s.key==='보정';
+  $('name').innerHTML=calib?`보정 <small>${s.name}</small>`:`${m.n} ${m.t} <small>${s.name}</small>`;
+  $('how').innerHTML=calib?`<b style="color:var(--coral)">먼저: ${s.cond.turn}</b> · 렌즈 높이 · 테이프 자리 다시 확인`:m.how;
+  for(const v of document.querySelectorAll('#stage > .view'))v.style.display=(v.id==='calib')===calib?'':'none';
+  t=0;stop();render();list();
+  localStorage.setItem('danceGuide.cur',cur);
+}
+function render(){
+  const s=SEQ[cur];if(s.key==='보정')return;
+  const m=MOVE[s.key],u=(t/2)%1,j=pose(s.key,t%1,s.key==='combo45'?u:0);
+  fv.innerHTML=svg(j,'front',m.hl);sv.innerHTML=svg(j,'side',m.hl);
+  const b=Math.floor(t*4)%4;beats.forEach((e,i)=>e.classList.toggle('on',i===b));
+}
+let ctx=null,lastBeat=-1;
+function click(accent){if(!sound)return;ctx=ctx||new AudioContext();const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=accent?1500:1000;g.gain.setValueAtTime(.35,ctx.currentTime);g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.06);o.connect(g).connect(ctx.destination);o.start();o.stop(ctx.currentTime+.07)}
+function over(text){for(const id of ['over1','over2','over3']){const e=$(id);if(!e)continue;e.style.display=text?'grid':'none';e.textContent=text||''}}
+function start(){const s=SEQ[cur];run={at:performance.now(),dur:s.key==='보정'?CAL:REC,calib:s.key==='보정'};t=0;lastBeat=-1;$('go').textContent='■ 멈춤';ctx=ctx||(sound?new AudioContext():null)}
+function stop(){run=null;$('go').textContent='▶ 시작';over('');reps.forEach(e=>e.classList.remove('on'));$('timer').textContent=''}
+function finish(){const s=SEQ[cur];done.add(s.name);localStorage.setItem('danceGuide.done',JSON.stringify([...done]));stop();over('끝 ✓');setTimeout(()=>{if(!run)go(cur+1)},1500)}
+function go(i){if(i<0||i>=SEQ.length)return;cur=i;show()}
+function loop(now){
+  const dt=Math.min(.1,(now-last)/1000);last=now;
+  if(run){
+    const e=(now-run.at)/1000;
+    $('timer').textContent=`${e.toFixed(1)} / ${run.dur}초`;
+    if(run.calib){over(e<run.dur?Math.ceil(run.dur-e)+'':'');}
+    else if(e<CLAP){over('박수!');t=0}
+    else{over('');const q=(e-CLAP)/LOOP;t=q;const n=Math.min(8,Math.floor(q)+1);reps.forEach((r,i)=>r.classList.toggle('on',i<n));
+      const bi=Math.floor((e-CLAP)/(LOOP/4));if(bi!==lastBeat&&q<8){lastBeat=bi;click(bi%4===0)}}
+    if(e>=run.dur)finish();
+  }else{t+=dt*(slow?.5:1)/LOOP;
+    const bi=Math.floor(t*4);if(bi!==lastBeat){lastBeat=bi;click(bi%4===0)}}
+  render();requestAnimationFrame(loop);
+}
+$('prev').onclick=()=>go(cur-1);$('next').onclick=()=>go(cur+1);
+$('go').onclick=()=>run?stop():start();
+$('snd').onclick=()=>{sound=!sound;$('snd').setAttribute('aria-pressed',sound);if(sound)ctx=ctx||new AudioContext()};
+$('slow').onclick=()=>{slow=!slow;$('slow').setAttribute('aria-pressed',slow)};
+addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key===' '){e.preventDefault();go(cur+1)}else if(e.key==='ArrowLeft')go(cur-1);else if(e.key==='Enter')run?stop():start();else if(e.key==='m'||e.key==='M')$('snd').click()});
+show();requestAnimationFrame(loop);
+}
+</script>
+</body></html>
