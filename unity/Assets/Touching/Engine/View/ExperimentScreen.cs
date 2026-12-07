@@ -12,6 +12,11 @@
 // 예외 (11/26 실험, 팀 동의): 녹화 중에는 정면 폰(1번) 영상을 <녹화 이름>.front.vid로 같이 저장한다 → 1대(MediaPipe) 비교용.
 //   형식: "TVID" + [길이 4][찍은 시각 8][JPEG] 반복 (리틀 엔디언, 시각 = 녹화와 같은 노트북 시계). data/ 아래라 git 제외. tools/front_video.py로 mp4
 // 폰 칸의 "3D에 씀 / 뺌" = 그 폰을 3D 계산에서만 뺀다 (PhoneMocap.skipCams). 연결 · 녹화는 그대로 → 녹화는 늘 연결된 폰이 다 남는다
+//
+// E 실험 모드 (12/4 카메라 위치 · 방향 실험, docs/experiments/2026-12-04-camera-position.md) — 기본으로 켜짐, 위 줄 [A~D]로 옛 회차
+//   회차 EV 모두 세로 · EF 정면만 가로 · EH 모두 가로 · ES 정면만 세로 · EC 확인 촬영(폰 칸의 목표 방향을 눌러 바꾼다)
+//   동작 보정 · bounce · step · reach · iso · wave. 녹화는 21초(보정 30초)에 저절로 멈추고 다음 칸으로 넘어간다
+//   폰 칸: 목표 방향 · 지금 방향(2D 관절에서 사람이 선 축으로 짐작) · 화면 밖 비율. 3D 칸 왼쪽 위: 진행판(data/recordings에 있으면 ✓)
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
@@ -32,14 +37,21 @@ namespace Touching.View
         [Tooltip("단추 보이기 (Tab)")]
         public bool controls = true;
 
+        [Tooltip("12/4 카메라 위치 · 방향 실험 모드 (끄면 옛 회차 A~D)")]
+        public bool eExperiment = true;
+
         const int Cams = 4;                                  // 가장 많을 때 (D회차). 회차별 폰 수 = Layout[회차].Length
         int Phones => Layout.TryGetValue(round, out var l) ? l.Length : 3;
+        // E 실험 자리 (Layout · Target보다 먼저 만들어져야 한다: static 필드는 적힌 순서대로 만들어진다)
+        static readonly string[] ESeats = { "정면 0°", "왼옆 90°", "왼뒤 135°", "오른뒤 135°" };
+        static readonly float[] ETarget = { 0f, 90f, 135f, -135f };
         static readonly Dictionary<string, string[]> Layout = new Dictionary<string, string[]>
         {
             { "A", new[] { "정면 0°", "왼뒤 145°", "오른뒤 145°" } },
             { "B", new[] { "정면 0°", "오른앞 45°", "왼앞 45°" } },
             { "C", new[] { "정면 0°", "왼옆 90°", "오른뒤 135°" } },
             { "D", new[] { "정면 0°", "왼옆 90°", "오른뒤 135°", "오른앞 45°" } },   // 4대 = C + 오른앞 (정답 기준용, 11/27)
+            { "EV", ESeats }, { "EF", ESeats }, { "EH", ESeats }, { "ES", ESeats }, { "EC", ESeats },
         };
         // 회차별 목표 각도 (정면을 보는 사람 기준, 왼쪽 +). 배치 맞추기가 비교한다
         static readonly Dictionary<string, float[]> Target = new Dictionary<string, float[]>
@@ -48,7 +60,34 @@ namespace Touching.View
             { "B", new[] { 0f, -45f, 45f } },
             { "C", new[] { 0f, 90f, -135f } },
             { "D", new[] { 0f, 90f, -135f, -45f } },
+            { "EV", ETarget }, { "EF", ETarget }, { "EH", ETarget }, { "ES", ETarget }, { "EC", ETarget },
         };
+
+        // ── E 실험 ──
+        static readonly string[] ERounds = { "EV", "EF", "EH", "ES", "EC" };
+        static readonly Dictionary<string, string> ETitle = new Dictionary<string, string>
+            { { "EV", "모두 세로" }, { "EF", "정면만 가로" }, { "EH", "모두 가로" }, { "ES", "정면만 세로" }, { "EC", "확인 촬영" } };
+        // 폰별 목표 방향 (true = 세로). EC는 현장 계산으로 고른 방향을 폰 칸에서 눌러 정한다
+        static readonly Dictionary<string, bool[]> EPortrait = new Dictionary<string, bool[]>
+        {
+            { "EV", new[] { true, true, true, true } }, { "EF", new[] { false, true, true, true } },
+            { "EH", new[] { false, false, false, false } }, { "ES", new[] { true, false, false, false } },
+        };
+        readonly bool[] confirmPortrait = { true, true, true, true };
+        static readonly string[] EMotions = { "보정", "bounce", "step", "reach", "iso", "wave" };
+        // 방향마다 동작 순서 (피로 · 익숙해짐이 한 동작에 몰리지 않게, 문서 7)
+        static readonly Dictionary<string, int[]> EOrder = new Dictionary<string, int[]>
+        {
+            { "EV", new[] { 1, 2, 3, 4, 5 } }, { "EF", new[] { 3, 5, 1, 4, 2 } }, { "EH", new[] { 5, 4, 3, 2, 1 } },
+            { "ES", new[] { 2, 4, 1, 5, 3 } }, { "EC", new[] { 1, 2, 3, 4, 5 } },
+        };
+        const float ESeconds = 21f, ECalibSeconds = 30f, EBeat = 0.6f;   // 100BPM → 4박 = 2.4초 × 8번
+        readonly HashSet<string> done = new HashSet<string>();
+        float doneAt;
+        readonly int[] orientVote = new int[Cams + 1];      // + = 세로 쪽, - = 가로 쪽 (흔들림 막기)
+        readonly float[] offScreen = new float[Cams + 1];   // 관절이 화면 가장자리에 걸린 프레임 비율 (약 1초 평균)
+        readonly uint[] peekSeq = new uint[Cams + 1];
+        bool wasRecording;
         static readonly string[] Motions = { "보정", "T", "squat", "reach", "turn", "sit", "dance", "fast" };
         static readonly int[] Bones = { 5, 7, 7, 9, 6, 8, 8, 10, 5, 6, 11, 12, 5, 11, 6, 12, 11, 13, 13, 15, 12, 14, 14, 16, 0, 5, 0, 6 };
 
@@ -60,6 +99,7 @@ namespace Touching.View
         static readonly Color Rec = new Color32(0xF0, 0x4A, 0x4A, 0xFF);
 
         string motion = "dance";
+        bool IsE => eExperiment && ETitle.ContainsKey(round);
         [Tooltip("배치 맞추기 모드: 보정 전에 폰 각도 · 거리 · 전신이 들어오는지 2D 관절로 짐작해 보여 준다")]
         public bool guide = false;
         [Tooltip("배치 맞추기에서 거리를 짐작할 때 쓰는 키 (cm)")]
@@ -90,7 +130,7 @@ namespace Touching.View
         Texture2D qr;
         bool viewShowWas;
         readonly List<KeyValuePair<VisualElement, StyleEnum<DisplayStyle>>> hiddenUi = new List<KeyValuePair<VisualElement, StyleEnum<DisplayStyle>>>();
-        GUIStyle big, big2, small, button, field, center;
+        GUIStyle big, big2, small, button, field, center, big2c, cellStyle;
         FileStream vidOut;
         string vidPath = "";
         int vidFrames;
@@ -101,6 +141,7 @@ namespace Touching.View
         {
             if (stage == null) stage = FindFirstObjectByType<LessonStage>();
             if (stage == null) { Debug.LogError("[실험 화면] LessonStage가 없습니다"); enabled = false; return; }
+            if (eExperiment) { round = "EV"; RefreshDone(); motion = NextMotion(); }
             stage.UseMocap();
             stage.SetView(LessonStage.View.MineOnly);
             view = FindFirstObjectByType<PhoneReceiverView>();
@@ -184,6 +225,8 @@ namespace Touching.View
                 for (int c = 1; c <= Cams; c++) { int f = video.Frames(c); videoFps[c] = (f - framesAt[c]) / dt; framesAt[c] = f; }
             }
 
+            if (IsE) UpdateE(rx);
+
             if (Time.unscaledTime >= qrAt)
             {
                 qrAt = Time.unscaledTime + 2f;
@@ -266,6 +309,8 @@ namespace Touching.View
             center = new GUIStyle(small) { alignment = TextAnchor.MiddleCenter, wordWrap = true };
             button = new GUIStyle(GUI.skin.button) { fontSize = s };
             field = new GUIStyle(GUI.skin.textField) { fontSize = s };
+            big2c = new GUIStyle(big2) { alignment = TextAnchor.MiddleCenter };
+            cellStyle = new GUIStyle(small) { alignment = TextAnchor.MiddleCenter };
         }
 
         void OnGUI()
@@ -280,6 +325,7 @@ namespace Touching.View
             DrawTop(top);
             DrawPhones(right);
             DrawBottom(bot);
+            if (IsE && controls && !guide) { DrawProgress(s3); DrawRecBar(s3); }
             DrawQr(s3);
         }
 
@@ -291,7 +337,7 @@ namespace Touching.View
             Fill(new Rect(r.x, r.yMax - 1, r.width, 1), Line);
             var names = Layout.TryGetValue(round, out var n) ? n : new[] { "폰 1", "폰 2", "폰 3", "폰 4" };
             float pad = r.height * 0.18f, x = pad;
-            var title = new GUIContent($"{round}회차  ·  " + string.Join(" · ", names));
+            var title = new GUIContent(IsE ? $"E 실험 · {round} {ETitle[round]}" : $"{round}회차  ·  " + string.Join(" · ", names));
             float titleW = big.CalcSize(title).x;
             GUI.Label(new Rect(x, r.y, titleW, r.height), title, big);
             x += titleW + pad * 2f;
@@ -311,20 +357,32 @@ namespace Touching.View
 
             if (!controls) return;
             // 단추 줄 (Tab으로 숨김). 남은 폭에 다 들어가게 단추 크기를 줄인다 (폭 단위 u, 단추 사이 4px)
-            float[] motionU = new float[Motions.Length];
-            float units = 4 * 1.1f + 3.4f + 3.2f + 3.2f, gaps = 4 + Motions.Length + 3;
-            for (int i = 0; i < Motions.Length; i++) { motionU[i] = Motions[i].Length > 4 ? 1.9f : 1.35f; units += motionU[i]; }
+            var rounds = eExperiment ? ERounds : new[] { "A", "B", "C", "D" };
+            var motions = eExperiment ? EMotions : Motions;
+            float[] motionU = new float[motions.Length];
+            float units = rounds.Length * 1.3f + 1.6f + 3.4f + 3.2f + 3.2f, gaps = rounds.Length + motions.Length + 4;
+            for (int i = 0; i < motions.Length; i++) { motionU[i] = motions[i].Length > 4 ? 1.9f : 1.35f; units += motionU[i]; }
             float avail = r.width - x - pad * 3f - gaps * 4f;
             float bh = r.height * 0.62f, u = Mathf.Min(bh, avail / units), by = r.y + (r.height - bh) / 2f;
             button.fontSize = Mathf.Clamp(Mathf.RoundToInt(u * 0.42f), 10, Mathf.Max(14, Screen.height / 45));
             float bx = x;
-            foreach (var k in new[] { "A", "B", "C", "D" })
-                if (Toggle(ref bx, by, u * 1.1f, bh, k, round == k) && !recording) round = k;
+            foreach (var k in rounds)
+                if (Toggle(ref bx, by, u * 1.3f, bh, k == "EC" ? "확인" : k, round == k) && !recording)
+                {
+                    round = k;
+                    if (IsE) { RefreshDone(); motion = NextMotion(); }
+                }
+            if (Toggle(ref bx, by, u * 1.6f, bh, eExperiment ? "A~D" : "E 실험", false) && !recording)
+            {
+                eExperiment = !eExperiment;
+                round = eExperiment ? "EV" : "D";
+                motion = eExperiment ? NextMotion() : "dance";
+            }
             bx += pad;
-            for (int i = 0; i < Motions.Length; i++)
-                if (Toggle(ref bx, by, u * motionU[i], bh, Motions[i], motion == Motions[i]) && !recording) motion = Motions[i];
+            for (int i = 0; i < motions.Length; i++)
+                if (Toggle(ref bx, by, u * motionU[i], bh, motions[i], motion == motions[i]) && !recording) motion = motions[i];
             bx += pad;
-            if (view != null && GUI.Button(new Rect(bx, by, u * 3.4f, bh), recording ? "■ 녹화 멈춤" : "● 녹화 " + Label, button))
+            if (view != null && GUI.Button(new Rect(bx, by, u * 3.4f, bh), recording ? "■ 녹화 멈춤" : "● 녹화 " + (IsE ? (motion == "보정" ? "30초" : "21초") : Label), button))
             {
                 if (recording) view.StopRecording();
                 else { view.recordLabel = Label; view.StartRecording(); }
@@ -359,7 +417,7 @@ namespace Touching.View
             {
                 var p = new Rect(r.x + gap, r.y + gap + (c - 1) * (ph + gap), r.width - gap * 2, ph);
                 Fill(p, Panel);
-                float line = small.fontSize * 1.45f, th = line * 2f + 4f;
+                float line = small.fontSize * 1.45f, th = line * (IsE ? 3f : 2f) + 4f;
                 var body = new Rect(p.x, p.y + th, p.width, p.height - th);
                 bool fresh = tex[c] != null && Time.unscaledTime - lastFrameAt[c] < 1f;
                 string state = !st[c].Seen ? "연결 안 됨"
@@ -376,9 +434,17 @@ namespace Touching.View
                     GUI.backgroundColor = oldBg;
                 }
                 GUI.Label(new Rect(p.x + 8, p.y + 2 + line, p.width - 16, line), state, small);
+                bool wrong = false;
+                if (IsE) wrong = DrawOrientation(new Rect(p.x + 8, p.y + 2 + line * 2f, p.width - 16, line), c);
                 if (fresh) DrawFit(body, tex[c]);
                 else if (rx != null && rx.TryPeek(c, peek)) DrawSkeleton(body, peek);
                 else GUI.Label(body, "폰 " + c + " 기다리는 중", center);
+                if (wrong)
+                {
+                    var band = new Rect(body.x, body.y + body.height * 0.38f, body.width, body.height * 0.24f);
+                    Fill(band, new Color(0.95f, 0.55f, 0.2f, 0.85f));
+                    GUI.Label(band, $"폰을 {(Want(c) ? "세로" : "가로")}로 돌려 주세요", big2c);
+                }
             }
         }
 
@@ -556,10 +622,168 @@ namespace Touching.View
             for (int c = 1; c <= need; c++) if (st[c].Seen && st[c].SilentSec < 2f) connected++;
             if (connected >= need || qr == null || !controls || guide) return;
             float q = Mathf.Min(s3.height * 0.32f, 260f), pad = 16f;
-            var box = new Rect(s3.x + pad, s3.y + pad, q + 24, q + 70);
+            var box = new Rect(IsE ? s3.xMax - pad - q - 24 : s3.x + pad, s3.y + pad, q + 24, q + 70);   // E 실험은 왼쪽 위에 진행판
             Fill(box, Panel);
             GUI.DrawTexture(new Rect(box.x + 12, box.y + 12, q, q), qr, ScaleMode.ScaleToFit, false);
             GUI.Label(new Rect(box.x + 12, box.y + q + 14, q, 48), $"{qrIp}:9870 · 확인 번호 {code}\n폰 {connected}/{need}대 연결", center);
+        }
+
+        // ───── E 실험 ─────
+        bool Want(int c) => round == "EC" ? confirmPortrait[c - 1] : EPortrait.TryGetValue(round, out var w) && w[c - 1];
+
+        void UpdateE(PhoneReceiver rx)
+        {
+            if (rx == null) return;
+            // 폰 방향 · 화면 밖: 새 2D 프레임마다
+            for (int c = 1; c <= Cams; c++)
+            {
+                if (!rx.TryPeek(c, peek) || peek.Seq == peekSeq[c]) continue;
+                peekSeq[c] = peek.Seq;
+                if (!peek.PersonFound) continue;
+                int o = Orientation(peek);
+                if (o != 0) orientVote[c] = Mathf.Clamp(orientVote[c] + o, -15, 15);
+                offScreen[c] = Mathf.Lerp(offScreen[c], OffScreen(peek) ? 1f : 0f, 0.03f);
+            }
+            // 21초(보정 30초)에 저절로 멈추고 다음 칸으로
+            bool rec = rx.Recording && !rx.Replaying;
+            if (rec && view != null && rx.RecordingSeconds >= (motion == "보정" ? ECalibSeconds : ESeconds))
+            {
+                view.StopRecording();
+                rec = false;
+            }
+            if (wasRecording && !rec) { RefreshDone(); motion = NextMotion(); }
+            wasRecording = rec;
+            if (Time.unscaledTime >= doneAt) RefreshDone();
+        }
+
+        // 2D 관절로 폰 방향 짐작: 사람이 선 축(코 → 발목, 없으면 어깨 → 골반)이 영상의 긴 쪽을 따라가면 세로. +1 세로 · -1 가로 · 0 모름
+        static int Orientation(Frame2D f)
+        {
+            float[] k = f.Kp;
+            bool Ok(int j) => k[j * 3 + 2] >= 0.3f;
+            float ax, ay, bx, by;
+            if (Ok(0) && Ok(15) && Ok(16)) { ax = k[0]; ay = k[1]; bx = (k[45] + k[48]) / 2; by = (k[46] + k[49]) / 2; }
+            else if (Ok(5) && Ok(6) && Ok(11) && Ok(12)) { ax = (k[15] + k[18]) / 2; ay = (k[16] + k[19]) / 2; bx = (k[33] + k[36]) / 2; by = (k[34] + k[37]) / 2; }
+            else return 0;
+            float dx = Mathf.Abs(bx - ax), dy = Mathf.Abs(by - ay);
+            if (dx + dy < 20f) return 0;
+            bool alongLong = f.Width >= f.Height ? dx > dy : dy > dx;
+            return alongLong ? 1 : -1;
+        }
+
+        // 몸 17점 중 하나라도 영상 가장자리(짧은 변의 2%)에 걸리거나 밖이면 true
+        static bool OffScreen(Frame2D f)
+        {
+            float m = 0.02f * Mathf.Min(f.Width, f.Height);
+            for (int j = 0; j < 17; j++)
+            {
+                if (f.Kp[j * 3 + 2] < 0.3f) continue;
+                float x = f.Kp[j * 3], y = f.Kp[j * 3 + 1];
+                if (x < m || y < m || x > f.Width - m || y > f.Height - m) return true;
+            }
+            return false;
+        }
+
+        // 폰 칸 세 번째 줄: 목표 방향 · 지금 방향 · 화면 밖. 방향이 틀리면 true
+        bool DrawOrientation(Rect r, int c)
+        {
+            bool want = Want(c);
+            bool seen = st[c].Seen && Mathf.Abs(orientVote[c]) >= 5;
+            bool now = orientVote[c] > 0, wrong = seen && now != want;
+            float w = r.width * 0.42f;
+            var old = big2.normal.textColor;
+            big2.normal.textColor = !seen ? Dim : wrong ? new Color32(0xF2, 0xA0, 0x5A, 0xFF) : Lime;
+            string text = $"목표 {(want ? "세로" : "가로")} · 지금 " + (!seen ? "?" : (now ? "세로" : "가로") + (wrong ? " ✗" : " ✓"));
+            if (round == "EC" && controls && GUI.Button(new Rect(r.x, r.y, w, r.height), text, button)) confirmPortrait[c - 1] = !confirmPortrait[c - 1];
+            else if (round != "EC" || !controls) GUI.Label(new Rect(r.x, r.y, w + 40, r.height), text, big2);
+            big2.normal.textColor = old;
+            if (st[c].Seen) GUI.Label(new Rect(r.x + w + 48, r.y, r.width - w - 48, r.height), $"화면 밖 {offScreen[c] * 100:F0}%", small);
+            return wrong;
+        }
+
+        string NextMotion()
+        {
+            if (!done.Contains(round + "_보정")) return "보정";
+            var order = EOrder.TryGetValue(round, out var o) ? o : new[] { 1, 2, 3, 4, 5 };
+            foreach (int i in order) if (!done.Contains(round + "_" + EMotions[i])) return EMotions[i];
+            return motion;
+        }
+
+        // data/recordings에 "<회차>_<동작>.tmr"로 끝나는 녹화가 있으면 찍은 것
+        void RefreshDone()
+        {
+            doneAt = Time.unscaledTime + 3f;
+            done.Clear();
+            if (view == null) view = FindFirstObjectByType<PhoneReceiverView>();
+            if (view == null) return;
+            string dir = view.RecordFolder();
+            if (!Directory.Exists(dir)) return;
+            var rx = view.Receiver;
+            string now = rx != null && rx.Recording ? Path.GetFullPath(rx.RecordingPath) : "";
+            foreach (var f in Directory.GetFiles(dir, "*.tmr"))
+            {
+                if (now.Length > 0 && Path.GetFullPath(f) == now) continue;   // 지금 찍는 중인 녹화는 아직 안 찍은 것
+                string n = Path.GetFileNameWithoutExtension(f);
+                foreach (var r in ERounds)
+                    foreach (var m in EMotions)
+                        if (n.EndsWith("_" + r + "_" + m)) done.Add(r + "_" + m);
+            }
+        }
+
+        // 진행판: 방향 × (보정 + 5종). ✓ 찍음 · ▶ 지금 고른 칸 · · 아직
+        void DrawProgress(Rect s3)
+        {
+            float cw = Mathf.Max(44f, small.fontSize * 3.6f), rh = small.fontSize * 1.7f, lw = small.fontSize * 3.2f, pad = 14f;
+            var box = new Rect(s3.x + pad, s3.y + pad, lw + cw * EMotions.Length + 20, rh * (ERounds.Length + 2) + 20);
+            Fill(box, new Color(Panel.r, Panel.g, Panel.b, 0.92f));
+            float x0 = box.x + 10 + lw, y = box.y + 8;
+            for (int i = 0; i < EMotions.Length; i++) GUI.Label(new Rect(x0 + cw * i, y, cw, rh), EMotions[i], cellStyle);
+            y += rh;
+            foreach (var r in ERounds)
+            {
+                if (r == round) Fill(new Rect(box.x + 4, y, box.width - 8, rh), new Color(1f, 1f, 1f, 0.06f));
+                GUI.Label(new Rect(box.x + 10, y, lw, rh), r == "EC" ? "확인" : r, r == round ? big2 : small);
+                for (int i = 0; i < EMotions.Length; i++)
+                {
+                    string key = r + "_" + EMotions[i];
+                    bool here = r == round && EMotions[i] == motion;
+                    var old = cellStyle.normal.textColor;
+                    cellStyle.normal.textColor = here ? Lime : done.Contains(key) ? Color.white : Dim;
+                    GUI.Label(new Rect(x0 + cw * i, y, cw, rh), here ? "▶" : done.Contains(key) ? "✓" : "·", cellStyle);
+                    cellStyle.normal.textColor = old;
+                }
+                y += rh;
+            }
+            var o = EOrder.TryGetValue(round, out var eo) ? eo : new[] { 1, 2, 3, 4, 5 };
+            string next = NextMotion();
+            bool all = done.Contains(round + "_" + next) && next != "보정";
+            GUI.Label(new Rect(box.x + 10, y + 2, box.width - 20, rh),
+                (all ? $"{round} 다 찍음" : $"다음: {round}_{next}") + $" · 순서 {string.Join(" ", o)}", small);
+        }
+
+        // 녹화 중: 3D 칸 아래 가운데에 경과 시간 + 8번 반복 막대
+        void DrawRecBar(Rect s3)
+        {
+            var rx = view != null ? view.Receiver : null;
+            if (rx == null || !rx.Recording) return;
+            float t = (float)rx.RecordingSeconds, total = motion == "보정" ? ECalibSeconds : ESeconds;
+            float w = Mathf.Min(s3.width * 0.5f, 520f), h = small.fontSize * 1.6f;
+            var r = new Rect(s3.center.x - w / 2f, s3.yMax - h * 3.2f, w, h * 2.6f);
+            Fill(r, new Color(Panel.r, Panel.g, Panel.b, 0.92f));
+            string head = $"● {Label}  {t:F1} / {total:F0}초";
+            if (motion != "보정")
+            {
+                int n = Mathf.Clamp(Mathf.CeilToInt((t - 1f) / (EBeat * 4f)), 0, 8);   // 처음 1초는 박수
+                head += t < 1f ? "  · 박수" : $"  · 8번 중 {n}번째";
+                float sw = (w - 20f - 7 * 4f) / 8f;
+                for (int i = 0; i < 8; i++) Fill(new Rect(r.x + 10 + i * (sw + 4f), r.y + h * 1.4f, sw, h * 0.8f), i < n ? Lime : Line);
+            }
+            else
+            {
+                Fill(new Rect(r.x + 10, r.y + h * 1.4f, w - 20, h * 0.8f), Line);
+                Fill(new Rect(r.x + 10, r.y + h * 1.4f, (w - 20) * Mathf.Clamp01(t / total), h * 0.8f), Lime);
+            }
+            GUI.Label(new Rect(r.x + 10, r.y + 4, w - 20, h), head, big2);
         }
 
         static void Fill(Rect r, Color c)
