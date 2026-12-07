@@ -65,6 +65,13 @@
 - **두 파일 모두 강사 노트북이 올린다**: 강사 노트북의 수업 시계로 적힌 파일이라 체크포인트 시각과 맞는다 (수강생 노트북의 시계는 수업을 시작한 순간이 달라서 안 맞는다)
 - 표: `lesson` · `lesson_member` · `motion_recording` · `lesson_checkpoint` · `lesson_pin` · `practice` (서버가 켜질 때 자동으로 생긴다)
 - 아직 없음: 기록 지우기 · 보관 기간 · 동의 기록 (결정 0023 남은 질문), 홈 화면용 표(프로필 · 계획 · 노트)
+## Railway에 올린 서버 (다른 노트북·전시용, 결정 0024)
+- 주소: https://app-server-production-2644e361.up.railway.app
+- 살아 있는지 확인: 위 주소 + `/actuator/health` → `{"status":"UP"}`
+- 이 서버가 주는 LiveKit은 LiveKit Cloud(WEIV_01)다
+- 노트북 앱 로그인 화면의 서버 주소에 이 주소를 넣는다
+- LiveKit 키·시크릿은 Railway 화면의 Variables(환경 변수)에만 넣는다. 채팅·git에 붙여 넣지 않는다
+- 인터넷이 안 되면: 노트북에서 서버(8081)와 로컬 LiveKit을 켜고 같은 와이파이로 쓴다 (위 "앱 서버 켜기", 아래 "로컬 LiveKit 서버")
 
 ## 로컬 LiveKit 서버 (개발용, 0원)
 LiveKit Cloud 무료 한도를 아끼려고 개발 테스트는 내 노트북에서 서버를 직접 켠다.
