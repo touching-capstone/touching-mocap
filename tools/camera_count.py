@@ -9,6 +9,8 @@ numpy · opencv · scipy 필요 (.venv). 녹화·결과는 커밋하지 않는�
   .venv/bin/python tools/camera_count.py subset <보정.cameras.json> 1,4 -o data/calibration/two_front_side.cameras.json
   # 회차 여러 개 → 표 하나 + 그래프 (녹화 이름 끝 _A_dance, 보정 녹화 끝 _A_보정, 웹캠 CSV data/video3d/A_dance.csv)
   .venv/bin/python tools/camera_count.py table           # → data/results/camera_table.md · .json · .png
+  # 옆 카메라(웹캠 자리 2 · 3번)가 30fps일 때 3D 오차 (60fps 폰 녹화를 솎아서 흉내)
+  .venv/bin/python tools/camera_count.py fps <녹화.tmr> <보정.cameras.json> --slow 2,3 --cams 1,2,3
 
 표의 뜻
 - 풀린 비율: 몸 17관절 × 프레임 중 3D가 나온 비율. 카메라가 줄면 가장 먼저 이것이 줄어든다 (11/25: 2대는 정밀도보다 풀리는 관절 수를 잃는다)
@@ -868,6 +870,73 @@ def cmd_subset(a):
     print(f"카메라 {[c['cam'] for c in J['cameras']]}만 남김 → {a.out}")
 
 
+# ---- 옆 카메라가 30fps일 때 (결정 0025 웹캠 · 0018 짐작, #219) ----
+def thin(c, fps):
+    """카메라 프레임을 fps로 솎는다 (앞 프레임에서 1/fps의 90%가 지난 것만 남김)"""
+    keep, last = [], -1e9
+    for i, t in enumerate(c["t"]):
+        if t - last >= 0.9 / fps:
+            keep.append(i); last = t
+    keep = np.asarray(keep)
+    return {"t": c["t"][keep], "xy": c["xy"][keep], "s": c["s"][keep], "K": c["K"]}
+
+
+def causal(c, T, max_extrap=0.05, max_gap=0.12):
+    """실시간처럼: 시각 T에 이미 온 프레임만 쓴다. 마지막 두 프레임으로 T까지 이어서 짐작 (엔진 결정 0018과 같은 50ms 한도)"""
+    i1 = np.searchsorted(c["t"], T, side="right") - 1
+    i0 = i1 - 1
+    ok = i0 >= 0
+    i0c, i1c = np.clip(i0, 0, None), np.clip(i1, 0, None)
+    gap = c["t"][i1c] - c["t"][i0c]
+    dt = T - c["t"][i1c]
+    ok &= (gap > 0) & (gap <= max_gap) & (dt <= max_extrap)
+    a = np.where(ok, dt / np.where(gap > 0, gap, 1), 0)[:, None, None]
+    xy = c["xy"][i1c] + (c["xy"][i1c] - c["xy"][i0c]) * a
+    s = np.minimum(c["s"][i0c], c["s"][i1c]) * ok[:, None]
+    return xy, s
+
+
+def cmd_fps(a):
+    J, P = read_cameras(a.cameras)
+    f = {c["cam"]: c["fx"] for c in J["cameras"]}
+    raw = load(a.recording, 0.0)
+    ids = sorted(c for c in P if c in raw)
+    slow = [int(x) for x in a.slow.split(",")]
+    ref = a.ref or min(c for c in ids if c not in slow)
+    if ref in slow or any(c not in ids for c in slow):
+        sys.exit(f"오류: 기준 카메라 {ref}는 느린 카메라가 아니어야 하고, 느린 카메라 {slow}는 녹화에 있어야 한다 (있는 카메라 {ids})")
+    use = ids
+    if a.cams:
+        use = [int(x) for x in a.cams.split(",")]
+    for c in ids:
+        n, d = len(raw[c]["t"]), raw[c]["t"][-1] - raw[c]["t"][0]
+        print(f"  카메라 {c}: {n / d:5.1f}fps 녹화")
+
+    def build(rate, live):
+        cams = {c: (thin(raw[c], rate) if (c in slow and rate) else raw[c]) for c in ids}
+        T, al = align(cams, ref, 0.12)
+        if live:
+            for c in slow:
+                al[c] = causal(cams[c], T)
+        xy = {c: al[c][0][:, :17] for c in ids}
+        sc = {c: al[c][1][:, :17] for c in ids}
+        return T, fill(solve(xy, sc, P, f, use), xy, sc, P, use)
+
+    T, Xref = build(None, False)
+    Aref = angles(Xref)
+    print(f"\n## {os.path.basename(a.recording)}  ({T[-1] - T[0]:.0f}초) · 카메라 {use} · 느린 카메라 {slow} → {a.fps:g}fps")
+    print(f"  기준 = 모두 녹화 그대로(앞뒤 프레임 보간, 가장 좋은 경우). 느린 카메라만 솎고 나머지는 그대로")
+    print(f"  {'경우':<30}{'풀린 비율':>7}   {'위치 차이 중앙/95%':>16}   {'각도 차이':>6}   {'남은 카메라 검사':>14}   {'뼈 흔들림':>6}")
+    row("녹화 그대로 (보간)", Xref, Aref, Xref)
+    for name, rate, live in ((f"녹화 그대로 + 실시간 짐작", None, True),
+                             (f"{a.fps:g}fps (보간)", a.fps, False),
+                             (f"{a.fps:g}fps + 실시간 짐작 ← 실제", a.fps, True)):
+        _, X = build(rate, live)
+        row(name, X, Aref, Xref)
+    print("  읽는 법: '30fps + 실시간 짐작'과 '녹화 그대로 + 실시간 짐작'의 차이 = 옆 카메라가 30fps라서 생기는 오차.")
+    print("  실시간 짐작 = 느린 카메라는 이미 온 마지막 두 프레임으로 이어서 짐작 (50ms 한도). 엔진은 그때그때 가장 늦은 카메라만 짐작하므로 이 줄은 위쪽 값")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -878,6 +947,13 @@ def main():
     c.add_argument("--offset", type=float, help="CSV 시간 + 이 값 = 녹화 시간 (초). 없으면 자동")
     c.add_argument("--no-fill", action="store_true", help="채우기 줄을 빼기")
     c.set_defaults(fn=cmd_compare)
+    r = sub.add_parser("fps", help="옆 카메라가 30fps일 때 3D가 얼마나 달라지나 (웹캠, 결정 0025)")
+    r.add_argument("recording"); r.add_argument("cameras")
+    r.add_argument("--slow", default="2,3", help="솎을 카메라 (기본 2,3 = 왼쪽 뒤 · 오른쪽 뒤 웹캠 자리)")
+    r.add_argument("--fps", type=float, default=30)
+    r.add_argument("--ref", type=int, help="시간 기준 카메라 (기본: 느리지 않은 가장 작은 번호)")
+    r.add_argument("--cams", help="3D에 쓸 카메라 (기본: 전부), 예: 1,2,3")
+    r.set_defaults(fn=cmd_fps)
     s = sub.add_parser("subset", help="보정 파일에서 일부 카메라만 남기기")
     s.add_argument("cameras"); s.add_argument("cams")
     s.add_argument("-o", "--out", required=True)
