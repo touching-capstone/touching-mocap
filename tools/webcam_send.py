@@ -13,6 +13,7 @@
   .venv/bin/python tools/webcam_send.py --webcam 1=kiyo1:1 --webcam 0=kiyo2:3
   .venv/bin/python tools/webcam_send.py --webcam 1=kiyo1:1 --webcam 0=kiyo2:3 --code 1234   # 노트북 화면의 확인 번호
   .venv/bin/python tools/webcam_send.py --webcam 1=kiyo1:1 --show                           # 뼈대를 그린 웹캠 화면 보기
+  python tools/webcam_send.py --webcam 1=kiyo1:1 --webcam 0=kiyo2:3 --exposure -7      # Windows: 노출 고정 (어두워져도 60fps 유지)
   .venv/bin/python tools/webcam_send.py --webcam 1=kiyo1:1 --dry                            # 보내지 않고 모델만 (속도 · 인식 확인)
 
 필요: .venv에 opencv · numpy · coremltools · pillow, 모델 data/models/rtmw-l-384/rtmw-l-384x288-img.mlpackage (ml/coreml/README.md)
@@ -112,10 +113,27 @@ class Framing:
         self.box = self._fit(t)
 
 
+def lock_exposure(cap, index, exposure, gain):
+    """자동 노출 끄고 고정 (12/8 kiyo3: 사람이 들어와 어두워지면 노출이 1/60초를 넘어 30fps로 떨어졌다).
+    값은 OpenCV(DirectShow) 단위 = 2의 지수 초: -7 = 1/128초, -6 = 1/64초. 60fps는 -6 이하여야 한다.
+    Windows(DirectShow)에서만 된다. 맥 OpenCV(AVFoundation)는 노출 조절이 없다 (12/8 확인: set이 모두 False)."""
+    if sys.platform == "darwin":
+        print(f"[웹캠 {index}] 맥에서는 노출 고정이 안 됩니다 (OpenCV가 지원 안 함) → 조명을 밝게 하거나 웹캠 설정 앱으로 고정하세요")
+        return
+    if exposure is not None:
+        ok_auto = cap.set(cv2.CAP_PROP_AUTO_EXPOSURE, 0.25)        # DirectShow: 0.25 = 수동, 0.75 = 자동
+        ok_exp = cap.set(cv2.CAP_PROP_EXPOSURE, exposure)
+        print(f"[웹캠 {index}] 노출 고정 {exposure:g} (= 1/{2 ** -exposure:.0f}초): 자동 끄기 {'됨' if ok_auto else '안 됨'}, "
+              f"값 {'됨' if ok_exp else '안 됨'} → 지금 값 {cap.get(cv2.CAP_PROP_EXPOSURE):g}")
+    if gain is not None:
+        ok = cap.set(cv2.CAP_PROP_GAIN, gain)
+        print(f"[웹캠 {index}] 밝기 증폭(gain) {gain:g}: {'됨' if ok else '안 됨'} → 지금 값 {cap.get(cv2.CAP_PROP_GAIN):g}")
+
+
 class Grabber(threading.Thread):
     """웹캠을 계속 읽어 가장 최근 한 장만 둔다 (쌓지 않음 — 밀리면 버린다)"""
 
-    def __init__(self, index, w, h, fps):
+    def __init__(self, index, w, h, fps, exposure=None, gain=None):
         super().__init__(daemon=True)
         self.cap = cv2.VideoCapture(index, cv2.CAP_AVFOUNDATION if sys.platform == "darwin" else cv2.CAP_DSHOW)
         if not self.cap.isOpened():
@@ -123,14 +141,23 @@ class Grabber(threading.Thread):
         self.cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
         self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, w); self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, h)
         self.cap.set(cv2.CAP_PROP_FPS, fps)
+        if exposure is not None or gain is not None:
+            lock_exposure(self.cap, index, exposure, gain)
         self.lock, self.cond = threading.Lock(), threading.Condition()
         self.img, self.t, self.n, self.run_flag = None, 0.0, 0, True
+        self.index, self.size, self.bad = index, (h, w), 0       # 크기가 바뀐 장 수 (다른 프로그램이 같은 웹캠을 다른 해상도로 열면)
 
     def run(self):
         while self.run_flag:
             ok, img = self.cap.read()
             t = now()
             if not ok:
+                continue
+            if img.shape[:2] != self.size:                            # 렌즈 값(1280×720 기준)과 안 맞는 장은 버린다 → 3D가 틀어지지 않게
+                if self.bad % 300 == 0:
+                    print(f"[웹캠 {self.index}] 경고: 화면 크기가 {img.shape[1]}×{img.shape[0]}로 바뀜 (기대 {self.size[1]}×{self.size[0]}) "
+                          f"— 다른 프로그램(영상통화 등)이 이 웹캠을 열었나요? 이 장들은 버립니다")
+                self.bad += 1
                 continue
             with self.cond:
                 self.img, self.t, self.n = img, t, self.n + 1
@@ -278,7 +305,7 @@ class Worker(threading.Thread):
         self.cal, self.K, self.dist, lat = load_cal(self.label)
         self.lat = (a.latency if a.latency is not None else lat if lat is not None else 50.0) / 1000
         self.w, self.h = self.cal["width"], self.cal["height"]
-        self.grab = Grabber(self.index, self.w, self.h, a.fps)
+        self.grab = Grabber(self.index, self.w, self.h, a.fps, a.exposure, a.gain)
         self.link = None if a.dry else Link(self.cam, a.host, a.code, a.room)
         self.framing, self.smooth = Framing(self.w, self.h), Smoother(1 / 59.7)
         self.model = shared_model()
@@ -354,6 +381,8 @@ def main():
     ap.add_argument("--code", type=int, help="노트북 화면의 확인 번호 (주면 인사부터)")
     ap.add_argument("--room", type=int, default=0)
     ap.add_argument("--fps", type=int, default=60)
+    ap.add_argument("--exposure", type=float, help="노출 고정 (자동 노출 끔, Windows만). 2의 지수 초: -7 = 1/128초 (60fps 유지 추천), -6 = 1/64초. 어두우면 --gain을 올리거나 조명")
+    ap.add_argument("--gain", type=float, help="밝기 증폭 고정 (Windows만, 웹캠마다 범위가 다름 — 보통 0~255)")
     ap.add_argument("--latency", type=float, help="늦음(ms)을 직접 줄 때. 기본: webcam_<label>.latency.json, 없으면 50")
     ap.add_argument("--show", action="store_true", help="뼈대를 그린 웹캠 화면")
     ap.add_argument("--dry", action="store_true", help="보내지 않고 모델만 돌린다")
