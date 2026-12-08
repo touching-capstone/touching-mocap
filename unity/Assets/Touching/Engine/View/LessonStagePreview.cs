@@ -82,6 +82,7 @@ namespace Touching.View
             x += 12f;
             if (Button(ref x, 96, stage.teacher ? "역할: 강사" : "역할: 수강생", false)) stage.SetRole(!stage.teacher);
             if (Button(ref x, 80, "처음 각도", false)) stage.Orbit.ResetView();
+            if (stage.characters.Length > 1 && Button(ref x, 120, "캐릭터: " + stage.CharacterName, false)) stage.NextCharacter();
             x += 12f;
             // 멈춤 · 되감기 · 느리게 (#166). C의 조작 막대가 부를 함수 그대로
             if (Button(ref x, 50, "◀ 2초", false)) stage.Rewind(2f);
