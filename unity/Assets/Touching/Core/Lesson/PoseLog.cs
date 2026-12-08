@@ -5,7 +5,7 @@
 //
 // 파일 형식 "TPL1" (리틀 엔디언)
 //   머리 16바이트: [0..3] 'T','P','L','1' · [4] PoseCodec.Version · [5] 0 · [6..7] 한 칸 크기 ushort · [8..15] 시작 시각 double (유닉스 초)
-//   그 뒤 한 칸씩:  [0..3] 수업 시작부터의 시각 float (초) · [4..] PoseCodec 바이트 그대로 (지금 280)
+//   그 뒤 한 칸씩:  [0..3] 수업 시작부터의 시각 float (초) · [4..] PoseCodec 바이트 그대로 (Version 3 = 346, 옛 Version 2 = 280)
 // 칸 크기가 같아서 "몇 번째 칸"으로 바로 찾아갈 수 있다 (시각은 뒤로 갈수록 커진다 → 이분 탐색)
 using System;
 using System.Collections.Generic;
@@ -42,6 +42,23 @@ namespace Touching.Core
                 bool both = a.HasHand(side) && b.HasHand(side);
                 for (int i = side * PoseFrame.HandFloats; i < (side + 1) * PoseFrame.HandFloats; i++)
                     into.Hands[i] = both ? a.Hands[i] + (b.Hands[i] - a.Hands[i]) * w : near.Hands[i];
+            }
+            LerpExtra(a, b, w, into);
+        }
+
+        /// <summary>발 방향 · 손가락 굽힘 섞기 (Version 3). 양쪽 다 값이 있을 때만 섞고 아니면 가까운 쪽</summary>
+        public static void LerpExtra(PoseFrame a, PoseFrame b, float w, PoseFrame into)
+        {
+            var near = w < 0.5f ? a : b;
+            into.FootMask = near.FootMask;
+            into.FingerMask = near.FingerMask;
+            for (int side = 0; side < 2; side++)
+            {
+                bool feet = a.HasFoot(side) && b.HasFoot(side), fingers = a.HasFingers(side) && b.HasFingers(side);
+                for (int i = side * PoseFrame.FootFloats; i < (side + 1) * PoseFrame.FootFloats; i++)
+                    into.Feet[i] = feet ? a.Feet[i] + (b.Feet[i] - a.Feet[i]) * w : near.Feet[i];
+                for (int i = side * PoseFrame.Fingers5; i < (side + 1) * PoseFrame.Fingers5; i++)
+                    into.Fingers[i] = fingers ? a.Fingers[i] + (b.Fingers[i] - a.Fingers[i]) * w : near.Fingers[i];
             }
         }
     }
@@ -99,16 +116,18 @@ namespace Touching.Core
             var h = new byte[PoseLog.HeaderSize];
             s.Position = 0;
             if (s.Read(h, 0, h.Length) != h.Length) return null;
-            if (h[0] != 'T' || h[1] != 'P' || h[2] != 'L' || h[3] != '1' || h[4] != PoseCodec.Version) return null;
-            if ((h[6] | (h[7] << 8)) != PoseLog.RecordSize) return null;
+            if (h[0] != 'T' || h[1] != 'P' || h[2] != 'L' || h[3] != '1') return null;
+            int poseSize = PoseCodec.SizeOf(h[4]);                       // Version 2 기록(12/9 전)도 읽는다
+            int recSize = 4 + poseSize;
+            if (poseSize == 0 || (h[6] | (h[7] << 8)) != recSize) return null;
 
-            int n = (int)((s.Length - PoseLog.HeaderSize) / PoseLog.RecordSize);
+            int n = (int)((s.Length - PoseLog.HeaderSize) / recSize);
             var track = new PoseTrack();
             if (n == 0) return track;
             var four = new byte[4];
             Func<int, float> timeAt = i =>
             {
-                s.Position = PoseLog.HeaderSize + (long)i * PoseLog.RecordSize;
+                s.Position = PoseLog.HeaderSize + (long)i * recSize;
                 return s.Read(four, 0, 4) == 4 ? PoseLog.GetFloat(four, 0) : float.NaN;
             };
             // 시각이 from 이상인 첫 칸
@@ -116,10 +135,10 @@ namespace Touching.Core
             while (lo < hi) { int mid = (lo + hi) >> 1; if (timeAt(mid) < from) lo = mid + 1; else hi = mid; }
             int first = Math.Max(0, lo - 1);
 
-            var rec = new byte[PoseLog.RecordSize];
-            var pose = new byte[PoseCodec.Size];
+            var rec = new byte[recSize];
+            var pose = new byte[poseSize];
             var f = new PoseFrame();
-            s.Position = PoseLog.HeaderSize + (long)first * PoseLog.RecordSize;
+            s.Position = PoseLog.HeaderSize + (long)first * recSize;
             for (int i = first; i < n; i++)
             {
                 if (s.Read(rec, 0, rec.Length) != rec.Length) break;

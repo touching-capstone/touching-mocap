@@ -36,6 +36,8 @@ namespace Touching.Retarget
             public int nose, lEar, rEar, lSh, rSh, lEl, rEl, lWr, rWr, lHip, rHip, lKn, rKn, lAn, rAn;
             /// <summary>손 21점이 시작하는 번호 (없으면 -1). 133점 표준 순서에서 왼손 91, 오른손 112</summary>
             public int lHand = -1, rHand = -1;
+            /// <summary>발 3점(엄지발가락 · 새끼발가락 · 발뒤꿈치)이 시작하는 번호 (없으면 -1). 133점 표준 순서에서 왼발 17, 오른발 20</summary>
+            public int lFoot = -1, rFoot = -1;
 
             // 머리 대체 계산(0 왼귀만, 1 오른귀만, 2 코만)이 '양 귀 가운데'와 어긋나는 양 (몸 기준 좌표, 스트림마다 학습)
             internal readonly Vector3[] headBias = new Vector3[3];
@@ -60,7 +62,7 @@ namespace Touching.Retarget
                 };
                 if (L.lSh < 0 || L.rSh < 0 || L.lHip < 0 || L.rHip < 0)
                     throw new ArgumentException("관절 이름에 어깨·골반이 없습니다 (mocap.py skeleton.py와 다른 형식).");
-                if (names.Count == 133) { L.lHand = 91; L.rHand = 112; }   // COCO-WholeBody: 몸 17 · 발 6 · 얼굴 68 · 왼손 21 · 오른손 21
+                if (names.Count == 133) { L.lHand = 91; L.rHand = 112; L.lFoot = 17; L.rFoot = 20; }   // COCO-WholeBody: 몸 17 · 발 6 · 얼굴 68 · 왼손 21 · 오른손 21
                 return L;
             }
         }
@@ -256,6 +258,57 @@ namespace Touching.Retarget
                 float open = cnt == 2 ? (r0 + r1) * 0.5f : cnt == 3 ? r1 : (r1 + r2) * 0.5f;
                 into[o + 6] = Mathf.Clamp01((FistOpen - open) / (FistOpen - FistClosed));
             }
+            return true;
+        }
+
+        /// <summary>엄지의 펴짐 비율 기준 (엄지는 마디가 짧고 덜 굽어서 따로). 시작값 — 녹화로 확정 전 (12/9)</summary>
+        public const float ThumbOpen = 0.88f, ThumbClosed = 0.62f;
+
+        /// <summary>
+        /// 손가락별 굽힘 (12/9): 엄지 · 검지 · 중지 · 약지 · 새끼 5개를 into[o..o+4]에 0(폄)~1(다 굽힘). 못 구한 손가락은 NaN.
+        /// 굽힘 = 펴짐 비율(끝↔뿌리 ÷ 마디 길이 합)을 주먹 기준(FistOpen · FistClosed, 엄지는 ThumbOpen · ThumbClosed)으로 바꾼 값.
+        /// 3개 이상 구해지면 true
+        /// </summary>
+        public static bool Fingers(Layout L, float[] xyz133, bool right, float[] into, int o)
+        {
+            int h = right ? L.rHand : L.lHand;
+            if (h < 0) return false;
+            int got = 0;
+            for (int f = 0; f < 5; f++)
+            {
+                int b = h + 1 + f * 4;   // 엄지 1~4, 검지 5~8, 중지 9~12, 약지 13~16, 새끼 17~20
+                Vector3 p0, p1, p2, p3;
+                into[o + f] = float.NaN;
+                if (!Get(xyz133, b, out p0) || !Get(xyz133, b + 1, out p1) || !Get(xyz133, b + 2, out p2) || !Get(xyz133, b + 3, out p3)) continue;
+                float seg = Vector3.Distance(p0, p1) + Vector3.Distance(p1, p2) + Vector3.Distance(p2, p3);
+                if (seg < 0.02f || seg > 0.16f) continue;
+                float r = Vector3.Distance(p0, p3) / seg;
+                float open = f == 0 ? ThumbOpen : FistOpen, closed = f == 0 ? ThumbClosed : FistClosed;
+                into[o + f] = Mathf.Clamp01((open - r) / (open - closed));
+                got++;
+            }
+            return got >= 3;
+        }
+
+        /// <summary>
+        /// 발끝 방향 (12/9): 발뒤꿈치 → 엄지 · 새끼발가락 가운데 (길이 1, 데이터 좌표). 발뒤꿈치가 꼭 있어야 한다
+        /// (발목 → 발가락은 아래로 기울어서 리타게터의 수평 기준과 안 맞는다).
+        /// 발 길이가 사람 발이 아니면(8~35cm 밖) false
+        /// </summary>
+        public static bool Foot(Layout L, float[] xyz133, bool right, out Vector3 dir)
+        {
+            dir = Vector3.zero;
+            int f = right ? L.rFoot : L.lFoot;
+            if (f < 0) return false;
+            Vector3 big, small, heel;
+            bool hb = Get(xyz133, f, out big), hs = Get(xyz133, f + 1, out small);
+            if (!hb && !hs) return false;
+            Vector3 toe = hb && hs ? Mid(big, small) : hb ? big : small;
+            if (!Get(xyz133, f + 2, out heel)) return false;
+            Vector3 d = toe - heel;
+            float len = d.magnitude;
+            if (len < 0.08f || len > 0.35f) return false;
+            dir = d / len;
             return true;
         }
 

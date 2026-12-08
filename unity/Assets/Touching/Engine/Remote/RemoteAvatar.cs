@@ -85,6 +85,9 @@ namespace Touching.Remote
                 rt.source = old.source; rt.smoothing = old.smoothing; rt.rootMotion = old.rootMotion;
                 rt.groundFeet = old.groundFeet; rt.jump = old.jump; rt.mirror = old.mirror; rt.placeOffset = old.placeOffset;
                 rt.hands = old.hands; rt.forearmTwist = old.forearmTwist; rt.wristLimit = old.wristLimit;
+                rt.kneePlane = old.kneePlane; rt.kneeTwistLimit = old.kneeTwistLimit;
+                rt.feet = old.feet; rt.footLimit = old.footLimit; rt.fingers = old.fingers; rt.handSmoothing = old.handSmoothing; rt.handFadeSec = old.handFadeSec;
+                rt.shoulderGain = old.shoulderGain; rt.shoulderUpMax = old.shoulderUpMax; rt.shoulderDownMax = old.shoulderDownMax; rt.shoulderForget = old.shoulderForget;
                 rt.drawJoints = old.drawJoints; rt.jointColor = old.jointColor; rt.heldColor = old.heldColor;
                 rt.enabled = old.enabled;
                 Destroy(old.gameObject);
@@ -330,6 +333,7 @@ namespace Touching.Remote
                 character.mirror = mirror;
                 character.PushLive(joints51, held);
                 character.PushHands(f.Hands, f.HandMask);
+                character.PushExtra(f.Feet, f.FootMask, f.Fingers, f.FingerMask);   // 발 방향 · 손가락별 (12/9)
             }
         }
 
