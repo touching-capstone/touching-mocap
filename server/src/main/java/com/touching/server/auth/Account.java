@@ -29,12 +29,21 @@ public class Account {
     @Column(nullable = false)
     private Instant createdAt;
 
+    /** 가입할 때 고른 역할 "instructor"(강사) | "student"(수강생). 12/4 전에 만든 계정은 null → 방을 만든 사람이 강사 */
+    @Column(length = 20)
+    private String role;
+
     protected Account() {
     }
 
     public Account(String username, String passwordHash) {
+        this(username, passwordHash, null);
+    }
+
+    public Account(String username, String passwordHash, String role) {
         this.username = username;
         this.passwordHash = passwordHash;
+        this.role = role;
         this.createdAt = Instant.now();
     }
 
@@ -42,4 +51,6 @@ public class Account {
     public String getUsername() { return username; }
     public String getPasswordHash() { return passwordHash; }
     public Instant getCreatedAt() { return createdAt; }
+    public String getRole() { return role; }
+    public boolean isStudent() { return "student".equals(role); }
 }

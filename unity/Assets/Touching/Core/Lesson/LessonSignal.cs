@@ -2,16 +2,23 @@
 // 사건이 아니라 **지금 상태**를 보낸다 → 한두 개 잃어버려도 다음 것이 오면 맞춰진다. 바뀔 때 바로 + 주기적으로 다시 보낸다.
 // 자세(PoseCodec, 첫 바이트 'T')와 섞여도 구분된다: 첫 바이트가 'S'.
 //
-// 형식 (리틀 엔디언, 총 16바이트)
+// 형식 (리틀 엔디언, 총 32바이트. Version 2 = 체크포인트 추가, 결정 0023)
 //   [0]      'S' (0x53)     레슨 신호 표시
 //   [1]      Version        형식 버전 — 바꾸면 양쪽 앱을 같이 업데이트
 //   [2..3]   Seq   ushort   보내는 쪽에서 1씩 증가. 받는 쪽은 순서가 뒤집힌 것을 버린다
 //   [4]      Flags          bit0 = 돌려 보는 중(실시간 아님) · bit1 = 재생 중(아니면 멈춤) · bit2 = 가리키는 중
+//                           bit3 = 체크포인트를 남기는 중(시작 ~ 정지 사이) · bit4 = 체크포인트를 보는 중
 //   [5]      PointWho       0 = 보내는 사람의 캐릭터 · 1 = 받는 사람의 캐릭터
 //   [6]      PointJoint     Joints17 번호 (0~16)
 //   [7]      0              남겨 둔 자리
 //   [8..11]  Speed float    재생 속도 (1 = 그대로, 0.5 = 느리게)
-//   [12..15] Behind float   가장 새 기록에서 몇 초 앞을 보고 있는가
+//   [12..15] Behind float   가장 새 기록에서 몇 초 앞을 보고 있는가 (돌려 보는 중일 때)
+//   [16..17] CheckpointNo ushort   남기는 중이면 그 번호, 보는 중이면 보는 번호 (1부터)
+//   [18..19] 0
+//   [20..23] CheckpointPos float   보는 중: 체크포인트 시작부터 몇 초 자리인가
+//   [24..27] LoopFrom float        보는 중: 되풀이하는 구간의 시작 (초)
+//   [28..31] LoopTo float          보는 중: 되풀이하는 구간의 끝 (0 = 체크포인트 끝까지)
+// 체크포인트를 보는 중에는 bit0(돌려 보는 중)은 0이고, bit1(재생 중) · Speed를 같이 쓴다
 namespace Touching.Core
 {
     public sealed class LessonSignal
@@ -29,11 +36,22 @@ namespace Touching.Core
         public bool PointAtReceiver;
         /// <summary>Joints17 번호</summary>
         public int PointJoint;
+        /// <summary>체크포인트를 남기는 중인가 (강사가 시작을 누르고 아직 정지를 안 누름)</summary>
+        public bool Marking;
+        /// <summary>체크포인트를 보는 중인가 (그 구간을 되풀이). 이때 Review는 false, Playing · Speed를 같이 쓴다</summary>
+        public bool InCheckpoint;
+        public int CheckpointNo;
+        /// <summary>체크포인트 시작부터 몇 초 자리인가</summary>
+        public float CheckpointPos;
+        /// <summary>되풀이하는 구간 (초). LoopTo가 0이면 체크포인트 끝까지</summary>
+        public float LoopFrom, LoopTo;
 
         public void CopyFrom(LessonSignal o)
         {
             Seq = o.Seq; Review = o.Review; Playing = o.Playing; Speed = o.Speed; Behind = o.Behind;
             Pointing = o.Pointing; PointAtReceiver = o.PointAtReceiver; PointJoint = o.PointJoint;
+            Marking = o.Marking; InCheckpoint = o.InCheckpoint; CheckpointNo = o.CheckpointNo; CheckpointPos = o.CheckpointPos;
+            LoopFrom = o.LoopFrom; LoopTo = o.LoopTo;
         }
 
         /// <summary>Seq를 뺀 내용이 같은가 (바뀌었을 때만 바로 보내려고)</summary>
@@ -41,6 +59,14 @@ namespace Touching.Core
         {
             if (o == null || Review != o.Review || Pointing != o.Pointing) return false;
             if (Pointing && (PointAtReceiver != o.PointAtReceiver || PointJoint != o.PointJoint)) return false;
+            if (Marking != o.Marking || InCheckpoint != o.InCheckpoint) return false;
+            if ((Marking || InCheckpoint) && CheckpointNo != o.CheckpointNo) return false;
+            if (InCheckpoint)
+            {
+                if (Playing != o.Playing || System.Math.Abs(Speed - o.Speed) > 0.001f) return false;
+                if (System.Math.Abs(LoopFrom - o.LoopFrom) > 0.01f || System.Math.Abs(LoopTo - o.LoopTo) > 0.01f) return false;
+                return Playing || System.Math.Abs(CheckpointPos - o.CheckpointPos) <= behindTolerance;   // 재생 중에는 자리가 계속 변한다 → 주기 전송에 맡긴다
+            }
             if (!Review) return true;
             if (Playing != o.Playing || System.Math.Abs(Speed - o.Speed) > 0.001f) return false;
             return Playing || System.Math.Abs(Behind - o.Behind) <= behindTolerance;   // 재생 중에는 Behind가 계속 변한다 → 주기 전송에 맡긴다
@@ -50,8 +76,8 @@ namespace Touching.Core
     public static class LessonSignalCodec
     {
         public const byte Magic = 0x53;
-        public const byte Version = 1;
-        public const int Size = 16;
+        public const byte Version = 2;
+        public const int Size = 32;
 
         public static byte[] Encode(LessonSignal s)
         {
@@ -66,12 +92,18 @@ namespace Touching.Core
             b[0] = Magic;
             b[1] = Version;
             b[2] = (byte)s.Seq; b[3] = (byte)(s.Seq >> 8);
-            b[4] = (byte)((s.Review ? 1 : 0) | (s.Review && s.Playing ? 2 : 0) | (s.Pointing ? 4 : 0));
+            bool cp = s.InCheckpoint, review = s.Review && !cp;
+            b[4] = (byte)((review ? 1 : 0) | ((review || cp) && s.Playing ? 2 : 0) | (s.Pointing ? 4 : 0) | (s.Marking ? 8 : 0) | (cp ? 16 : 0));
             b[5] = (byte)(s.PointAtReceiver ? 1 : 0);
             b[6] = (byte)(s.PointJoint < 0 || s.PointJoint >= Joints17.Count ? 0 : s.PointJoint);
             b[7] = 0;
             PutF(b, 8, s.Speed);
             PutF(b, 12, s.Behind < 0f ? 0f : s.Behind);
+            int no = s.Marking || cp ? s.CheckpointNo : 0;
+            b[16] = (byte)no; b[17] = (byte)(no >> 8); b[18] = 0; b[19] = 0;
+            PutF(b, 20, cp && s.CheckpointPos > 0f ? s.CheckpointPos : 0f);
+            PutF(b, 24, cp && s.LoopFrom > 0f ? s.LoopFrom : 0f);
+            PutF(b, 28, cp && s.LoopTo > 0f ? s.LoopTo : 0f);
         }
 
         /// <summary>레슨 신호가 아니거나 버전 · 크기 · 값이 이상하면 false (다른 데이터 패킷과 섞여도 안전)</summary>
@@ -81,9 +113,16 @@ namespace Touching.Core
             if (b[6] >= Joints17.Count || b[5] > 1) return false;
             float speed = GetF(b, 8), behind = GetF(b, 12);
             if (float.IsNaN(speed) || float.IsNaN(behind) || speed <= 0f || speed > 16f || behind < 0f || behind > 3600f) return false;
+            float pos = GetF(b, 20), from = GetF(b, 24), to = GetF(b, 28);
+            if (float.IsNaN(pos) || float.IsNaN(from) || float.IsNaN(to) || pos < 0f || pos > 3600f || from < 0f || to < 0f || to > 3600f) return false;
+            if ((b[4] & 1) != 0 && (b[4] & 16) != 0) return false;           // 돌려 보기와 체크포인트 보기는 같이 못 한다
             into.Seq = (ushort)(b[2] | (b[3] << 8));
             into.Review = (b[4] & 1) != 0;
-            into.Playing = into.Review && (b[4] & 2) != 0;
+            into.InCheckpoint = (b[4] & 16) != 0;
+            into.Marking = (b[4] & 8) != 0;
+            into.CheckpointNo = b[16] | (b[17] << 8);
+            into.CheckpointPos = pos; into.LoopFrom = from; into.LoopTo = to;
+            into.Playing = (into.Review || into.InCheckpoint) && (b[4] & 2) != 0;
             into.Pointing = (b[4] & 4) != 0;
             into.PointAtReceiver = b[5] == 1;
             into.PointJoint = b[6];
