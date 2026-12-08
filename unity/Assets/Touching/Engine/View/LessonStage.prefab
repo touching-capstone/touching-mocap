@@ -103,6 +103,7 @@ MonoBehaviour:
   zoomStep: 0.12
   minDistance: 1.2
   maxDistance: 8
+  maxPan: 1.2
   minPitch: -5
   maxPitch: 80
   viewport:
@@ -165,6 +166,8 @@ MonoBehaviour:
   peerAvatar: {fileID: 6830626861647532662}
   view: 0
   sideGap: 1.8
+  sideZoomOut: 1.35
+  keepInPlace: 1
   viewCamera: {fileID: 6608507291218833244}
   focus: {fileID: 2844031985301450188}
   textureWidth: 1100
@@ -177,9 +180,26 @@ MonoBehaviour:
   teacherColor: {r: 0.9490196, g: 0.42352942, b: 0.7058824, a: 1}
   peerColor: {r: 0.62, g: 0.62, b: 0.62, a: 0.5}
   ghostMaterial: {fileID: 2100000, guid: a6b8146b2b76d4678b90b538f0dbcbeb, type: 2}
+  characters:
+  - {fileID: 919132149155446097, guid: f42d26bd6fa4c4aee84ede08171eb149, type: 3}
+  - {fileID: 919132149155446097, guid: 14d290bdd63d54f058242970e43b6b06, type: 3}
   startWith: 0
   danceFile: 
+  replayFile: 
+  devKeys: 1
   status: "\uB300\uAE30"
+  statusDetail: "\uB300\uAE30"
+  pointColor: {r: 0.22745098, g: 0.3882353, b: 1, a: 1}
+  pointSize: 0.13
+  pickRadiusPx: 45
+  pinDragInterval: 0.05
+  signalRepeatSec: 0.5
+  diffColor: {r: 1, g: 0.23137255, b: 0.23137255, a: 1}
+  diffRadius: 0.04
+  diffLiftLimb: 0.07
+  diffLiftTorso: 0.17
+  beforeColor: {r: 1, g: 1, b: 1, a: 1}
+  beforeRadius: 0.025
 --- !u!1 &4436054719742027145
 GameObject:
   m_ObjectHideFlags: 0
