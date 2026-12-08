@@ -72,7 +72,7 @@ namespace Touching.EditorTools
             var b = new PoseFrame();
             bool ok = PoseCodec.TryDecode(bytes, bytes.Length, b) && b.HandMask == a.HandMask && b.HasHand(0) && !b.IsHandHeld(0) && b.IsHandHeld(1);
             for (int i = 0; i < a.Hands.Length; i++) ok &= b.Hands[i] == a.Hands[i];
-            Check(ok && PoseCodec.Size == 280, $"손 값이 패킷을 거쳐도 그대로 ({PoseCodec.Size}바이트)");
+            Check(ok && PoseCodec.Size == 346, $"손 값이 패킷을 거쳐도 그대로 ({PoseCodec.Size}바이트)");
             var old = new byte[222];
             System.Array.Copy(bytes, old, 222);
             old[1] = 1;
