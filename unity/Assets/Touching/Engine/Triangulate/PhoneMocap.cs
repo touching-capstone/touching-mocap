@@ -43,6 +43,14 @@ namespace Touching.Triangulate
         [Tooltip("3D 계산에서 뺄 카메라 (비트 = 카메라 번호, 예: 1<<2 = 폰 2). 수신 · 녹화는 그대로 — 대수 비교 · 데모용")]
         public int skipCams;
 
+        [Header("다리 곧게 펴기 (12/8)")]
+        [Tooltip("무릎 · 발목을 카메라 2대 이상이 못 보는 동안 그 다리를 곧게 선 자세로 천천히 돌려놓는다. 노트북 앞에 서서 책상이 다리를 가릴 때 무릎이 기괴하게 꺾이던 것 (12/8 스튜디오)")]
+        public bool straightenLegs = true;
+        [Tooltip("못 본 지 이만큼(초) 지나야 펴기 시작한다 (발차기 · 돌기처럼 잠깐 가려지는 건 그대로)")]
+        [Range(0f, 2f)] public float straightenAfter = 0.3f;
+        [Tooltip("펴는 데(또는 다시 보였을 때 돌아오는 데) 걸리는 시간 (초)")]
+        [Range(0.05f, 3f)] public float straightenSec = 0.6f;
+
         [Header("떨림 줄이기 (One Euro)")]
         public bool smooth = true;
         [Tooltip("낮을수록 가만히 있을 때 덜 떨리지만 느리게 따라온다 (Hz)")]
@@ -57,7 +65,16 @@ namespace Touching.Triangulate
         public float handCutoff = 1.5f;
         public float handBeta = 0.3f;
         [Tooltip("손을 못 잡았을 때 직전 값을 유지하는 시간(초). 넘으면 손은 팔만 따라간다")]
-        public float handHoldSec = 0.5f;
+        public float handHoldSec = 1f;   // 12/9: 0.5초는 손이 자꾸 끊겼다
+        [Tooltip("손가락별 굽힘 (12/9, Version 3). 끄면 받는 쪽은 주먹 값 하나로 다섯 손가락을 같이 굽힌다")]
+        public bool fingers = false;   // 12/9 시험: 손가락 하나하나는 못 따라가서 끔 (주먹 값만)
+
+        [Header("발 방향 (12/9)")]
+        [Tooltip("발뒤꿈치 → 발가락 방향을 계산해 자세에 넣는다. 끄면 받는 쪽 발은 골반 방향만 따라간다")]
+        public bool feet = true;
+        public float footCutoff = 1.5f, footBeta = 0.3f;
+        [Tooltip("발을 못 잡았을 때 직전 값을 유지하는 시간(초)")]
+        public float footHoldSec = 0.5f;
 
         [Header("상태 (보기용)")]
         public string status = "대기";
@@ -71,6 +88,8 @@ namespace Touching.Triangulate
         public int filledJoints;
         [Tooltip("못 잡아 이전 값을 유지 중인 관절 수 (17개 중)")]
         public int heldJoints;
+        [Tooltip("곧게 펴는 중인 다리 수 (0~2)")]
+        public int straightLegs;
         [Tooltip("1초에 만든 3D 자세 수")]
         public float fps;
 
@@ -97,11 +116,17 @@ namespace Touching.Triangulate
         readonly Frame2D take = new Frame2D();
         readonly float[] xyz = new float[K * 3];
         readonly bool[] held = new bool[N];
+        readonly bool[] seen2 = new bool[SingleViewFill.Body];      // 이번 프레임에 카메라 2대 이상으로 푼 몸 점 (채움 아님)
+        readonly LegStraight[] legs = { new LegStraight(11, 12, 13, 13, 15), new LegStraight(14, 15, 16, 14, 16) };
         readonly PoseFrame frame = new PoseFrame();
         readonly OneEuro[] filters = new OneEuro[N * 3];
         readonly OneEuro[] handFilters = new OneEuro[PoseFrame.HandFloats * 2];
         readonly float[] handRaw = new float[PoseFrame.HandFloats * 2];
         readonly bool[] handHas = new bool[2];
+        readonly OneEuro[] fingerFilters = new OneEuro[PoseFrame.Fingers5 * 2], footFilters = new OneEuro[PoseFrame.FootFloats * 2];
+        readonly float[] fingerRaw = new float[PoseFrame.Fingers5 * 2];
+        readonly bool[] fingerHas = new bool[2], footHas = new bool[2];
+        readonly double[] footSeen = new double[2];
         readonly double[] handSeen = new double[2];
         float[] cur = new float[N * 3], prev = new float[N * 3];
         bool hasPrev;
@@ -136,10 +161,14 @@ namespace Touching.Triangulate
             for (int i = 0; i < filters.Length; i++) filters[i] = new OneEuro();
             for (int i = 0; i < handFilters.Length; i++) handFilters[i] = new OneEuro();
             handHas[0] = handHas[1] = false;
+            for (int i = 0; i < fingerFilters.Length; i++) fingerFilters[i] = new OneEuro();
+            for (int i = 0; i < footFilters.Length; i++) footFilters[i] = new OneEuro();
+            fingerHas[0] = fingerHas[1] = footHas[0] = footHas[1] = false;
             bundler.Reset();
             blend.Reset();
             fill.Reset();
             hasPrev = false;
+            foreach (var l in legs) l.Reset();
             LoadCameras();
             if (target == null && nextTarget != null) target = nextTarget;   // AddTo로 붙인 경우
             // 캐릭터를 안 정했으면: 가짜 동작(FakePoseSource)이 움직이던 캐릭터 = "내 캐릭터"를 물려받는다. 없으면 장면에서 찾는다
@@ -298,6 +327,7 @@ namespace Touching.Triangulate
                     if (k < SingleViewFill.Body) fill.Offer(k, pose, v.Kp[k * 3], v.Kp[k * 3 + 1], v.Fx, v.Fy, v.Cx, v.Cy, s);
                 }
                 bool ok = tri.Solve(maxErrorPx, out double x, out double y, out double z, out double e, out int used);
+                if (k < SingleViewFill.Body) seen2[k] = ok && used >= 2;
                 blend.Apply(k, tri, ok, time, ref x, ref y, ref z);
                 if (ok)
                 {
@@ -312,6 +342,9 @@ namespace Touching.Triangulate
             errorPx = solved > 0 ? (float)(errSum / solved) : 0f;
 
             if (!MocapJoints.To17(layout, xyz, hasPrev ? prev : null, cur, held)) return;   // 아직 어깨·골반이 안 잡힘
+            straightLegs = 0;
+            foreach (var l in legs)
+                if (l.Apply(cur, seen2, time, straightenLegs, straightenAfter, straightenSec)) straightLegs++;
             // 다음 프레임의 "직전 값"은 떨림을 줄이기 전 값으로 둔다 (빈 관절 유지 계산이 흔들리지 않게)
             var t = prev; prev = cur; cur = t;
             hasPrev = true;
@@ -323,6 +356,9 @@ namespace Touching.Triangulate
                 for (int i = 0; i < filters.Length; i++) filters[i].Reset();
                 for (int i = 0; i < handFilters.Length; i++) handFilters[i].Reset();
                 handHas[0] = handHas[1] = false;
+                for (int i = 0; i < fingerFilters.Length; i++) fingerFilters[i].Reset();
+                for (int i = 0; i < footFilters.Length; i++) footFilters[i].Reset();
+                fingerHas[0] = fingerHas[1] = footHas[0] = footHas[1] = false;
             }
             lastTime = time;
 
@@ -338,6 +374,7 @@ namespace Touching.Triangulate
                 }
             }
             SolveHands(time, dt);
+            SolveFeet(time, dt);
             frame.Seq = seq++;
             frame.Time = time;
             made++;
@@ -362,6 +399,8 @@ namespace Touching.Triangulate
                         for (int i = o; i < o + H; i++) handFilters[i].Reset();
                     }
                     frame.SetHand(side, handHas[side], true);
+                    if (!handHas[side]) { fingerHas[side] = false; for (int i = 0; i < PoseFrame.Fingers5; i++) fingerFilters[side * PoseFrame.Fingers5 + i].Reset(); }
+                    frame.SetFingers(side, handHas[side] && fingerHas[side]);   // 손을 직전 값으로 유지하는 동안은 손가락도 직전 값
                     continue;
                 }
                 var h = frame.Hands;
@@ -381,6 +420,107 @@ namespace Touching.Triangulate
                 handHas[side] = true;
                 handSeen[side] = time;
                 frame.SetHand(side, true, false);
+
+                // 손가락별 굽힘 (12/9): 못 구한 손가락(NaN)은 필터가 직전 값을 준다. 처음부터 없으면 주먹 값
+                int fo = side * PoseFrame.Fingers5;
+                bool fok = fingers && MocapJoints.Fingers(layout, xyz, side == PoseFrame.RightHand, fingerRaw, fo);
+                if (fok || fingerHas[side])
+                {
+                    for (int i = fo; i < fo + PoseFrame.Fingers5; i++)
+                    {
+                        float v = smooth ? fingerFilters[i].Filter(fok ? fingerRaw[i] : float.NaN, dt, handCutoff, handBeta) : (fok ? fingerRaw[i] : float.NaN);
+                        if (!float.IsNaN(v)) frame.Fingers[i] = Mathf.Clamp01(v);
+                        else if (!fingerHas[side]) frame.Fingers[i] = h[o + 6];
+                    }
+                    fingerHas[side] = true;
+                }
+                frame.SetFingers(side, fingers && fingerHas[side]);
+            }
+        }
+
+        // 발 방향 (12/9): 잡히면 떨림을 줄여 넣고, 잠깐 못 잡으면 직전 값, 오래 못 잡으면 뺀다 (받는 쪽 발은 골반 방향만 따라간다)
+        void SolveFeet(double time, float dt)
+        {
+            const int F = PoseFrame.FootFloats;
+            for (int side = 0; side < 2; side++)
+            {
+                int o = side * F;
+                if (feet && MocapJoints.Foot(layout, xyz, side == 1, out Vector3 d))
+                {
+                    var v = new Vector3(
+                        smooth ? footFilters[o].Filter(d.x, dt, footCutoff, footBeta) : d.x,
+                        smooth ? footFilters[o + 1].Filter(d.y, dt, footCutoff, footBeta) : d.y,
+                        smooth ? footFilters[o + 2].Filter(d.z, dt, footCutoff, footBeta) : d.z);
+                    if (v.sqrMagnitude > 1e-8f) v.Normalize();
+                    frame.Feet[o] = v.x; frame.Feet[o + 1] = v.y; frame.Feet[o + 2] = v.z;
+                    footHas[side] = true;
+                    footSeen[side] = time;
+                }
+                else if (footHas[side] && (!feet || time - footSeen[side] > footHoldSec))
+                {
+                    footHas[side] = false;
+                    for (int i = o; i < o + F; i++) footFilters[i].Reset();
+                }
+                frame.SetFoot(side, footHas[side]);
+            }
+        }
+
+        /// <summary>
+        /// 다리 곧게 펴기 (12/8): 무릎 · 발목을 2대 이상이 못 본 지 after초가 지나면, 그 다리를 골반에서 바로 아래로 편 자세 쪽으로
+        /// sec초에 걸쳐 섞는다. 다시 보이면 같은 속도로 실제 값으로 돌아온다. 뼈 길이는 잘 보일 때 잰 값(없으면 지금 값).
+        /// 17관절 좌표(미터, +Y 위)를 그 자리에서 고친다 → 상대에게 가는 자세에도 들어간다.
+        /// </summary>
+        sealed class LegStraight
+        {
+            readonly int hip, knee, ankle, cKnee, cAnkle;   // 17관절 번호 · COCO 번호
+            float w, thigh, shin;
+            double lastSeen = -1, lastTime = -1;
+
+            public LegStraight(int hip, int knee, int ankle, int cocoKnee, int cocoAnkle)
+            { this.hip = hip; this.knee = knee; this.ankle = ankle; cKnee = cocoKnee; cAnkle = cocoAnkle; }
+
+            public void Reset() { w = 0f; lastSeen = lastTime = -1; }
+
+            public bool Apply(float[] j, bool[] seen2, double time, bool on, float after, float sec)
+            {
+                float dt = lastTime > 0 ? Mathf.Clamp((float)(time - lastTime), 0f, 0.2f) : 0f;
+                lastTime = time;
+                bool seen = seen2[cKnee] && seen2[cAnkle];
+                float t = Len(j, hip, knee), s = Len(j, knee, ankle);
+                if (seen)
+                {
+                    lastSeen = time;
+                    if (t > 0.2f && t < 0.7f) thigh = thigh > 0 ? thigh + (t - thigh) * 0.05f : t;   // 잘 보일 때 뼈 길이를 천천히 배운다
+                    if (s > 0.2f && s < 0.7f) shin = shin > 0 ? shin + (s - shin) * 0.05f : s;
+                }
+                else if (lastSeen < 0) lastSeen = time;
+                bool want = on && !seen && time - lastSeen >= after;
+                w = Mathf.MoveTowards(w, want ? 1f : 0f, dt / Mathf.Max(sec, 0.01f));
+                if (w <= 0f) return false;
+
+                float lt = thigh > 0 ? thigh : t, ls = shin > 0 ? shin : s;
+                if (!(lt > 0f) || !(ls > 0f)) return false;
+                float k = w * w * (3f - 2f * w);   // 부드럽게 시작 · 끝
+                float hx = j[hip * 3], hy = j[hip * 3 + 1], hz = j[hip * 3 + 2];
+                Mix(j, knee, hx, hy - lt, hz, k);
+                Mix(j, ankle, hx, hy - lt - ls, hz, k);
+                return true;
+            }
+
+            static float Len(float[] j, int a, int b)
+            {
+                float dx = j[a * 3] - j[b * 3], dy = j[a * 3 + 1] - j[b * 3 + 1], dz = j[a * 3 + 2] - j[b * 3 + 2];
+                return Mathf.Sqrt(dx * dx + dy * dy + dz * dz);
+            }
+
+            static void Mix(float[] j, int i, float x, float y, float z, float k)
+            {
+                for (int a = 0; a < 3; a++)
+                {
+                    float target = a == 0 ? x : a == 1 ? y : z;
+                    float v = j[i * 3 + a];
+                    j[i * 3 + a] = float.IsNaN(v) ? target : v + (target - v) * k;
+                }
             }
         }
 
@@ -414,7 +554,7 @@ namespace Touching.Triangulate
         {
             if (view == null || !view.showOnScreen) return;
             string text = "폰 3D · " + status + "\n카메라 " + cameras + "대 · 몸 " + bodyPoints + "/17점 · 오차 " + errorPx.ToString("F1")
-                          + "px · 채움 " + filledJoints + " · 유지 " + heldJoints + " · " + fps.ToString("F0") + "fps";
+                          + "px · 채움 " + filledJoints + " · 유지 " + heldJoints + (straightLegs > 0 ? " · 다리 펴기 " + straightLegs : "") + " · " + fps.ToString("F0") + "fps";
             var style = GUI.skin.label;
             int old = style.fontSize; var oldAlign = style.alignment;
             style.fontSize = 15; style.alignment = TextAnchor.UpperRight;
