@@ -19,7 +19,9 @@ B의 시험판 tools/webcam_send.py(맥 전용)를 가져와 다듬었다:
            없으면 추정치(초점 845px, 휨 없음)로 보낸다 → 3D가 덜 정확하니 화면에 경고를 띄운다
   모델:    Windows data/models/rtmw-l-384/end2end.onnx 또는 Phone/Models/rtmw-l-384x288.onnx · 맥 rtmw-l-384x288-img-ane.mlpackage
            (git 제외, 받는 법 ml/coreml/README.md)
-  필요:    Windows pip install onnxruntime-directml opencv-python numpy · 맥 opencv-python coremltools pillow
+           ONNX Runtime은 기본으로 FP16(16비트) 모델을 쓴다 — 아이폰 Neural Engine과 같은 정밀도, 그래픽카드에서 더 빠름.
+           처음 켤 때 data/models/rtmw-l-384/<이름>-fp16.onnx를 만든다. 지금까지 방식(32비트)은 --fp32. 비교는 ml/webcam/check_fp16.py
+  필요:    Windows pip install onnxruntime-directml opencv-python numpy onnx onnxconverter-common · 맥 opencv-python coremltools pillow
 
 1초마다 웹캠별 실제 fps · 보낸 fps · 사람 보임 · 연결 상태와 계산 시간을 찍고, data/logs/webcam_*.csv에도 남긴다.
 """
@@ -276,11 +278,38 @@ def find(path, candidates):
     return None
 
 
+FP16_DIR = os.path.join(ROOT, "data", "models", "rtmw-l-384")
+
+
+def fp16_of(src):
+    """FP32 onnx → FP16 onnx (입력 · 출력은 32비트 그대로). 이미 있으면 그대로. Unity 폴더에는 만들지 않는다(에셋이 생김)"""
+    dst = os.path.join(FP16_DIR, os.path.splitext(os.path.basename(src))[0] + "-fp16.onnx")
+    if os.path.exists(dst) and os.path.getmtime(dst) >= os.path.getmtime(src):
+        return dst
+    try:
+        import onnx
+        from onnxconverter_common import float16
+    except ImportError:
+        print("[웹캠 보내기] ⚠️ FP16 모델을 만들 수 없어 32비트로 돌립니다 (pip install onnx onnxconverter-common)")
+        return None
+    print(f"[웹캠 보내기] FP16 모델 만드는 중 → {dst}", flush=True)
+    os.makedirs(FP16_DIR, exist_ok=True)
+    import warnings
+    with warnings.catch_warnings():                   # 아주 작은 값을 1e-7로 자른다는 경고가 수십 줄 나온다 (결과에는 영향 없음)
+        warnings.simplefilter("ignore")
+        m = float16.convert_float_to_float16(onnx.load(src), keep_io_types=True)
+    onnx.save(m, dst)
+    return dst
+
+
 class OrtRtmw:
     """ONNX Runtime (Windows DirectML · 그 밖 CUDA/CoreML/CPU). N장을 한 묶음으로 한 번에. 묶음 크기마다 세션을 따로 둔다(DirectML이 더 빠름)"""
 
-    def __init__(self, path, most, cpu):
+    def __init__(self, path, most, cpu, fp32=False):
         import onnxruntime as ort
+        half = None if fp32 else fp16_of(path)
+        self.precision = "FP16" if half else "FP32"
+        path = half or path
         self.ort, self.path = ort, path
         have = ort.get_available_providers()
         order = ["TensorrtExecutionProvider", "CUDAExecutionProvider", "DmlExecutionProvider", "CoreMLExecutionProvider"]
@@ -291,7 +320,7 @@ class OrtRtmw:
         self.sessions = {}
         for n in range(1, most + 1):                   # 미리 만들고 데워 둔다 (중간에 만들면 그 사이 멈춤)
             self._session(n).run(None, {self.inp: np.zeros((n, 3, IN_H, IN_W), np.float32)})
-        self.name = f"ONNX Runtime {ort.__version__} · {self.prov.replace('ExecutionProvider', '')} · {os.path.basename(path)}"
+        self.name = f"ONNX Runtime {ort.__version__} · {self.prov.replace('ExecutionProvider', '')} · {self.precision} · {os.path.basename(path)}"
 
     def _session(self, n):
         if n not in self.sessions:
@@ -455,7 +484,7 @@ def pick_model(a, most):
     p = find(a.onnx, ONNX_CANDIDATES)
     if not p or not os.path.exists(p):
         sys.exit("오류: RTMW-l 384×288 onnx가 없음 — 받는 법 ml/coreml/README.md (zip 안의 end2end.onnx를 data/models/rtmw-l-384/에)")
-    return OrtRtmw(p, most, a.cpu)
+    return OrtRtmw(p, most, a.cpu, a.fp32)
 
 
 def main():
@@ -474,6 +503,7 @@ def main():
     ap.add_argument("--runtime", default="auto", choices=["auto", "ort", "coreml"], help="auto: 맥 Core ML, 그 밖 ONNX Runtime")
     ap.add_argument("--onnx"); ap.add_argument("--mlpackage")
     ap.add_argument("--cpu", action="store_true", help="ONNX Runtime을 CPU로 (느림, 시험용)")
+    ap.add_argument("--fp32", action="store_true", help="ONNX Runtime을 32비트 모델로 (기본은 FP16)")
     ap.add_argument("--show", action="store_true", help="뼈대를 그린 웹캠 화면 (그리는 만큼 느려질 수 있음)")
     ap.add_argument("--dry", action="store_true", help="보내지 않고 모델만 돌린다")
     ap.add_argument("--seconds", type=float, default=0, help="이 시간 뒤 끝냄 (0 = 계속, Ctrl+C로 끝)")

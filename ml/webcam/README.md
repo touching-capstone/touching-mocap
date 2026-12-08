@@ -20,7 +20,9 @@
 .venv/Scripts/python ml/webcam/send_webcam.py --webcam 0=kiyo1:2 --webcam 1=kiyo2:3 --code 1234 # 확인 번호를 켰을 때
 .venv/Scripts/python ml/webcam/send_webcam.py --webcam 0=kiyo1:2 --webcam 1=kiyo2:3 --dry --show # 보내지 않고 뼈대만 보기
 ```
-Windows 준비: `.venv/Scripts/pip install onnxruntime-directml opencv-python numpy` · 맥: `~/.venvs/touching-coreml`(opencv-python 추가)
+Windows 준비: `.venv/Scripts/pip install onnxruntime-directml opencv-python numpy onnx onnxconverter-common` · 맥: `~/.venvs/touching-coreml`(opencv-python 추가)
+
+**FP16 (12/8):** 노트북 앱을 같이 켜면 그래픽카드를 나눠 써서 2장 계산이 10 → 17ms, 보내는 fps 52~57 (시연 PC, 에디터). 그래서 ONNX Runtime은 기본으로 **FP16 모델**(처음 켤 때 `data/models/rtmw-l-384/<이름>-fp16.onnx`를 만듦)을 쓴다. 아이폰 Neural Engine도 FP16이라 정밀도가 폰과 같아진다. 32비트로 돌리려면 `--fp32`. FP32와 비교: `ml/webcam/check_fp16.py` (같은 사진으로 관절 차이 · 점수 · NaN · 속도, 기준 몸 평균 1px). 맥 시험(CoreML EP, 가짜 웹캠 40장): 몸 평균 0.38px · 95% 1.2px · NaN 0 · '사람 있음' 바뀐 사진 0
 
 ## 웹캠이 60fps로 들어오는지 (`cam_check.py`, 모델 없이 카메라만)
 OpenCV로 MJPG · 1280×720 · 60fps로 열고 1초마다 카메라별 실제 fps를 찍는다. 노출 고정(`--exposure -7`)과 자동 노출을 비교.
