@@ -7,6 +7,21 @@
 - 프로그램은 하나다. 계산기만 컴퓨터에 맞춰 고른다: 맥 = Core ML(Neural Engine, 폰과 같은 ANE용 모델) · Windows = ONNX Runtime + DirectML.
 - 모델 파일은 git에 올리지 않는다. 받는 법은 [`ml/coreml/README.md`](../coreml/README.md) (RTMW-l 384×288).
 
+## 보내기 (`send_webcam.py`, #224)
+웹캠 2대 → RTMW-l 384×288 → 휨 편 관절 + 렌즈 값 → Frame2D(인사 · 시계 맞추기, UDP 9870)로 노트북 앱에 **카메라 2 · 3번**으로 보낸다. 엔진은 폰인지 웹캠인지 모른다.
+- 계산: Windows = ONNX Runtime + DirectML (`data/models/rtmw-l-384/end2end.onnx`), 맥 = Core ML Neural Engine (`rtmw-l-384x288-img-ane.mlpackage`). 같은 사진에서 둘의 몸 관절 차이 평균 0.07px
+- 새 장이 온 웹캠만 묶어 계산하고 다른 웹캠을 기다리지 않는다 (12/8 맥 시험: 한 대를 30fps로 떨어뜨려도 다른 한 대는 60fps로 보냄)
+- 노출은 켤 때마다 고정 (Windows 기본 -6, `--exposure -7` · `auto`)
+- 렌즈 값 · 늦음은 `data/calibration/webcam_<이름>.intrinsics.json` · `.latency.json` (B가 잰 파일, git 제외). 없으면 추정치(초점 845px, 늦음 50ms) + 경고
+- 1초마다 웹캠별 실제 fps · 보낸 fps · 사람 보임 · 연결 상태 · 계산 시간을 찍고 `data/logs/webcam_*.csv`에 남긴다
+```bash
+# 노트북 앱(Desktop)을 먼저 켠다. 웹캠 번호는 cam_check.py --list로 확인
+.venv/Scripts/python ml/webcam/send_webcam.py --webcam 0=kiyo1:2 --webcam 1=kiyo2:3            # Windows
+.venv/Scripts/python ml/webcam/send_webcam.py --webcam 0=kiyo1:2 --webcam 1=kiyo2:3 --code 1234 # 확인 번호를 켰을 때
+.venv/Scripts/python ml/webcam/send_webcam.py --webcam 0=kiyo1:2 --webcam 1=kiyo2:3 --dry --show # 보내지 않고 뼈대만 보기
+```
+Windows 준비: `.venv/Scripts/pip install onnxruntime-directml opencv-python numpy` · 맥: `~/.venvs/touching-coreml`(opencv-python 추가)
+
 ## 웹캠이 60fps로 들어오는지 (`cam_check.py`, 모델 없이 카메라만)
 OpenCV로 MJPG · 1280×720 · 60fps로 열고 1초마다 카메라별 실제 fps를 찍는다. 노출 고정(`--exposure -7`)과 자동 노출을 비교.
 ```bash
