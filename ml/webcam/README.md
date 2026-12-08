@@ -7,6 +7,15 @@
 - 프로그램은 하나다. 계산기만 컴퓨터에 맞춰 고른다: 맥 = Core ML(Neural Engine, 폰과 같은 ANE용 모델) · Windows = ONNX Runtime + DirectML.
 - 모델 파일은 git에 올리지 않는다. 받는 법은 [`ml/coreml/README.md`](../coreml/README.md) (RTMW-l 384×288).
 
+## 웹캠이 60fps로 들어오는지 (`cam_check.py`, 모델 없이 카메라만)
+OpenCV로 MJPG · 1280×720 · 60fps로 열고 1초마다 카메라별 실제 fps를 찍는다. 노출 고정(`--exposure -7`)과 자동 노출을 비교.
+```bash
+.venv/Scripts/pip install opencv-python numpy
+.venv/Scripts/python ml/webcam/cam_check.py --list              # 웹캠 번호 찾기
+.venv/Scripts/python ml/webcam/cam_check.py 0 1                 # 자동 노출
+.venv/Scripts/python ml/webcam/cam_check.py 0 1 --exposure -7   # 노출 고정
+```
+
 ## 속도 재기 (`bench_rtmw.py`, 웹캠·Unity 없이 모델만)
 
 **맥** (아이폰 모델 변환에 쓰던 환경 그대로):
