@@ -75,6 +75,33 @@ namespace Touching.View
         [Tooltip("상대 캐릭터에 씌우는 반투명 재질 (메뉴가 만들어 넣는다)")]
         public Material ghostMaterial;
 
+        [Header("캐릭터 고르기 (12/8 시험)")]
+        [Tooltip("고를 수 있는 Humanoid 모델(FBX). 0번 = 처음 프리팹에 들어 있는 것과 같은 캐릭터. 메뉴 '3D 무대 프리팹 다시 만들기'가 채운다")]
+        public GameObject[] characters = new GameObject[0];
+
+        /// <summary>지금 캐릭터 번호 (characters 안). 처음 프리팹 캐릭터면 0</summary>
+        public int CharacterIndex { get; private set; }
+        public string CharacterName => CharacterIndex < characters.Length && characters[CharacterIndex] != null ? characters[CharacterIndex].name : "";
+
+        /// <summary>나와 상대 캐릭터를 characters[i]로 바꾼다. 색 · 겹쳐/나란히 · 가리키기 뼈를 다시 맞춘다</summary>
+        public bool SetCharacter(int i)
+        {
+            if (i < 0 || i >= characters.Length || characters[i] == null || i == CharacterIndex) return false;
+            if (myAvatar != null) myAvatar.SetCharacter(characters[i]);
+            if (peerAvatar != null) peerAvatar.SetCharacter(characters[i]);
+            CharacterIndex = i;
+            myHips = Hips(myAvatar); peerHips = Hips(peerAvatar);
+            myBones = Bones(myAvatar); peerBones = Bones(peerAvatar);
+            myRenderers = Renderers(myAvatar); peerRenderers = Renderers(peerAvatar);
+            ApplyColors();
+            bool show = peerShown; peerShown = !show; ShowPeer(show);
+            SetView(view);
+            return true;
+        }
+
+        /// <summary>다음 캐릭터로 (마지막이면 처음으로)</summary>
+        public void NextCharacter() { if (characters.Length > 1) SetCharacter((CharacterIndex + 1) % characters.Length); }
+
         [Header("내 캐릭터를 움직이는 것")]
         [Tooltip("시작할 때 켤 것. None이면 밖에서 UseMocap · UseDance를 부를 때까지 가만히 있는다")]
         public Source startWith = Source.None;
@@ -799,6 +826,8 @@ namespace Touching.View
                     if (Replaying) UseMocap();
                     else if (!UseReplay()) Debug.LogWarning("[3D 무대] 녹화를 틀지 못했습니다. data/recordings/ 에 .tmr이 있는지 확인하세요.");
                 }
+                if (kb != null && (kb.f9Key.wasPressedThisFrame || (kb.altKey.isPressed && kb.cKey.wasPressedThisFrame)))
+                    NextCharacter();   // 캐릭터 고르기 시험 (12/8): F9 또는 Option/Alt + C
             }
             if (current == Source.Mocap && mocap != null)
             {
