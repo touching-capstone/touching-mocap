@@ -75,6 +75,7 @@ namespace Touching.Remote
                 for (int i = side * PoseFrame.HandFloats; i < (side + 1) * PoseFrame.HandFloats; i++)
                     into.Hands[i] = both ? a.Hands[i] + (b.Hands[i] - a.Hands[i]) * w : near.Hands[i];
             }
+            PoseLog.LerpExtra(a, b, w, into);   // 발 방향 · 손가락 굽힘 (12/9)
             return true;
         }
     }

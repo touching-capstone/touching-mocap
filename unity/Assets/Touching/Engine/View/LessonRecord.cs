@@ -311,6 +311,8 @@ namespace Touching.View
         {
             to.HeldMask = from.HeldMask; to.HandMask = from.HandMask;
             Array.Copy(from.Hands, to.Hands, to.Hands.Length);
+            to.FootMask = from.FootMask; Array.Copy(from.Feet, to.Feet, to.Feet.Length);
+            to.FingerMask = from.FingerMask; Array.Copy(from.Fingers, to.Fingers, to.Fingers.Length);
         }
         readonly Pin pinScratch = new Pin();
         readonly float[] pinned = new float[Joints17.Count * 3];
