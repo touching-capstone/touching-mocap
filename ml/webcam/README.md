@@ -36,6 +36,34 @@ Windows 준비: `.venv/Scripts/pip install onnxruntime-directml opencv-python nu
 - 계산이 짧아져 두 웹캠 사진이 따로 도착하면 기다리지 않고 1장씩 바로 계산한다(묶음 평균 1.0장) → 기다림이 없어 지연도 줄어든다
 - 시계 ±0.1ms · 노트북 앱 승인 · 2 / 3 연결 확인
 
+## 폰 + 웹캠 같이 붙이기 (12/8 시연 PC, 범관 집)
+**결과:** 웹캠 2대 + 폰 1대 = **3 / 3 연결, 세 칸 모두 2D 관절 실시간**. 3D는 아직 확인 못 함 — 방이 좁아 위치 맞추기에서 "3대가 같이 본 시간" 3초 / 30초, 중간에 취소해 보정 파일이 없어 캐릭터가 T자 그대로. 같은 구성의 위치 맞추기 → 3D는 B가 맥에서 확인함(결정 0025)
+- 시험 배치: 웹캠 kiyo1 = **1번(정면)** · kiyo2 = 2번 · 폰 = 3번. 위치 맞추기(`calibrate.py`)는 **1번을 기준**으로 하므로 1번이 없으면 "카메라가 부족합니다". 전시는 폰 = 1번, 웹캠 = 2 · 3번
+  ```bash
+  .venv/Scripts/python ml/webcam/send_webcam.py --webcam 0=kiyo1:1 --webcam 1=kiyo2:2 --code 1234   # 웹캠을 1 · 2번으로
+  ```
+- 위치 맞추기는 `scipy`가 필요: `.venv/Scripts/pip install scipy`
+
+**폰이 연결 안 될 때 = Windows 방화벽 (12/8 원인).** 웹캠은 같은 컴퓨터(127.0.0.1)라 방화벽을 안 거쳐서 되고, 폰은 막힌다
+- 원인: 이더넷이 **공용(Public)** + 방화벽에 `Unity 6000.3.27f2 Editor · Block · Public` 규칙 (Unity 첫 실행 때 방화벽 창에서 취소하면 생김). 차단 규칙이 허용보다 우선이라 공용인 채로는 허용을 더해도 안 됨
+- 확인 (Git Bash):
+  ```bash
+  powershell -c "Get-NetConnectionProfile | Select Name,InterfaceAlias,NetworkCategory"
+  powershell -c "Get-NetFirewallApplicationFilter | ? Program -like '*Unity*' | Get-NetFirewallRule | Select DisplayName,Enabled,Action,Direction,Profile | Format-Table -AutoSize"
+  ```
+- 고침 (PowerShell **관리자 권한**): 개인으로 바꾸고, 같은 공유기 기기에서 오는 우리 포트만 연다 (빌드한 앱도 같은 포트라 그대로 됨)
+  ```powershell
+  Set-NetConnectionProfile -InterfaceAlias "이더넷" -NetworkCategory Private
+  New-NetFirewallRule -DisplayName "Touching 폰 관절 (UDP 9870)" -Direction Inbound -Protocol UDP -LocalPort 9870 -Action Allow -Profile Private -RemoteAddress LocalSubnet
+  New-NetFirewallRule -DisplayName "Touching 폰 영상·음성 (TCP 9871-9872)" -Direction Inbound -Protocol TCP -LocalPort 9871-9872 -Action Allow -Profile Private -RemoteAddress LocalSubnet
+  ```
+- 그 밖에: 폰 Wi-Fi IP가 시연 PC와 같은 앞자리(`192.168.219.`)인지 · 손님용 Wi-Fi 아닌지 · 폰 앱의 노트북 주소 = 시연 PC IPv4(`ipconfig`). **전시장에서 공유기를 새로 연결하면 다시 공용으로 잡힐 수 있어 설치 날 한 번 더 확인**
+
+**3D 확인에 필요한 것 (다음 시험)**
+- 넓이: 웹캠 720p 세로 화각 약 46°(fx 845) → 키 179cm를 머리~발끝 담으려면 렌즈 높이 1.1m에서 **카메라마다 사람까지 약 2.6m 이상** → 세 대가 둘러싸면 대략 4×4m. 폰은 0.5×(광각)면 더 가까워도 됨. 부스 2.7×4m는 짧은 쪽이 빠듯 → 웹캠을 대각선 구석에 (#136, D)
+- 위치 맞추기는 30초를 끝까지, 세 카메라가 모두 전신을 보는 자리 근처에서 팔을 크게. "3대가 같이 본 시간"을 길게 · 오차 10px 이하 목표
+- 그 전에 **B의 렌즈 값 JSON**을 `data/calibration/`에 (추정치 845 vs 잰 값 924 · 868 = 8~9% 차이) · 시연 PC에서 웹캠 늦음 다시 재기(B, 지금은 맥 값 50ms)
+
 ## 웹캠이 60fps로 들어오는지 (`cam_check.py`, 모델 없이 카메라만)
 OpenCV로 MJPG · 1280×720 · 60fps로 열고 1초마다 카메라별 실제 fps를 찍는다. 노출 고정(`--exposure -7`)과 자동 노출을 비교.
 ```bash
