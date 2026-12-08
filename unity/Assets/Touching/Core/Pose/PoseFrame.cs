@@ -37,6 +37,22 @@ namespace Touching.Core
             if (has) HandMask |= (byte)((held ? 5 : 1) << side);
         }
 
+        /// <summary>발 한쪽: 발끝 방향 x,y,z (발뒤꿈치 → 엄지 · 새끼발가락 가운데, 길이 1). 12/9 Version 3</summary>
+        public const int FootFloats = 3;
+        /// <summary>발 방향: 왼발 3개 + 오른발 3개. 비트 0/1 = FootMask</summary>
+        public readonly float[] Feet = new float[FootFloats * 2];
+        public byte FootMask;
+        public bool HasFoot(int side) => (FootMask & (1 << side)) != 0;
+        public void SetFoot(int side, bool has) { if (has) FootMask |= (byte)(1 << side); else FootMask &= (byte)~(1 << side); }
+
+        /// <summary>손가락별 굽힘 (0 = 폄 ~ 1 = 다 굽힘): 엄지 · 검지 · 중지 · 약지 · 새끼 × 왼손, 오른손. 12/9 Version 3</summary>
+        public const int Fingers5 = 5;
+        public readonly float[] Fingers = new float[Fingers5 * 2];
+        /// <summary>비트 0/1 = 그 손의 손가락 값 있음. 없으면 받는 쪽은 주먹 값(Hands)을 쓴다</summary>
+        public byte FingerMask;
+        public bool HasFingers(int side) => (FingerMask & (1 << side)) != 0;
+        public void SetFingers(int side, bool has) { if (has) FingerMask |= (byte)(1 << side); else FingerMask &= (byte)~(1 << side); }
+
         public bool IsHeld(int joint) => (HeldMask & (1u << joint)) != 0;
 
         public void SetHeld(int joint, bool held)
@@ -53,6 +69,10 @@ namespace Touching.Core
             System.Array.Copy(o.Xyz, Xyz, Xyz.Length);
             HandMask = o.HandMask;
             System.Array.Copy(o.Hands, Hands, Hands.Length);
+            FootMask = o.FootMask;
+            System.Array.Copy(o.Feet, Feet, Feet.Length);
+            FingerMask = o.FingerMask;
+            System.Array.Copy(o.Fingers, Fingers, Fingers.Length);
         }
     }
 }
