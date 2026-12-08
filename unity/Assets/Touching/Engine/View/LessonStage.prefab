@@ -164,7 +164,7 @@ MonoBehaviour:
   myAvatar: {fileID: 2030937009844541112}
   peerAvatar: {fileID: 6830626861647532662}
   view: 0
-  sideGap: 1.3
+  sideGap: 1.8
   viewCamera: {fileID: 6608507291218833244}
   focus: {fileID: 2844031985301450188}
   textureWidth: 1100

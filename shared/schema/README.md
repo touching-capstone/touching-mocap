@@ -40,7 +40,12 @@
 - 양쪽 모두 **단조 시계**(Stopwatch 등)를 쓴다. 시스템 시각은 중간에 바뀔 수 있다
 
 ### 1-2. QR (노트북 → 폰)
-`touching://<노트북 IP>:9870?s=<세션>&c=<카메라 번호>` — 카메라마다 QR 하나 (노트북 앱이 보여 준다)
+`touching://<노트북 IP>:9870?k=<확인 번호>` — **QR은 하나** (노트북 앱이 보여 준다). 2026-11-23 바꿈 (#172, 인사 0012 이후)
+- `k` = 확인 번호 (인사 Hello의 Code, 노트북 화면의 4자리). 확인 번호가 바뀌면 QR도 다시 그린다. `code=`도 받는다
+- `c` = 카메라 번호 1~3. **없으면 폰에서 고른다** (기본). 있으면 폰이 그 번호를 쓴다
+- `s` = 예전 형식의 세션 번호. 있어도 무시한다 — 세션 번호는 인사 승인 답장으로 받는다
+- 주소는 IPv4만. 읽은 뒤에는 다른 연결 방법과 똑같이 인사(1-4)를 한다
+- 만드는 코드: `LaptopQr.Text(주소, 확인 번호)` → `QrCode.Encode`(Core) → `QrTexture.Make`(Engine). 넣을 주소는 `LaptopAddress`(Engine)가 고른다. 읽는 코드: 폰 `QrLink.TryParse`
 
 ### 1-3. 녹화 파일 `.tmr` (노트북, #117)
 노트북이 받은 UDP 패킷(Frame2D, 시계 Ping)을 **받은 그대로** 받은 시각과 함께 차례로 적은 파일. 영상은 없다(관절 좌표와 시각뿐). `data/recordings/`(git 제외)에 둔다.
@@ -77,6 +82,13 @@
 - 틀린 인사에는 1초에 5번까지만 답한다. 인사는 녹화(1-3)에 적지 않는다
 - 시험: `python3 tools/fake_phone.py --cams 1,2,3 --code 1234`
 
+### 1-5. 폰 영상 (TCP 9871) — 폰 앱 → 내 노트북 ([결정 0009](../../docs/decisions/0009-phone-video-preview-call.md) · [0019](../../docs/decisions/0019-phone-video-receive-experiment-save.md))
+관절(UDP 9870)과 다른 통로. 폰이 노트북으로 연결한다. 인사(1-4)로 승인된 폰만 받는다.
+- 한 장: uint 길이 n(= 9 + JPEG 길이) · double 찍은 시각(노트북 시계, 초 = Frame2D.Time과 같은 값) · byte 카메라 번호 · JPEG. 리틀 엔디언
+- 폰은 가장 최근 장만 보낸다(밀리면 버림). 노트북은 카메라마다 마지막 한 장만 메모리에 둔다. **저장하지 않는다**
+- 보내는 코드: 폰 `Phone/Net/VideoSender.cs` · 받는 코드: `Engine/Sources/PhoneVideoReceiver.cs`
+- 실험용 예외 `.front.vid` (`data/recordings/`, git 제외): `'TVID'` + 반복 [uint JPEG 길이 · double 찍은 시각 · JPEG]. 실험 녹화 화면에서 녹화하는 동안 정면 폰(1번)만. 읽기 `tools/front_video.py`
+
 ### 2. 카메라 위치 파일 `.cameras.json` — 보정 결과 (#37, #39) — **v1**
 `tools/calibrate.py`가 보정용 녹화(1-3)로 만들고, Unity의 `Engine/Triangulate/PhoneMocap`이 읽는다. `data/`(git 제외)에 둔다.
 ```
@@ -102,10 +114,88 @@
 ## 확정: LiveKit 전송 — 노트북 앱 → 상대 노트북 앱
 코드가 곧 정의다: `unity/Assets/Touching/Core/Pose/` (`Joints17`, `PoseFrame`, `PoseCodec`)
 - 17관절 (`Joints17.Names` 순서), 미터, +Y 위, 오른손 좌표계
-- 1프레임 = 222바이트 바이너리 (손실 허용 데이터 패킷, 1300바이트 이하)
+- 1프레임 = **280바이트** 바이너리, **Version 2** (손실 허용 데이터 패킷, 1300바이트 이하)
 - `Seq`로 순서 뒤집힌 프레임을 버리고, `HeldMask`로 못 잡은 관절을 표시
 - 형식이 바뀌면 `PoseCodec.Version`을 올린다 (옛 버전 패킷은 받는 쪽이 무시)
-- **예정 v2 (결정 0007, W4)**: 위 + 손목·발 방향 + 손가락 굽힘(0~1) 10개 + 손·발 신뢰도, 3단계 손가락 마디 각도 자리. 약 330바이트. 정확한 배치는 W4 PR에서 이 문서에 적는다
+- **v2 (12/2, [결정 0021](../../docs/decisions/0021-hand-flip-fist.md))**: 손 값 추가 — 손바닥 뒤집힘 + 주먹. 손가락별 값 · 발 방향(결정 0007)은 넣지 않았다
+
+| 자리 | 바이트 | 내용 |
+|---|---|---|
+| 0 | 1 | `'T'` (0x54) |
+| 1 | 1 | Version = 2 (다르면 받지 않는다 — 옛 222바이트 패킷은 무시) |
+| 2 | 2 | Seq (ushort) |
+| 4 | 8 | Time (double, 초) |
+| 12 | 4 | HeldMask (uint, 비트 j = 관절 j는 직전 값) |
+| 16 | 2 | 관절 수 = 17 |
+| 18 | 204 | 관절 x,y,z float × 17 |
+| 222 | 1 | HandMask: bit0 왼손 값 있음 · bit1 오른손 값 있음 · bit2 왼손은 직전 값 · bit3 오른손은 직전 값 |
+| 223 | 1 | 0 (남겨 둠) |
+| 224 | 28 | 왼손 float × 7: 손가락 방향 x,y,z · 손바닥 방향 x,y,z · 주먹(0 = 편 손 ~ 1 = 주먹) |
+| 252 | 28 | 오른손 float × 7 (같은 순서) |
+
+- 손의 방향 두 개는 관절과 같은 좌표의 길이 1 벡터. 손가락 방향 = 손목 → 손가락 뿌리 쪽, 손바닥 방향 = 손바닥이 향하는 쪽
+- 값이 없는 손(bit0/1 = 0)의 7개 값은 뜻이 없다 → 받는 쪽은 손을 팔만 따라가게 둔다
+
+## 레슨 신호 — 노트북 앱(강사) → 상대 노트북 앱 — **v1 시험 중** ([결정 0020](../../docs/decisions/0020-lesson-signal.md), #70) · v2 제안 ([결정 0023](../../docs/decisions/0023-lesson-record-checkpoint.md))
+코드가 곧 정의다: `unity/Assets/Touching/Core/Lesson/LessonSignal.cs` (`LessonSignal`, `LessonSignalCodec`)
+멈춤 · 되감기 · 느리게와 "이 관절 봐"를 상대 화면에도 똑같이. LiveKit 토픽 `lesson`, 확실히 도착하는 전송. **지금 상태**를 바뀔 때 + 0.5초마다 보낸다.
+
+| 자리 | 바이트 | 내용 |
+|---|---|---|
+| 0 | 1 | `'S'` (0x53) — 자세 패킷(`'T'`)과 구분 |
+| 1 | 1 | Version = 1 |
+| 2 | 2 | Seq (ushort, 1씩 증가). 받는 쪽은 순서가 뒤집힌 것을 버린다 |
+| 4 | 1 | Flags: bit0 돌려 보는 중(실시간 아님) · bit1 재생 중(아니면 멈춤) · bit2 가리키는 중 |
+| 5 | 1 | PointWho: 0 = 보내는 사람의 캐릭터 · 1 = 받는 사람의 캐릭터 |
+| 6 | 1 | PointJoint: `Joints17` 번호 (0~16) |
+| 7 | 1 | 0 (남겨 둔 자리) |
+| 8 | 4 | Speed (float): 재생 속도, 1 = 그대로 · 0.5 = 느리게 |
+| 12 | 4 | Behind (float, 초): 가장 새 기록에서 몇 초 앞을 보고 있는가 |
+
+- 리틀 엔디언, 총 16바이트. 값이 이상하면(관절 17 이상, 속도 0 이하 등) 받는 쪽이 버린다
+- 형식이 바뀌면 `LessonSignalCodec.Version`을 올린다
+
+### v2 (제안, 결정 0023 — 브랜치 `B-lesson-checkpoint`): 체크포인트
+위 표에서 Version = 2, 총 **32바이트**. Flags에 비트 두 개가 늘고 뒤에 16바이트가 붙는다. 1판(16바이트) 패킷은 받지 않는다.
+
+| 자리 | 바이트 | 내용 |
+|---|---|---|
+| 4 | 1 | Flags에 추가: bit3 체크포인트를 남기는 중(시작 ~ 정지 사이) · bit4 체크포인트를 보는 중 (이때 bit0은 0, bit1 재생 중 · Speed를 같이 쓴다) |
+| 16 | 2 | CheckpointNo (ushort): 남기는 중이면 그 번호, 보는 중이면 보는 번호 (1부터) |
+| 18 | 2 | 0 |
+| 20 | 4 | CheckpointPos (float, 초): 체크포인트 시작부터 몇 초 자리인가 |
+| 24 | 4 | LoopFrom (float, 초): 되풀이하는 구간의 시작 |
+| 28 | 4 | LoopTo (float, 초): 되풀이하는 구간의 끝. 0 = 체크포인트 끝까지 |
+
+### 핀 패킷 (제안, 결정 0023) — 같은 토픽 `lesson`, 확실히 도착하는 전송, 강사만 보낸다
+코드: `Core/Lesson/Checkpoint.cs` (`Pin`, `PinCodec`). 강사가 수강생의 관절을 잡아 옮긴 "바른 자세". 옮긴 관절만 담는다.
+
+| 자리 | 바이트 | 내용 |
+|---|---|---|
+| 0 | 1 | `'P'` (0x50) |
+| 1 | 1 | Version = 1 |
+| 2 | 2 | 체크포인트 번호 (ushort) |
+| 4 | 1 | Flags: bit0 = 이 순간의 핀을 지운다 (그러면 관절 값이 없다) |
+| 5 | 1 | 관절 수 n (0~17) |
+| 6 | 2 | 0 |
+| 8 | 4 | AtSec (float): 체크포인트 시작부터 몇 초 |
+| 12 | 4 | JointMask (uint): 비트 j = 관절 j를 옮겼다 |
+| 16 | 12 × n | 옮긴 관절마다 x,y,z float (관절 번호가 작은 것부터, 관절과 같은 좌표 · 미터) |
+
+## 수업 기록 파일 `.tpl` (TPL1) — 제안 ([결정 0023](../../docs/decisions/0023-lesson-record-checkpoint.md))
+코드: `Core/Lesson/PoseLog.cs`. 수업 내내 받은 자세를 사람마다 파일 하나로 (`me.tpl` · `peer.tpl`, 서버에서는 `teacher.tpl` · `student.tpl`). **관절 좌표만 — 영상 아님.** git에 올리지 않는다.
+
+| 자리 | 바이트 | 내용 |
+|---|---|---|
+| 0 | 4 | `'T','P','L','1'` |
+| 4 | 1 | 자세 형식 버전 (`PoseCodec.Version`, 지금 2). 다르면 읽지 않는다 |
+| 5 | 1 | 0 |
+| 6 | 2 | 한 칸 크기 (ushort, 지금 284) |
+| 8 | 8 | 시작 시각 (double, 유닉스 초) |
+| 16 | 한 칸 × n | `[0..3]` 수업 시작부터의 시각 (float, 초) · `[4..]` `PoseCodec` 바이트 그대로 |
+
+- 칸 크기가 같고 시각이 뒤로 갈수록 커진다 → 구간을 이분 탐색으로 바로 찾는다
+- 같은 폴더의 `checkpoints.json` (`touching-checkpoints-1`): `{"checkpoints":[{"number":1,"startSec":12.5,"endSec":20.0,"pins":[{"atSec":1.2,"joints":[7],"xyz":[x,y,z]}]}]}`
 
 ## 변경 규칙
 1. 스키마를 바꾸는 PR에는 보내는 쪽·받는 쪽 코드 수정을 **함께** 넣는다.

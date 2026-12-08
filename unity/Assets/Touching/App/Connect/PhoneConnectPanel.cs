@@ -12,10 +12,10 @@
 // 화면 모양은 임시(IMGUI). D 와이어프레임(#67)이 오면 Desktop 화면으로 옮긴다.
 
 using System;
-using System.Net.NetworkInformation;
-using System.Net.Sockets;
+using System.Net;
 using System.Security.Cryptography;
 using Touching.App.Dev;
+using Touching.Core;
 using Touching.Sources;
 using UnityEngine;
 
@@ -33,8 +33,8 @@ namespace Touching.App.Connect
         [SerializeField] bool showOnScreen = true;
         [Tooltip("수신기의 자세한 글씨(fps·시계·지연)도 같이 보여 준다 (개발용)")]
         [SerializeField] bool showDetail;
-        [Tooltip("인사 필수: 켜면 화면의 확인 번호로 인사(HELLO)한 폰만 받는다. 끄면 인사 없이 다 받는다 (예전 폰 앱 · 가짜 폰 --code 없이)")]
-        [SerializeField] bool requireHello;
+        [Tooltip("인사 필수: 켜면 화면의 확인 번호로 인사(HELLO)한 폰만 받는다. 끄면 인사 없이 다 받는다 (예전 폰 앱 · 가짜 폰 --code 없이). 폰 앱이 인사를 보내게 돼서(#171) 기본으로 켠다 (12/3)")]
+        [SerializeField] bool requireHello = true;
 
         const string CodeKey = "Touching.App.ConfirmCode";
 
@@ -44,6 +44,8 @@ namespace Touching.App.Connect
         public event Action<string> CodeChanged;
         /// <summary>폰 앱에 입력할 이 노트북 주소 (와이파이 우선). 못 찾으면 빈 문자열</summary>
         public string LaptopAddress { get; private set; } = "";
+        /// <summary>QR에 담는 글자 (#172, shared/schema 1-2): touching://주소:9870?k=확인 번호. 주소를 못 찾았으면 빈 글자</summary>
+        public string QrText => LaptopAddress.Length > 0 ? LaptopQr.Text(LaptopAddress, ConfirmCode) : "";
         /// <summary>폰이 보낼 포트 (결정 0004)</summary>
         public int Port => _view != null ? _view.port : PhoneReceiver.DefaultPort;
 
@@ -52,6 +54,7 @@ namespace Touching.App.Connect
         int _rejectSeen;
         float _lastRejectTime = -999f;
         float _nextRefresh;
+        float _nextAddress;
         readonly string[] _camLine = new string[Cameras.Length];
         readonly Color[] _camColor = new Color[Cameras.Length];
         readonly bool[] _camOk = new bool[Cameras.Length];
@@ -156,7 +159,11 @@ namespace Touching.App.Connect
         {
             if (Time.unscaledTime < _nextRefresh) return;
             _nextRefresh = Time.unscaledTime + 0.25f;   // 1초에 4번만 글씨를 다시 만든다
-            if (LaptopAddress.Length == 0) LaptopAddress = FindLaptopAddress();   // 와이파이를 늦게 켠 경우
+            if (Time.unscaledTime >= _nextAddress)
+            {
+                _nextAddress = Time.unscaledTime + 2f;   // 와이파이를 늦게 켜거나 다른 망으로 옮긴 경우 (11/23: 인터넷 공유를 켜고 끄면 주소가 바뀐다)
+                LaptopAddress = FindLaptopAddress();
+            }
 
             var r = _view != null ? _view.Receiver : null;
             if (r != null && r.HelloRejected != _rejectSeen)
@@ -247,30 +254,24 @@ namespace Touching.App.Connect
             GUILayout.EndArea();
         }
 
-        /// <summary>폰이 찾아올 주소 하나: 와이파이 → 유선 → 그 밖. VPN(100.x)·자기 자신(127.x)·자동 주소(169.254.x)는 뺀다</summary>
-        static string FindLaptopAddress()
+        /// <summary>폰이 찾아올 주소 하나. 고르는 규칙은 B의 Engine/Sources/LaptopAddress (#172):
+        /// 이미 붙은 폰이 있으면 그 폰 쪽으로 나가는 주소, 없으면 집·공유기 주소 먼저. VPN · 테더링 가짜 주소는 뺀다</summary>
+        string FindLaptopAddress()
         {
-            string wifi = null, wired = null, other = null;
-            try
-            {
-                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+            var r = _view != null ? _view.Receiver : null;
+            if (r != null)
+                foreach (var (cam, _) in Cameras)
                 {
-                    if (ni.OperationalStatus != OperationalStatus.Up) continue;
-                    if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback || ni.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
-                    if (ni.GetIPProperties().GatewayAddresses.Count == 0) continue;   // 공유기에 안 붙은 가상 어댑터 제외
-                    foreach (var ua in ni.GetIPProperties().UnicastAddresses)
-                    {
-                        if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
-                        string a = ua.Address.ToString();
-                        if (a.StartsWith("127.") || a.StartsWith("169.254.") || a.StartsWith("100.")) continue;
-                        if (ni.NetworkInterfaceType == NetworkInterfaceType.Wireless80211) wifi ??= a;
-                        else if (ni.NetworkInterfaceType == NetworkInterfaceType.Ethernet) wired ??= a;
-                        else other ??= a;
-                    }
+                    r.GetStatus(cam, ref _s);
+                    if (!_s.Seen || _s.SilentSec > lostAfterSec || string.IsNullOrEmpty(_s.Address)) continue;
+                    string host = _s.Address;
+                    int colon = host.IndexOf(':');
+                    if (colon > 0) host = host.Substring(0, colon);
+                    if (!IPAddress.TryParse(host, out var phone)) continue;
+                    string a = Touching.Sources.LaptopAddress.Toward(phone);
+                    if (a.Length > 0) return a;
                 }
-            }
-            catch (Exception) { }
-            return wifi ?? wired ?? other ?? "";
+            return Touching.Sources.LaptopAddress.Best();
         }
     }
 }

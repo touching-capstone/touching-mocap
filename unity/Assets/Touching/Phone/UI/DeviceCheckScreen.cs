@@ -55,6 +55,10 @@ namespace Touching.Phone.UI
         readonly Label _hostSub, _hostChip;
         readonly VisualElement _hostDot;
 
+        // #119 QR 찾는 중 안내 (내 카메라 칸 아래쪽 띠)
+        readonly VisualElement _qrBar;
+        readonly Label _qrText;
+
         public DeviceCheckScreen(VisualElement tree, RtmwCoreMLRunner runner, Action home, Action prep, Action<string> placeholder, Action enterRoom)
         {
             _runner = runner;
@@ -110,6 +114,20 @@ namespace Touching.Phone.UI
             chip.style.justifyContent = Justify.Center;
             _stageChip = Lbl("내 카메라 · 시뮬레이션", "r", 10.89f, Color.white, -0.13f); chip.Add(_stageChip);
 
+            // #119 QR 찾는 중: 카메라 칸 아래쪽 띠 (안내 + 취소). 칸 높이가 세로·가로에서 달라 bottom으로 붙임
+            _qrBar = new VisualElement { pickingMode = PickingMode.Position };
+            _qrBar.style.position = Position.Absolute;
+            _qrBar.style.left = 12; _qrBar.style.right = 12; _qrBar.style.bottom = 12; _qrBar.style.height = 54;
+            _qrBar.style.backgroundColor = new Color(0, 0, 0, 0.62f); Radius(_qrBar, 18);
+            _qrBar.style.display = DisplayStyle.None;
+            _stage.Add(_qrBar);
+            _qrText = T(_qrBar, 16, 10, "", "r", 11.5f, Color.white, -0.13f);
+            _qrText.style.width = 240; _qrText.style.whiteSpace = WhiteSpace.Normal;
+            var qrCancel = Box(_qrBar, 0, 11, 64, 32); qrCancel.style.right = 11; qrCancel.style.left = StyleKeyword.Auto;
+            qrCancel.pickingMode = PickingMode.Position; Radius(qrCancel, 16); qrCancel.style.backgroundColor = White(0.18f);
+            CT(qrCancel, 0, 0, 64, 32, "취소", "m", 11.5f, Color.white, -0.12f);
+            Click(qrCancel, () => _sender?.ScanQr(false));
+
             // ── 카메라·마이크 (세로 18,479 · 356×234) ──
             _settings = Section(null, 356.35f, 234.17f);
             var card = Box(_settings, 0, 0, 356.35f, 234.17f, "glass"); Radius(card, 26.47f); card.style.backgroundColor = GlassBg; Border(card, 1, GlassLine);
@@ -141,7 +159,13 @@ namespace Touching.Phone.UI
             _host = Section(null, 356.35f, 73);
             var hc = Box(_host, 0, 0, 356.35f, 73, "glass"); Radius(hc, 26.47f); hc.style.backgroundColor = GlassBg; Border(hc, 1, GlassLine);
             T(_host, 20, 19.5f, "노트북 연결", "r", 12.31f, Ink2Alpha(0.95f), -0.148f);
+            T(_host, 96, 21, "눌러서 자리 바꾸기 · QR", "r", 9.5f, Dim, -0.11f);   // #178 · #119 Figma에 없음 (11/23 촬영용)
+            hc.pickingMode = PickingMode.Position;
+            Click(hc, ShowCamPicker);
             _hostSub = T(_host, 20, 41, "", "r", 11.36f, Dim, -0.136f);
+            // 오른쪽 상태 칩(약 x 247~) 밑으로 들어가지 않게 폭을 정하고, 넘치면 "…" (#178, 11/23 에디터)
+            _hostSub.style.width = 222; _hostSub.style.overflow = Overflow.Hidden;
+            _hostSub.style.whiteSpace = WhiteSpace.NoWrap; _hostSub.style.textOverflow = TextOverflow.Ellipsis;
             var hchip = Box(_host, 0, 21, -1, 30.54f); hchip.style.right = 18.85f; hchip.style.left = StyleKeyword.Auto;
             Radius(hchip, 15.27f); hchip.style.backgroundColor = GlassBg; Border(hchip, 1, GlassLine);
             hchip.style.flexDirection = FlexDirection.Row; hchip.style.alignItems = Align.Center;
@@ -205,9 +229,10 @@ namespace Touching.Phone.UI
                 Put(_nav, 18, 70, 1, _mainPage);
                 Put(_header, 18, 134, 1, _mainPage);
                 Put(_stage, 18, 197, 1, _mainPage);
-                Put(_settings, 18, 479 + PortGrow, 1, _mainPage);
-                Put(_consent, 18, 727 + PortGrow, 1, _mainPage);
-                Put(_host, 18, 842 + PortGrow, 1, _mainPage);
+                // #178 노트북 연결 칸을 카메라·마이크 칸 위로 (11/23 범관: 연결·자리 고르기가 먼저). 전체 높이는 그대로 (끝 915)
+                Put(_host, 18, 479 + PortGrow, 1, _mainPage);
+                Put(_settings, 18, 567 + PortGrow, 1, _mainPage);
+                Put(_consent, 18, 815 + PortGrow, 1, _mainPage);
                 Put(_cta, 16, 8, 1, _footer);
                 _cta.BringToFront();   // 흐림 위 (아래 메뉴와 겹치지 않음)
             }
@@ -296,7 +321,27 @@ namespace Touching.Phone.UI
             if (live) LayoutVideo();
 
             Host();
+            QrBar();
             Mic();
+        }
+
+        /// <summary>#119 QR 찾는 중이면 카메라 칸 아래에 안내 띠</summary>
+        void QrBar()
+        {
+            bool on = _sender != null && _sender.Scanning;
+            _qrBar.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!on) return;
+            _qrText.text = RtmwCoreMLRunner.CameraOff ? "카메라가 꺼져 있어요 · 아래 카메라 스위치를 켜 주세요" : _sender.QrMessage;
+        }
+
+        /// <summary>#119 QR로 노트북 찾기 시작 (카메라 자리 창의 버튼)</summary>
+        void StartQr()
+        {
+            ClosePicker();
+            if (_sender == null) return;
+            if (RtmwCoreMLRunner.CameraOff) { _runner?.SetCameraOn(true); PoseSender.Paused = false; }   // QR은 같은 카메라 화면에서 찾는다
+            _sender.ScanQr(true);
+            Host();
         }
 
         /// <summary>입력 레벨: 점 20개 + dB (실제 폰 마이크)</summary>
@@ -344,28 +389,112 @@ namespace Touching.Phone.UI
             _overlay.SetFromSensor(_runner.Points, _info[2], min, size, CameraPrepScreen.VisibleScore);
         }
 
+        // ───────────── #178 카메라 자리 고르기 (노트북 연결 칸을 누르면) ─────────────
+        VisualElement _picker;
+
+        void ShowCamPicker()
+        {
+            if (_sender == null || _screen == null) return;
+            ClosePicker();
+            _picker = new VisualElement();
+            Fill(_picker);
+            _screen.Add(_picker);
+            _picker.BringToFront();
+
+            var dim = new VisualElement { pickingMode = PickingMode.Position };   // 바깥을 누르면 닫기
+            Fill(dim);
+            dim.style.backgroundColor = Black(0.55f);
+            _picker.Add(dim);
+            Click(dim, ClosePicker);
+
+            // 줄 수 = PoseSender.MaxCam (#189: 4번은 카메라 수 실험의 오른앞 45°). 4줄이면 높이 330 → 가로 화면 393에도 들어감
+            const float w = 330, rowH = 54, gap = 8, top = 72;
+            const int n = PoseSender.MaxCam;
+            const float qrH = 46;   // #119 맨 아래 "QR로 노트북 찾기"
+            float h = top + n * rowH + (n - 1) * gap + 12 + qrH + 14;
+            var sheet = new VisualElement { pickingMode = PickingMode.Position };  // 창 안을 눌러도 닫히지 않게 (dim과 형제)
+            sheet.style.position = Position.Absolute;
+            sheet.style.width = w; sheet.style.height = h;
+            sheet.style.left = Length.Percent(50); sheet.style.marginLeft = -w / 2;
+            sheet.style.top = Length.Percent(50); sheet.style.marginTop = -h / 2;
+            sheet.style.backgroundColor = IsLight ? C(0xF6F3F4, 0.98f) : C(0x151515, 0.98f);
+            Radius(sheet, 26); Border(sheet, 1, GlassLine);
+            _picker.Add(sheet);
+
+            T(sheet, 22, 20, "내 카메라 자리", "m", 15.5f, Ink2, -0.18f);
+            T(sheet, 22, 44, "이 폰이 노트북에서 몇 번 카메라인지 골라 주세요", "r", 10.5f, Dim, -0.12f);
+            int cur = _sender.Cam;
+            for (int c = 1; c <= n; c++)
+            {
+                int cam = c;
+                bool on = cam == cur;
+                var row = Box(sheet, 14, top + (cam - 1) * (rowH + gap), w - 28, rowH);
+                row.pickingMode = PickingMode.Position;
+                Radius(row, 18);
+                row.style.backgroundColor = on ? Green : ChipBg;
+                Border(row, 1, on ? Green : ChipLine);
+                var fg = on ? Ink : Ink2;
+                T(row, 20, 15, cam.ToString(), "m", 17, fg, -0.2f);
+                T(row, 48, 17, PoseSender.CamName(cam), "r", 14.5f, fg, -0.17f);
+                if (on) T(row, w - 28 - 58, 19, "지금 자리", "r", 10.5f, Ink, -0.12f);
+                Click(row, () => { ClosePicker(); _sender.ChooseCam(cam); Host(); });
+            }
+
+            // #119 QR: 노트북 화면의 QR을 비추면 주소·확인 번호를 채우고 지금 고른 번호로 바로 연결
+            var qr = Box(sheet, 14, top + n * rowH + (n - 1) * gap + 12, w - 28, qrH);
+            qr.pickingMode = PickingMode.Position;
+            Radius(qr, 18); qr.style.backgroundColor = IsLight ? C(0x0E0F12) : C(0xF6ECF2);
+            CT(qr, 0, 0, w - 28, qrH, "QR로 노트북 찾기", "m", 13.5f, IsLight ? Color.white : Ink, -0.15f);
+            Click(qr, StartQr);
+        }
+
+        /// <summary>07 칸에 들어갈 짧은 거절 이유 (긴 문구는 개발자 화면의 Hello.Message)</summary>
+        static string ShortReject(Touching.Core.HelloResult r)
+        {
+            switch (r)
+            {
+                case Touching.Core.HelloResult.WrongCode: return "확인 번호가 달라요";
+                case Touching.Core.HelloResult.CamInUse: return "다른 폰이 쓰는 번호예요";
+                case Touching.Core.HelloResult.VersionMismatch: return "앱 버전이 달라요";
+                default: return "노트북이 거절함";
+            }
+        }
+
+        void ClosePicker()
+        {
+            _picker?.RemoveFromHierarchy();
+            _picker = null;
+        }
+
         void Host()
         {
             bool running = _sender != null && _sender.Running;
             var link = _sender != null ? _sender.Link : PoseSender.LinkState.Off;
             bool synced = link == PoseSender.LinkState.Joined && _sender.ClockSynced;
-            string cam = _sender != null ? $"카메라 {_sender.Cam}번" : "";
+            string cam = _sender != null ? $"카메라 {_sender.Cam}번 {PoseSender.CamName(_sender.Cam)}" : "";
             string paused = RtmwCoreMLRunner.CameraOff ? " · 카메라 꺼짐" : "";
-            if (!running)
+            if (_sender != null && _sender.Scanning)
+            {
+                _hostChip.text = "QR"; _hostChip.style.color = Ink2; _hostDot.style.backgroundColor = C(0x4AC8FF);
+                _hostSub.text = $"QR 찾는 중 · {cam}";
+            }
+            else if (!running)
             {
                 _hostChip.text = "대기"; _hostChip.style.color = Dim; _hostDot.style.backgroundColor = Dim;
-                _hostSub.text = "노트북에 아직 연결하지 않음";
+                _hostSub.text = _sender != null && _sender.LastError.StartsWith("노트북 주소")
+                    ? "노트북 주소 없음 · 눌러서 QR로 찾기"
+                    : $"{cam} · 아직 연결 안 함";
             }
             else if (link == PoseSender.LinkState.Rejected)
             {
                 // 결정 0012 인사 거절 (확인 번호·카메라 번호). 번호를 고쳐서 다시 시작해야 함
                 _hostChip.text = "거절"; _hostChip.style.color = C(0xFF4D6D); _hostDot.style.backgroundColor = C(0xFF4D6D);
-                _hostSub.text = _sender.RejectMessage;
+                _hostSub.text = ShortReject(_sender.RejectResult) + " · " + cam;
             }
             else if (link == PoseSender.LinkState.NotFound)
             {
                 _hostChip.text = "못 찾음"; _hostChip.style.color = Ink2; _hostDot.style.backgroundColor = C(0xFF9F43);
-                _hostSub.text = "노트북을 찾지 못함 · 같은 와이파이인지, 노트북 앱이 켜져 있는지 확인";
+                _hostSub.text = "노트북 못 찾음 · 와이파이·노트북 앱 확인";
             }
             else if (!synced)
             {

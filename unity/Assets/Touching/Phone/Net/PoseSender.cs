@@ -108,7 +108,39 @@ namespace Touching.Phone.Net
         public LinkState Link => _running ? (LinkState)_link : LinkState.Off;
         /// <summary>거절됐을 때 화면에 보여 줄 말 (Core의 Hello.Message, 가짜 폰과 같은 말)</summary>
         public string RejectMessage => Hello.Message((HelloResult)_rejected);
+        /// <summary>거절 이유 (07 칸처럼 좁은 곳에 짧게 쓸 때)</summary>
+        public HelloResult RejectResult => (HelloResult)_rejected;
         public string ConfirmCode => _code ?? "";
+        /// <summary>마지막 오류 (주소 형식 등, 화면 표시용)</summary>
+        public string LastError => _lastError;
+
+        /// <summary>
+        /// 고를 수 있는 카메라 번호 1~MaxCam. 1~3은 기본 배치(결정 0009), 4는 카메라 수 실험의 오른앞 45° (#189,
+        /// docs/experiments/2026-11-26-camera-count.md). 노트북(엔진·녹화)은 1~7번까지 받는다.
+        /// 5번(왼앞)이 필요하면 MaxCam을 5로 올리고 CamName에 5 => "왼쪽 앞"을 더한다
+        /// </summary>
+        public const int MaxCam = 4;
+
+        /// <summary>카메라 번호 → 자리 이름 (1 정면 · 2 왼쪽 뒤 · 3 오른쪽 뒤 · 4 오른쪽 앞)</summary>
+        public static string CamName(int cam) => cam switch
+        {
+            1 => "정면", 2 => "왼쪽 뒤", 3 => "오른쪽 뒤", 4 => "오른쪽 앞", _ => "",
+        };
+
+        /// <summary>
+        /// #178 사용자 화면(07)에서 카메라 자리 고르기: 저장하고, 노트북 주소가 있으면 바로 인사부터 (다시) 시작.
+        /// 노트북 주소·확인 번호는 개발자 화면에서 넣어 둔 값(폰에 저장됨)을 쓴다. 반환 = 연결을 시작했는지
+        /// </summary>
+        public bool ChooseCam(int cam)
+        {
+            if (cam < 1 || cam > MaxCam) return false;
+            _cam = cam;
+            PlayerPrefs.SetInt("touching.cam", cam);
+            PlayerPrefs.Save();
+            if (!IPAddress.TryParse(Host, out _)) { Stop(); _lastError = "노트북 주소가 없어요"; return false; }
+            Begin();                                   // Begin이 먼저 Stop → 새 번호로 다시 인사
+            return _running;
+        }
 
         // #119 QR 읽기 (Swift RtmwQr: 카메라 화면에서 Vision으로 찾음)
 #if UNITY_IOS && !UNITY_EDITOR
@@ -120,6 +152,8 @@ namespace Touching.Phone.Net
         string _qrMsg = "";
         /// <summary>QR을 찾는 중인지 (개발자 화면 표시용)</summary>
         public bool Scanning => _scanning;
+        /// <summary>QR 안내 문구 (찾는 중 · 다른 QR · 읽음 · 틀린 형식). 07 화면에도 쓴다</summary>
+        public string QrMessage => _qrMsg;
 
         /// <summary>QR 찾기 켜기·끄기. 찾으면 주소·확인 번호(·카메라 번호)를 채우고 바로 보내기 시작</summary>
         public void ScanQr(bool on)
@@ -348,7 +382,7 @@ namespace Touching.Phone.Net
             if (result == HelloResult.Ok)
             {
                 _session = session;
-                if (cam >= 1 && cam <= 3) _cam = cam;   // 노트북이 확정한 번호
+                if (cam >= 1 && cam <= MaxCam) _cam = cam;   // 노트북이 확정한 번호
                 _link = (int)LinkState.Joined;
                 Debug.Log($"[PoseSender] 인사 승인 · 카메라 {_cam} · 세션 {session}");
             }
@@ -424,12 +458,12 @@ namespace Touching.Phone.Net
             GUI.Label(new Rect(x, y + 74, 230, 60), "확인 번호", label);
             _code = GUI.TextField(new Rect(x + 230, y + 74, 200, 64), _code, 9, field);
             GUI.Label(new Rect(x + 450, y + 74, w - 450, 60), "노트북 화면의 4자리", label);
-            for (int c = 1; c <= 3; c++)
+            for (int c = 1; c <= MaxCam; c++)
             {
-                string name = c == 1 ? "1 정면" : c == 2 ? "2 왼쪽 뒤" : "3 오른쪽 뒤";
+                string name = c + " " + CamName(c).Replace("쪽 ", "");    // 1 정면 · 2 왼뒤 · 3 오른뒤 · 4 오른앞 (한 줄에 들어가게)
                 var s = new GUIStyle(btn);
                 if (_cam == c) s.normal.textColor = Color.green;
-                if (GUI.Button(new Rect(x + (c - 1) * (w / 3), y + 148, w / 3 - 8, 70), name, s)) _cam = c;
+                if (GUI.Button(new Rect(x + (c - 1) * (w / MaxCam), y + 148, w / MaxCam - 8, 70), name, s)) _cam = c;
             }
             GUI.enabled = true;
             var qrBtn = new GUIStyle(btn);

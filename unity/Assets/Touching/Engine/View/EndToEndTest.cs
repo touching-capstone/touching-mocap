@@ -2,6 +2,7 @@
 //
 // 장면을 고치지 않고, 캐릭터 2개(내 것 · 상대 것)가 있는 화면 위에 단추 3개를 띄운다.
 //   [진짜 3D (폰 3대)]  내 캐릭터를 PhoneMocap으로 움직인다 (가짜 동작은 꺼진다)
+//   [녹화 재생]         폰이 없을 때: 폰 3대 녹화(.tmr)를 수신기에 다시 틀어 같은 3D 계산을 돌린다. 화면에 "녹화 재생"이라고 표시됨
 //   [영상 춤]           내 캐릭터를 영상에서 뽑은 춤으로 움직인다 (폰이 없는 쪽 노트북용. 화면에 "영상에서 뽑은 춤"이라고 표시됨)
 //   [돌려 보기 2칸]     화면을 반으로 나눠 왼쪽 = 내 캐릭터, 오른쪽 = 상대 캐릭터. 칸마다 따로 돌리고 확대한다
 // 내 캐릭터의 자세를 상대에게 보내는 것은 C의 LiveKit 코드가 한다 (내 캐릭터가 움직이면 그대로 나간다).
@@ -11,6 +12,7 @@
 //   - 통로 확인 빌드(Touching > 빌드 > 시험용 (통로 확인)): 자동으로 켜진다. 주간 빌드에는 들어가지 않는다
 // "내 캐릭터" = FakePoseSource가 움직이던 캐릭터. 없으면 왼쪽(x가 작은) 캐릭터.
 // 빌드한 앱에서는 보정 파일·춤 파일을 Application.persistentDataPath/data/ 아래에서 찾는다.
+using System.IO;
 using Touching.Remote;
 using Touching.Sources;
 using Touching.Triangulate;
@@ -22,6 +24,9 @@ namespace Touching.View
     {
         [Tooltip("화면 오른쪽 위에 단추를 보여 준다")]
         public bool showOnScreen = true;
+
+        [Tooltip("녹화 재생에 쓸 파일(.tmr, 저장소 맨 위 기준 경로도 됨). 비우면 data/recordings/ 에서 고른다 (이름에 dance가 있고 fast가 없는 것 먼저)")]
+        public string replayFile = "";
 
         [Header("상태 (읽기 전용)")]
         public string source = "가짜 동작";
@@ -64,7 +69,22 @@ namespace Touching.View
             if (mine != null) mocap.target = mine;
             mocap.enabled = true;
             StopFake();
-            source = "진짜 3D (폰 3대)";
+            var rx = mocap.GetComponent<PhoneReceiverView>();
+            bool replay = rx != null && rx.Receiver != null && rx.Receiver.Replaying;
+            source = replay ? "녹화 재생 (폰이 아니라 녹화 파일) · " + Path.GetFileName(rx.Receiver.ReplayPath) : "진짜 3D (폰 3대)";
+        }
+
+        /// <summary>폰 없이: 폰 3대 녹화(.tmr)를 수신기에 다시 틀고, 그 데이터로 내 캐릭터를 움직인다 (3D 계산은 실시간과 같은 코드)</summary>
+        public void UseReplay()
+        {
+            var view = FindFirstObjectByType<PhoneReceiverView>();
+            if (view == null) view = new GameObject("폰 수신기 (녹화 재생)").AddComponent<PhoneReceiverView>();
+            if (!view.StartReplay(replayFile))
+            {
+                source = "녹화를 틀지 못함 (data/recordings/ 에 .tmr이 있는지 확인)";
+                return;
+            }
+            UseMocap();
         }
 
         /// <summary>내 캐릭터를 영상에서 뽑은 춤으로 움직인다</summary>
@@ -136,17 +156,18 @@ namespace Touching.View
                 buttonStyle = new GUIStyle(GUI.skin.button) { fontSize = 13 };
                 labelStyle = new GUIStyle(GUI.skin.label) { fontSize = 12, alignment = TextAnchor.UpperRight, wordWrap = true };
             }
-            const float w = 150f, h = 28f, gap = 6f;
-            float x = Screen.width - (w + gap) * 3f - 4f, y = 8f;
+            const float w = 130f, h = 28f, gap = 6f;
+            float x = Screen.width - (w + gap) * 4f - 4f, y = 8f;
             if (GUI.Button(new Rect(x, y, w, h), "진짜 3D (폰 3대)", buttonStyle)) UseMocap();
-            if (GUI.Button(new Rect(x + (w + gap), y, w, h), "영상 춤", buttonStyle)) UseDance();
-            if (GUI.Button(new Rect(x + (w + gap) * 2f, y, w, h), split ? "한 화면으로" : "돌려 보기 2칸", buttonStyle)) ToggleSplit();
+            if (GUI.Button(new Rect(x + (w + gap), y, w, h), "녹화 재생", buttonStyle)) UseReplay();
+            if (GUI.Button(new Rect(x + (w + gap) * 2f, y, w, h), "영상 춤", buttonStyle)) UseDance();
+            if (GUI.Button(new Rect(x + (w + gap) * 3f, y, w, h), split ? "한 화면으로" : "돌려 보기 2칸", buttonStyle)) ToggleSplit();
 
             string line = "내 캐릭터: " + source;
             if (mocap != null && mocap.enabled)
                 line += string.Format(" · {0} · 카메라 {1}대 · {2:0}fps", mocap.status, mocap.cameras, mocap.fps);
             else if (dance != null) line += " · " + dance.status;
-            GUI.Label(new Rect(x, y + h + 4f, (w + gap) * 3f - gap, 40f), line, labelStyle);
+            GUI.Label(new Rect(x, y + h + 4f, (w + gap) * 4f - gap, 40f), line, labelStyle);
         }
     }
 

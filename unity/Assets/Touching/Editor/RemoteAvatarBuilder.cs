@@ -233,6 +233,86 @@ namespace Touching.EditorTools
             Debug.Log("[Touching] 3D 무대 시험: 색 = 나, 회색 = 상대(가짜 동작). 드래그 = 회전 · 휠/두 손가락 스크롤 = 확대. 위 단추로 진짜 3D · 영상 춤 · 겹쳐/나란히/내 동작만");
         }
 
+        // 실험 녹화 화면 (11/26 카메라 수 실험 · 데모 영상): 3D 무대 + 폰 3대 영상(없으면 2D 관절) + 회차 · 녹화 단추 + 숫자 줄
+        // Play를 시작한 뒤에 만든다 → 장면 파일에 남지 않는다. Sandbox_B에서 쓰는 것을 권한다 (Desktop 장면이면 앱 화면을 가린다)
+        const string ExperimentPref = "Touching.PlayExperimentScreen";
+
+        [MenuItem("Touching/엔진/실험 녹화 화면 (Play 시작)", priority = 107)]
+        public static void PlayExperimentScreen()
+        {
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(StagePath) == null) BuildLessonStage();
+            if (EditorApplication.isPlaying) { SpawnExperimentScreen(); return; }
+            SessionState.SetBool(ExperimentPref, true);
+            EditorApplication.isPlaying = true;
+        }
+
+        [InitializeOnLoadMethod]
+        static void HookExperimentScreen()
+        {
+            EditorApplication.playModeStateChanged += state =>
+            {
+                if (state != PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(ExperimentPref, false)) return;
+                SessionState.SetBool(ExperimentPref, false);
+                SpawnExperimentScreen();
+            };
+        }
+
+        static void SpawnExperimentScreen()
+        {
+            if (Object.FindFirstObjectByType<Touching.View.ExperimentScreen>() != null) return;
+            var stage = Object.FindFirstObjectByType<Touching.View.LessonStage>();
+            if (stage == null)
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(StagePath);
+                if (prefab == null) { Debug.LogError($"[Touching] 프리팹이 없습니다: {StagePath}"); return; }
+                var go = Object.Instantiate(prefab, new Vector3(100f, 0f, 0f), Quaternion.identity);
+                go.name = "LessonStage (실험 화면)";
+                stage = go.GetComponent<Touching.View.LessonStage>();
+            }
+            var screen = new GameObject("실험 녹화 화면 (ExperimentScreen)").AddComponent<Touching.View.ExperimentScreen>();
+            screen.stage = stage;
+            Debug.Log("[Touching] 실험 녹화 화면: 위 줄 = 회차 · 동작 · 녹화, 오른쪽 = 폰 3대 영상(없으면 2D 관절), Tab = 단추 숨기기. 녹화 이름 = <회차>_<동작>");
+        }
+
+        // 카메라 수 비교 재생: 무대 3개(1대 · 2대 · 3대 캐릭터) + 정면 영상. 데이터 = tools/compare_video.py <회차> <동작> --export
+        const string ComparePref = "Touching.PlayCompareScreen";
+
+        [MenuItem("Touching/엔진/비교 재생 화면 (Play 시작)", priority = 108)]
+        public static void PlayCompareScreen()
+        {
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(StagePath) == null) BuildLessonStage();
+            if (EditorApplication.isPlaying) { SpawnCompareScreen(); return; }
+            SessionState.SetBool(ComparePref, true);
+            EditorApplication.isPlaying = true;
+        }
+
+        [InitializeOnLoadMethod]
+        static void HookCompareScreen()
+        {
+            EditorApplication.playModeStateChanged += state =>
+            {
+                if (state != PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(ComparePref, false)) return;
+                SessionState.SetBool(ComparePref, false);
+                SpawnCompareScreen();
+            };
+        }
+
+        static void SpawnCompareScreen()
+        {
+            if (Object.FindFirstObjectByType<Touching.View.CompareScreen>() != null) return;
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(StagePath);
+            if (prefab == null) { Debug.LogError($"[Touching] 프리팹이 없습니다: {StagePath}"); return; }
+            var screen = new GameObject("비교 재생 화면 (CompareScreen)").AddComponent<Touching.View.CompareScreen>();
+            for (int k = 1; k <= Touching.View.CompareScreen.MaxTracks; k++)
+            {
+                // 무대끼리 멀리 떨어뜨린다 (서로 카메라에 안 보이게). 캐릭터 위치는 Play 전에 정해져야 해서 만들 때 놓는다
+                var go = Object.Instantiate(prefab, new Vector3(200f + k * 40f, 0f, 0f), Quaternion.identity);
+                go.name = $"LessonStage (비교 {k}대)";
+                screen.stages[k] = go.GetComponent<Touching.View.LessonStage>();
+            }
+            Debug.Log("[Touching] 비교 재생: 가장 최근 data/results/compare/<회차>_<동작>. Space 멈춤 · R 처음부터 · S mp4용 저장");
+        }
+
         static void SpawnDanceClipPlayer()
         {
             foreach (var old in Object.FindObjectsByType<Touching.Sources.DanceClipPlayer>(FindObjectsSortMode.None))

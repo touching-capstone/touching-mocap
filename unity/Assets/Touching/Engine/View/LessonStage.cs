@@ -13,13 +13,25 @@
 //   4) LiveKit: 보낼 자세 = stage.myAvatar (LiveKitConnectionTest의 myAvatar 자리), 받은 자세 = stage.peerAvatar.TryPush(bytes, length)
 //      상대 캐릭터는 자세가 오는 동안에만 보인다 (끊기면 숨는다)
 //   5) 내 캐릭터를 움직이는 것:  stage.UseMocap() = 폰 3대 실시간 3D · stage.UseDance() = 영상에서 뽑은 춤 · stage.UseNothing()
+//      폰이 없을 때:  stage.UseReplay() = 폰 3대 녹화(.tmr)를 다시 틀어 같은 3D 계산을 돌린다 (status에 "녹화 재생"이라고 나온다). 끝내기 = UseMocap()
+//      화면에 단추가 생기기 전까지는 F8(또는 Option/Alt + P)로 켜고 끈다 (devKeys)
 //   6) 보기·색:  stage.SetView(LessonStage.View.Overlay) · stage.SetRole(강사인가)
 //   7) 돌려 보기 단추를 따로 둘 때:  stage.Orbit.Rotate(dx, dy) · Zoom(steps) · ResetView()
+//   8) 멈춤 · 되감기 · 느리게 (#166, 나와 상대를 같이 움직인다. 최근 30초):
+//        stage.Pause() · stage.Play(속도 = 1, 느리게 = 0.5) · stage.Rewind(초) · stage.Forward(초) · stage.SeekBehind(초) · stage.GoLive()
+//        조작 막대에 보여 줄 값: stage.IsLive · IsPaused · PlaySpeed · Behind(지금 몇 초 전을 보는가) · HistorySeconds(되감을 수 있는 길이)
+//      돌려 보는 동안에도 상대에게는 내 실시간 자세가 그대로 간다 (내 화면만 멈춘다)
+//   9) 가리키기 (#46):  3D 칸을 눌렀을 때 stage.PickJoint(화면 좌표, out 상대 것인가, out 관절) → stage.Point(상대 것인가, 관절) · stage.ClearPoint()
+//  10) 상대 화면도 같이 멈추고 같은 관절을 보이게 (레슨 신호, 결정 0020 · #70) — 강사 쪽만 보낸다:
+//        보내기:  if (stage.PollSignal(signal)) { LessonSignalCodec.Encode(signal, buf); room.LocalParticipant.PublishData(buf, reliable: true, topic: "lesson"); }   // 매 프레임 불러도 된다 (바뀔 때 + 0.5초마다만 true)
+//        받기:    if (LessonSignalCodec.TryDecode(data, data.Length, signal)) stage.ApplySignal(signal);   // DataReceived는 다른 스레드일 수 있다 → 메인 스레드(Update)에서 부른다
 // 프리팹은 손으로 고치지 않고 메뉴 Touching > 엔진 > 3D 무대 프리팹 다시 만들기 로 만든다.
+using Touching.Core;
 using Touching.Remote;
 using Touching.Sources;
 using Touching.Triangulate;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Touching.View
 {
@@ -37,7 +49,11 @@ namespace Touching.View
         [Header("보기")]
         public View view = View.Overlay;
         [Tooltip("나란히 보기에서 두 캐릭터 사이 거리(m)")]
-        public float sideGap = 1.3f;
+        public float sideGap = 1.8f;
+        [Tooltip("나란히 보기로 바꿀 때 카메라가 물러나는 비율 (두 캐릭터가 팔을 벌려도 칸에 들어오게)")]
+        public float sideZoomOut = 1.35f;
+        [Tooltip("겹쳐 · 나란히 보기에서 두 캐릭터를 제자리에 둔다 (걸어서 움직인 만큼은 반영하지 않음). 나와 상대의 좌표 원점이 달라도 자세를 겹쳐 비교할 수 있다. 내 동작만 보기는 실제 이동을 그대로 보여 준다")]
+        public bool keepInPlace = true;
         public Camera viewCamera;
         [Tooltip("카메라가 따라가는 점 (자동으로 움직인다)")]
         public Transform focus;
@@ -64,9 +80,15 @@ namespace Touching.View
         public Source startWith = Source.None;
         [Tooltip("영상 춤 파일(CSV). 비우면 data/video3d/ 에서 가장 최근 것")]
         public string danceFile = "";
+        [Tooltip("녹화 재생에 쓸 파일(.tmr). 비우면 녹화 폴더에서 고른다 (이름에 dance가 있고 fast가 없는 것 먼저)")]
+        public string replayFile = "";
+        [Tooltip("개발 키: F8 또는 Option/Alt + P = 녹화 재생 켜기·끄기 (화면에 단추가 생기기 전까지)")]
+        public bool devKeys = true;
 
         [Header("상태 (읽기 전용)")]
         public string status = "대기";
+        [Tooltip("자세한 상태 (보정 파일 이름 · fps 등, 개발용). 화면에는 status를 쓴다")]
+        public string statusDetail = "대기";
 
         /// <summary>3D 칸 그림</summary>
         public RenderTexture Texture => texture;
@@ -74,10 +96,407 @@ namespace Touching.View
         public Source Current => current;
         /// <summary>상대 캐릭터가 지금 보이는가 (자세가 오고 있고, 내 동작만 보기가 아님)</summary>
         public bool PeerVisible => peerShown;
+        /// <summary>지금 폰이 아니라 녹화 파일을 틀고 있는가</summary>
+        public bool Replaying
+        {
+            get { var rx = Receiver(); return rx != null && rx.Receiver != null && rx.Receiver.Replaying; }
+        }
         /// <summary>폰 3대 계산 (UseMocap 뒤에만 있다). 카메라 수·fps·상태 문구를 화면에 보여 줄 때</summary>
         public PhoneMocap Mocap => mocap;
         /// <summary>영상 춤 재생기 (UseDance 뒤에만 있다). 멈춤·이동(Seek)을 화면에서 부를 때</summary>
         public DanceClipPlayer Dance => dance;
+
+        // ───────────────────────── 멈춤 · 되감기 · 느리게 (#166) ─────────────────────────
+
+        /// <summary>실시간을 보는 중인가 (false = 기록을 돌려 보는 중)</summary>
+        public bool IsLive => myAvatar == null || myAvatar.IsLive;
+        public bool IsPaused => myAvatar != null && myAvatar.IsPaused;
+        /// <summary>돌려 보는 속도 (1 = 그대로, 0.5 = 느리게)</summary>
+        public float PlaySpeed => myAvatar != null ? myAvatar.Speed : 1f;
+        /// <summary>지금 몇 초 전을 보고 있는가 (실시간이면 0)</summary>
+        public float Behind => myAvatar != null ? myAvatar.Behind : 0f;
+        /// <summary>되감을 수 있는 길이 (초)</summary>
+        public float HistorySeconds => myAvatar != null ? myAvatar.HistorySeconds : 0f;
+
+        /// <summary>나와 상대를 지금 자세로 멈춘다. 내 자세 기록이 없으면 false</summary>
+        public bool Pause()
+        {
+            if (myAvatar == null || !myAvatar.Pause()) return false;
+            if (peerAvatar != null) { peerAvatar.Pause(); peerAvatar.SeekBehind(myAvatar.Behind); }
+            return true;
+        }
+
+        /// <summary>돌려 보는 자리에서 재생한다 (1 = 그대로, 0.5 = 느리게). 실시간에서 부르면 지금부터 그 속도로 본다. 가장 새 기록을 따라잡으면 실시간으로 돌아간다</summary>
+        public bool Play(float speed = 1f)
+        {
+            if (myAvatar == null || !myAvatar.Play(speed)) return false;
+            if (peerAvatar != null) peerAvatar.Play(speed);
+            return true;
+        }
+
+        /// <summary>seconds초 앞으로 되감는다 (멈춤 · 재생 상태는 그대로)</summary>
+        public bool Rewind(float seconds) => SeekBehind(Behind + seconds);
+
+        /// <summary>seconds초 뒤로 간다. 가장 새 기록을 넘으면 실시간으로 돌아간다</summary>
+        public bool Forward(float seconds)
+        {
+            if (IsLive) return true;
+            if (Behind - seconds <= 0.01f) { GoLive(); return true; }
+            return SeekBehind(Behind - seconds);
+        }
+
+        /// <summary>가장 새 기록에서 seconds초 앞을 본다 (조작 막대를 끌 때)</summary>
+        public bool SeekBehind(float seconds)
+        {
+            if (myAvatar == null || !myAvatar.SeekBehind(seconds)) return false;
+            if (peerAvatar != null) peerAvatar.SeekBehind(myAvatar.Behind);
+            return true;
+        }
+
+        /// <summary>실시간으로 돌아간다</summary>
+        public void GoLive()
+        {
+            if (myAvatar != null) myAvatar.GoLive();
+            if (peerAvatar != null) peerAvatar.GoLive();
+        }
+
+        // ───────────────────────── 가리키기 (#46) ─────────────────────────
+
+        [Header("가리키기")]
+        [Tooltip("가리킨 관절에 띄우는 표시의 색")]
+        public Color pointColor = new Color32(0x3A, 0x63, 0xFF, 0xFF);   // WEIV 파랑
+        [Tooltip("표시 크기(m)")]
+        public float pointSize = 0.13f;
+        [Tooltip("누른 자리에서 이 거리(픽셀) 안에 있는 관절만 고른다")]
+        public float pickRadiusPx = 45f;
+
+        public bool IsPointing => pointing;
+        /// <summary>가리키는 캐릭터가 상대 것인가 (false = 내 것)</summary>
+        public bool PointOnPeer => pointOnPeer;
+        /// <summary>가리키는 관절 (Joints17 번호)</summary>
+        public int PointJoint => pointJoint;
+
+        /// <summary>관절 하나를 가리킨다 (표시가 그 관절을 따라다닌다). onPeer = 상대 캐릭터의 관절인가</summary>
+        public void Point(bool onPeer, int joint)
+        {
+            if (joint < 0 || joint >= Joints17.Count) return;
+            pointing = true; pointOnPeer = onPeer; pointJoint = joint;
+        }
+
+        public void ClearPoint() => pointing = false;
+
+        /// <summary>
+        /// 3D 칸의 이 자리(화면 좌표: 픽셀, 왼쪽 아래 0,0)에서 가장 가까운 관절을 찾는다. pickRadiusPx 안에 없으면 false.
+        /// 드래그(돌려 보기)와 구분은 부르는 쪽이 한다 — 누른 자리에서 거의 안 움직이고 뗐을 때만 부른다
+        /// </summary>
+        public bool PickJoint(Vector2 screenPos, out bool onPeer, out int joint) => PickJoint(screenPos, out onPeer, out joint, false, false);
+
+        /// <summary>peerOnly / mineOnly = 그 캐릭터의 관절만 찾는다 (핀 잡기: 겹쳐 보기에서 다른 캐릭터 관절이 위에 겹쳐 있어도 수강생 것을 잡게)</summary>
+        public bool PickJoint(Vector2 screenPos, out bool onPeer, out int joint, bool peerOnly, bool mineOnly)
+        {
+            onPeer = false; joint = -1;
+            if (viewCamera == null) return false;
+            Rect vp = orbit != null ? orbit.viewport : new Rect(0f, 0f, 1f, 1f);
+            float pw = vp.width * Screen.width, ph = vp.height * Screen.height;
+            if (pw <= 0f || ph <= 0f) return false;
+            Vector2 p = new Vector2(screenPos.x - vp.x * Screen.width, screenPos.y - vp.y * Screen.height);   // 칸 안의 픽셀
+            float best = pickRadiusPx * pickRadiusPx;
+            for (int who = 0; who < 2; who++)
+            {
+                if (who == 1 && !peerShown) continue;
+                if (who == 0 && peerOnly) continue;
+                if (who == 1 && mineOnly) continue;
+                for (int j = 0; j < Joints17.Count; j++)
+                {
+                    if (!JointPosition(who == 1, j, out Vector3 w)) continue;
+                    Vector3 v = viewCamera.WorldToViewportPoint(w);
+                    if (v.z <= 0f) continue;
+                    float d = (new Vector2(v.x * pw, v.y * ph) - p).sqrMagnitude;
+                    if (d < best) { best = d; onPeer = who == 1; joint = j; }
+                }
+            }
+            return joint >= 0;
+        }
+
+        // ───── 핀: 관절을 잡아 끌어 자세 잡아 주기 (결정 0023, 12/4) ─────
+        // 체크포인트를 멈춘 채로 수강생 캐릭터의 팔꿈치 · 손목 · 무릎 · 발목을 잡아 끈다 → Record.MovePinToward.
+        // 강사 = 상대 캐릭터를, 수강생 = 내 캐릭터를 잡는다 (핀은 언제나 수강생 몸, 12/4 노트북 2대 시험 뒤 수강생도 끌 수 있게)
+        // 리타게팅은 뼈 "방향"만 캐릭터에 옮기므로, 부모 관절 → 마우스 자리의 방향을 데이터 좌표로 바꿔 넘기면 뼈 길이는 그대로 팔이 따라 움직인다.
+        // 마우스 자리 = 잡은 관절을 지나고 카메라를 마주 보는 평면 위의 점. 돌려 보기와 구분은 부르는 쪽이 (BeginPinDrag가 true면 그동안 돌려 보기를 끈다)
+        int pinJoint = -1;
+        float pinNextMove;
+        [Tooltip("관절을 끄는 동안 핀을 고치는 간격 (초). 고칠 때마다 상대에게 보내고 파일에 남긴다")]
+        public float pinDragInterval = 0.05f;
+
+        /// <summary>지금 관절을 잡을 수 있나: 체크포인트 보는 중 · 멈춤 (강사는 수강생 캐릭터가 보일 때)</summary>
+        public bool CanGrabPin => record != null && record.IsViewing && !record.Playing && (!record.teacher || peerShown);
+        /// <summary>수강생 캐릭터가 상대 것인가 (강사 화면 = 상대, 수강생 화면 = 나)</summary>
+        bool StudentIsPeer => record != null && record.teacher;
+        RemoteAvatar StudentAvatar => StudentIsPeer ? peerAvatar : myAvatar;
+        public bool PinDragging => pinJoint >= 0;
+        public int PinJoint => pinJoint;
+
+        /// <summary>이 자리(화면 픽셀, 왼쪽 아래 0,0)에 수강생 캐릭터의 옮길 수 있는 관절이 있으면 잡는다</summary>
+        public bool BeginPinDrag(Vector2 screenPos)
+        {
+            pinJoint = -1;
+            if (!CanGrabPin || !PickJoint(screenPos, out bool onPeer, out int joint, StudentIsPeer, !StudentIsPeer) || onPeer != StudentIsPeer || !Pin.Movable(joint)) return false;
+            pinJoint = joint;
+            pinNextMove = 0f;
+            return true;
+        }
+
+        /// <summary>잡은 관절을 이 자리 쪽으로 (끄는 동안 매 프레임 불러도 된다)</summary>
+        public void DragPin(Vector2 screenPos) => MovePinTo(screenPos, false);
+
+        /// <summary>놓기: 마지막 자리로 고치고 놓는다</summary>
+        public void EndPinDrag(Vector2 screenPos) { MovePinTo(screenPos, true); pinJoint = -1; }
+
+        public void CancelPinDrag() => pinJoint = -1;
+
+        void MovePinTo(Vector2 screenPos, bool final)
+        {
+            if (pinJoint < 0 || viewCamera == null || StudentAvatar == null) return;
+            if (!CanGrabPin) { pinJoint = -1; return; }
+            if (!final && Time.unscaledTime < pinNextMove) return;
+            pinNextMove = Time.unscaledTime + pinDragInterval;
+            int parent = Joints17.Parent[pinJoint];
+            bool sp = StudentIsPeer;
+            if (!JointPosition(sp, parent, out Vector3 p) || !JointPosition(sp, pinJoint, out Vector3 j)) return;
+            Rect vp = orbit != null ? orbit.viewport : new Rect(0f, 0f, 1f, 1f);
+            float pw = vp.width * Screen.width, ph = vp.height * Screen.height;
+            if (pw <= 0f || ph <= 0f) return;
+            var ray = viewCamera.ViewportPointToRay(new Vector3((screenPos.x - vp.x * Screen.width) / pw, (screenPos.y - vp.y * Screen.height) / ph, 0f));
+            var plane = new Plane(-viewCamera.transform.forward, j);
+            if (!plane.Raycast(ray, out float t)) return;
+            Vector3 target = ray.GetPoint(t);
+
+            // 손목 · 발목을 잡으면 팔 · 다리 전체가 따라간다 (뼈 두 개 IK): 끝이 마우스 자리에 오도록 팔꿈치 · 무릎 자리를 푼다.
+            // 12/4 노트북 2대 시험: 손목만 돌면 팔꿈치가 그대로라 "들어 올리기"가 안 됐다
+            bool end = pinJoint == Joints17.LWrist || pinJoint == Joints17.RWrist || pinJoint == Joints17.LAnkle || pinJoint == Joints17.RAnkle;
+            int root = Joints17.Parent[parent];
+            if (end && JointPosition(sp, root, out Vector3 s) && SolveTwoBone(s, p, j, target, out Vector3 mid, out Vector3 tip))
+            {
+                record.MovePinToward(parent, ToData(mid - s));
+                record.MovePinToward(pinJoint, ToData(tip - mid));
+                return;
+            }
+            Vector3 dir = target - p;
+            if (dir.sqrMagnitude < 1e-6f) return;
+            record.MovePinToward(pinJoint, ToData(dir));
+        }
+
+        // 화면(월드) 방향 → 데이터 방향: 데이터는 오른손 좌표계 (Unity z 반대), 거울 모드면 캐릭터가 좌우를 뒤집어 보인다
+        Vector3 ToData(Vector3 dir)
+        {
+            var data = new Vector3(dir.x, dir.y, -dir.z);
+            var who = StudentAvatar;
+            if (who != null && who.mirror) data.x = -data.x;
+            return data;
+        }
+
+        /// <summary>
+        /// 뼈 두 개(뿌리 s → 가운데 m → 끝 e)의 끝을 target에 놓는 가운데 자리. 뼈 길이는 그대로, 굽는 쪽은 지금 굽은 쪽.
+        /// 닿지 않으면 그 방향으로 쭉 편다. 쭉 펴져 있어 굽는 쪽을 모르면 카메라 쪽으로 굽힌다
+        /// </summary>
+        bool SolveTwoBone(Vector3 s, Vector3 m, Vector3 e, Vector3 target, out Vector3 mid, out Vector3 tip)
+        {
+            mid = m; tip = e;
+            float a = (m - s).magnitude, b = (e - m).magnitude;
+            Vector3 st = target - s;
+            float d = st.magnitude;
+            if (a < 1e-4f || b < 1e-4f || d < 1e-4f) return false;
+            Vector3 dirT = st / d;
+            d = Mathf.Clamp(d, Mathf.Abs(a - b) + 1e-3f, a + b - 1e-4f);
+            Vector3 bend = Vector3.ProjectOnPlane(m - s, dirT);
+            if (bend.sqrMagnitude < 1e-6f) bend = Vector3.ProjectOnPlane(viewCamera != null ? -viewCamera.transform.forward : Vector3.forward, dirT);
+            if (bend.sqrMagnitude < 1e-6f) return false;
+            bend.Normalize();
+            float along = (a * a - b * b + d * d) / (2f * d);
+            float h = Mathf.Sqrt(Mathf.Max(0f, a * a - along * along));
+            mid = s + dirT * along + bend * h;
+            tip = s + dirT * d;
+            return true;
+        }
+
+        /// <summary>캐릭터의 그 관절이 지금 있는 자리 (월드). 캐릭터가 Humanoid가 아니면 false</summary>
+        public bool JointPosition(bool onPeer, int joint, out Vector3 world)
+        {
+            world = default;
+            var bones = onPeer ? peerBones : myBones;
+            var avatar = onPeer ? peerAvatar : myAvatar;
+            if (bones == null || avatar == null || joint < 0 || joint >= Joints17.Count) return false;
+            var t = bones[avatar.mirror ? Joints17.MirrorOf[joint] : joint];   // 거울 모드면 자료의 왼쪽이 캐릭터의 오른쪽 뼈로 들어간다
+            if (t == null) return false;
+            world = t.position;
+            if (joint == Joints17.TopHead) world += t.up * 0.12f;             // 머리 꼭대기 뼈는 없다 → 머리 뼈에서 조금 위
+            return true;
+        }
+
+        static readonly HumanBodyBones[] BoneOf =
+        {
+            HumanBodyBones.Hips, HumanBodyBones.Spine, HumanBodyBones.Neck, HumanBodyBones.Head, HumanBodyBones.Head,
+            HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand,
+            HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand,
+            HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot,
+            HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot,
+        };
+
+        static Transform[] Bones(RemoteAvatar avatar)
+        {
+            if (avatar == null || avatar.character == null) return null;
+            var anim = avatar.character.GetComponent<Animator>();
+            if (anim == null || !anim.isHuman) return null;
+            var b = new Transform[Joints17.Count];
+            for (int j = 0; j < b.Length; j++) b[j] = anim.GetBoneTransform(BoneOf[j]);
+            if (b[Joints17.CenterShoulder] == null) b[Joints17.CenterShoulder] = anim.GetBoneTransform(HumanBodyBones.UpperChest) ?? anim.GetBoneTransform(HumanBodyBones.Chest);
+            return b;
+        }
+
+        void UpdateMarker()
+        {
+            bool show = pointing && (!pointOnPeer || peerShown) && JointPosition(pointOnPeer, pointJoint, out Vector3 w);
+            if (!show) { if (marker != null) marker.gameObject.SetActive(false); return; }
+            if (marker == null)
+            {
+                var g = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                g.name = "가리키는 표시";
+                Destroy(g.GetComponent<Collider>());
+                g.transform.SetParent(transform, false);
+                marker = g.transform;
+                markerRenderer = g.GetComponent<Renderer>();
+                var shader = Shader.Find("Universal Render Pipeline/Unlit");
+                if (shader != null) markerRenderer.material = new Material(shader) { name = "가리키는 표시" };
+            }
+            JointPosition(pointOnPeer, pointJoint, out w);
+            marker.gameObject.SetActive(true);
+            marker.position = w;
+            marker.localScale = Vector3.one * pointSize * (1f + 0.18f * Mathf.Sin(Time.unscaledTime * 6f));   // 눈에 띄게 살짝 커졌다 작아진다
+            block.Clear();
+            block.SetColor("_BaseColor", pointColor);
+            markerRenderer.SetPropertyBlock(block);
+        }
+
+        // ───────────────────────── 수업 기록 · 체크포인트 (결정 0023) ─────────────────────────
+
+        /// <summary>
+        /// 수업 기록 · 체크포인트 · 다른 곳 · 핀. 처음 부를 때 붙는다. 쓰는 법은 LessonRecord.cs 머리말.
+        /// 수업 시작 = Record.Begin(), 끝 = Record.End(). 체크포인트 시작 · 정지 · 보기는 아래 함수로 (상대 화면은 레슨 신호가 맞춘다)
+        /// </summary>
+        public LessonRecord Record
+        {
+            get
+            {
+                if (record == null)
+                {
+                    record = GetComponent<LessonRecord>();
+                    if (record == null) record = gameObject.AddComponent<LessonRecord>();
+                    record.myAvatar = myAvatar; record.peerAvatar = peerAvatar; record.teacher = teacher;
+                }
+                return record;
+            }
+        }
+        LessonRecord record;
+
+        /// <summary>체크포인트를 보는 중인가 (그 구간을 되풀이)</summary>
+        public bool InCheckpoint => record != null && record.IsViewing;
+
+        /// <summary>체크포인트 보기: 최근 30초 돌려 보기는 끝내고 그 구간을 되풀이한다</summary>
+        public bool ViewCheckpoint(int number)
+        {
+            if (!IsLive) GoLive();
+            return Record.View(number);
+        }
+
+        /// <summary>체크포인트 보기를 끝내고 실시간으로</summary>
+        public void CloseCheckpoint() { if (record != null) record.Close(); }
+
+        // ───────────────────────── 레슨 신호 (결정 0020, #70): 상대 화면도 같이 멈추고 같은 관절을 보이게 ─────────────────────────
+
+        [Header("레슨 신호")]
+        [Tooltip("상태가 안 바뀌어도 이 시간(초)마다 다시 보낸다 (잃어버린 신호 · 늦게 들어온 상대 맞추기)")]
+        public float signalRepeatSec = 0.5f;
+
+        /// <summary>
+        /// 보낼 신호가 있으면 채우고 true. 매 프레임 불러도 된다: 상태가 바뀌었을 때 바로, 그 밖에는 signalRepeatSec마다 true.
+        /// 보내는 쪽은 강사만 (받은 쪽이 다시 보내면 서로 되돌린다) — 누가 보낼지는 부르는 쪽(App)이 정한다
+        /// </summary>
+        public bool PollSignal(LessonSignal into)
+        {
+            if (into == null) return false;
+            scratch.Review = !IsLive; scratch.Playing = !IsLive && !IsPaused; scratch.Speed = PlaySpeed; scratch.Behind = Behind;
+            scratch.Pointing = pointing; scratch.PointAtReceiver = pointing && pointOnPeer; scratch.PointJoint = pointJoint;
+            // 체크포인트 (결정 0023): 남기는 중 · 보는 중이면 그 번호와 자리도 같이
+            bool view = record != null && record.IsViewing, mark = record != null && record.IsMarking;
+            scratch.Marking = mark; scratch.InCheckpoint = view;
+            scratch.CheckpointNo = view ? record.Viewing.Number : mark ? record.MarkingNumber : 0;
+            scratch.CheckpointPos = view ? record.Position : 0f;
+            scratch.LoopFrom = view ? record.LoopFrom : 0f;
+            scratch.LoopTo = view && record.LoopTo < record.Viewing.Length - 0.001f ? record.LoopTo : 0f;
+            if (view) { scratch.Review = false; scratch.Playing = record.Playing; scratch.Speed = record.Speed; scratch.Behind = 0f; }
+            bool changed = !sentOnce || !scratch.SameState(lastSent);
+            if (!changed && Time.unscaledTime - lastSentAt < signalRepeatSec) return false;
+            scratch.Seq = ++signalSeq;
+            lastSent.CopyFrom(scratch);
+            lastSentAt = Time.unscaledTime; sentOnce = true;
+            into.CopyFrom(scratch);
+            return true;
+        }
+
+        /// <summary>상대(강사)가 보낸 신호대로 내 화면을 맞춘다. 순서가 뒤집힌 신호는 버린다. 메인 스레드에서 부른다</summary>
+        public void ApplySignal(LessonSignal s)
+        {
+            if (s == null) return;
+            if (gotSignal && Time.unscaledTime - lastGotAt < 5f && !PoseCodec.IsNewer(s.Seq, lastGotSeq)) return;   // 5초 넘게 끊겼으면 상대가 다시 시작한 것으로 보고 받는다
+            gotSignal = true; lastGotSeq = s.Seq; lastGotAt = Time.unscaledTime;
+
+            ApplyCheckpointSignal(s);
+            if (s.InCheckpoint) { }                                    // 체크포인트를 보는 중에는 최근 30초 돌려 보기를 쓰지 않는다
+            else if (!s.Review) { if (!IsLive) GoLive(); }
+            else if (!s.Playing)
+            {
+                if (!IsPaused) Pause();
+                if (Mathf.Abs(Behind - s.Behind) > 0.02f) SeekBehind(s.Behind);
+            }
+            else
+            {
+                if (IsLive || IsPaused || Mathf.Abs(PlaySpeed - s.Speed) > 0.001f) Play(s.Speed);
+                if (Mathf.Abs(Behind - s.Behind) > 0.3f) SeekBehind(s.Behind);          // 재생 중에는 조금 어긋나도 그대로 두고, 많이 벌어지면 맞춘다
+            }
+
+            if (s.Pointing) Point(!s.PointAtReceiver, s.PointJoint);   // 보낸 사람의 "받는 사람 캐릭터" = 내 캐릭터
+            else ClearPoint();
+        }
+
+        // 강사가 체크포인트를 시작 · 정지하면 나도 같은 번호로 남기고, 강사가 보는 체크포인트와 자리를 따라간다
+        void ApplyCheckpointSignal(LessonSignal s)
+        {
+            if (record == null && !s.Marking && !s.InCheckpoint) return;
+            var r = Record;
+            if (s.Marking && !r.IsMarking) { if (r.IsViewing) r.Close(); r.StartCheckpoint(s.CheckpointNo); }
+            else if (!s.Marking && r.IsMarking) r.StopCheckpoint();
+
+            if (!s.InCheckpoint) { if (r.IsViewing) r.Close(); return; }
+            if (!r.IsViewing || r.Viewing.Number != s.CheckpointNo)
+            {
+                if (!IsLive) GoLive();
+                if (!r.View(s.CheckpointNo)) return;                   // 나에게 없는 체크포인트 (늦게 들어온 경우)
+            }
+            r.SetLoop(s.LoopFrom, s.LoopTo);
+            if (s.Playing) { if (!r.Playing || Mathf.Abs(r.Speed - s.Speed) > 0.001f) r.Play(s.Speed); if (Mathf.Abs(r.Position - s.CheckpointPos) > 0.3f) r.Seek(s.CheckpointPos); }
+            else { if (r.Playing) r.Pause(); if (Mathf.Abs(r.Position - s.CheckpointPos) > 0.02f) r.Seek(s.CheckpointPos); }
+        }
+
+        readonly LessonSignal scratch = new LessonSignal(), lastSent = new LessonSignal();
+        ushort signalSeq, lastGotSeq;
+        float lastSentAt = -999f, lastGotAt = -999f;
+        bool sentOnce, gotSignal;
+
+        bool pointing, pointOnPeer;
+        int pointJoint;
+        Transform[] myBones, peerBones;
+        Transform marker;
+        Renderer markerRenderer;
 
         RenderTexture texture;
         OrbitView orbit;
@@ -88,6 +507,7 @@ namespace Touching.View
         Renderer[] myRenderers, peerRenderers;
         MaterialPropertyBlock block;
         bool peerShown = true;
+        bool started, zoomedForSide;
 
         void Awake()
         {
@@ -104,6 +524,8 @@ namespace Touching.View
             }
             myHips = Hips(myAvatar);
             peerHips = Hips(peerAvatar);
+            myBones = Bones(myAvatar);
+            peerBones = Bones(peerAvatar);
             myRenderers = Renderers(myAvatar);
             peerRenderers = Renderers(peerAvatar);
             Resize(textureWidth, textureHeight);
@@ -123,6 +545,8 @@ namespace Touching.View
                 viewCamera.transform.SetPositionAndRotation(new Vector3(f.x, 1.2f, f.z - startDistance), Quaternion.Euler(5f, 0f, 0f));
                 orbit.Recenter();
             }
+            started = true;
+            SyncZoom();
             if (startWith == Source.Mocap) UseMocap();
             else if (startWith == Source.Dance) UseDance();
         }
@@ -183,19 +607,43 @@ namespace Touching.View
         {
             view = v;
             float half = v == View.SideBySide ? sideGap * 0.5f : 0f;
-            Place(myAvatar, -half);
-            Place(peerAvatar, half);
+            bool move = !(keepInPlace && v != View.MineOnly);
+            Place(myAvatar, -half, move);
+            Place(peerAvatar, half, move);
+            SyncZoom();
         }
 
-        static void Place(RemoteAvatar avatar, float x)
+        // 나란히 보기에 들어갈 때 한 번 물러나고, 나올 때 한 번 다가간다 (SetView를 여러 번 불러도 한 번만)
+        void SyncZoom()
         {
-            if (avatar != null && avatar.character != null) avatar.character.placeOffset = new Vector3(x, 0f, 0f);
+            if (!started || orbit == null) return;
+            bool side = view == View.SideBySide;
+            if (side == zoomedForSide) return;
+            zoomedForSide = side;
+            orbit.ScaleDistance(side ? sideZoomOut : 1f / Mathf.Max(sideZoomOut, 0.01f));
+        }
+
+        static void Place(RemoteAvatar avatar, float x, bool rootMotion)
+        {
+            if (avatar == null || avatar.character == null) return;
+            avatar.character.placeOffset = new Vector3(x, 0f, 0f);
+            if (avatar.character.rootMotion != rootMotion)
+            {
+                avatar.character.rootMotion = rootMotion;
+                avatar.character.Recenter();   // 이동을 다시 켤 때는 지금 자리에서 시작
+            }
+        }
+
+        void RecenterMine()
+        {
+            if (myAvatar != null && myAvatar.character != null) myAvatar.character.Recenter();
         }
 
         /// <summary>내 역할: 강사면 핑크, 수강생이면 라임 (디자인의 역할 색)</summary>
         public void SetRole(bool isTeacher)
         {
             teacher = isTeacher;
+            if (record != null) record.teacher = isTeacher;
             ApplyColors();
         }
 
@@ -251,8 +699,47 @@ namespace Touching.View
 
         // ───────────────────────── 내 캐릭터를 움직이는 것 ─────────────────────────
 
-        /// <summary>내 캐릭터를 폰 3대의 실시간 3D로 움직인다. 장면에 켜져 있는 폰 수신기(PhoneReceiverView)를 그대로 쓴다</summary>
+        /// <summary>내 캐릭터를 폰 3대의 실시간 3D로 움직인다. 장면에 켜져 있는 폰 수신기(PhoneReceiverView)를 그대로 쓴다. 녹화 재생 중이었으면 끝내고 폰을 다시 받는다</summary>
         public void UseMocap()
+        {
+            var rx = Receiver();
+            bool wasReplay = rx != null && rx.StopReplay();
+            StartMocap();
+            if (wasReplay || replayCameras) mocap.LoadCameras();   // 녹화의 보정으로 바꿔 두었으면 지금 폰 배치의 보정으로 되돌린다
+            replayCameras = false; replayNote = "";
+        }
+
+        /// <summary>
+        /// 폰 없이: 폰 3대 녹화(.tmr)를 수신기에 다시 틀고 그 데이터로 내 캐릭터를 움직인다 (3D 계산은 실시간과 같은 코드).
+        /// file이 비면 replayFile, 그것도 비면 녹화 폴더에서 고른다. 못 틀면 false. status에 "녹화 재생"이라고 나온다
+        /// </summary>
+        public bool UseReplay(string file = null)
+        {
+            StartMocap();                       // 수신기가 없으면 여기서 생긴다
+            var rx = Receiver();
+            if (rx == null || !rx.StartReplay(string.IsNullOrEmpty(file) ? replayFile : file)) return false;
+            // 녹화를 찍을 때의 보정으로 바꾼다 (지금 폰 배치의 보정으로 틀면 3D가 엉망이 된다)
+            string cal = PhoneMocap.CamerasFor(rx.Receiver.ReplayPath);
+            if (cal.Length > 0 && mocap.LoadCamerasFrom(cal)) { replayCameras = true; replayNote = ""; }
+            else
+            {
+                replayNote = " · 이 녹화의 보정 파일을 못 찾음 (지금 보정 그대로 → 자세가 틀릴 수 있음)";
+                Debug.LogWarning("[3D 무대] 녹화 재생: " + rx.Receiver.ReplayPath + " 의 보정 파일을 못 찾았습니다. 녹화 옆에 같은 이름의 .cameras.json을 두세요 (tools/replay_pack.py).");
+            }
+            RecenterMine();
+            return true;
+        }
+
+        bool replayCameras;
+        string replayNote = "";
+
+        PhoneReceiverView Receiver()
+        {
+            if (mocap != null) return mocap.GetComponent<PhoneReceiverView>();
+            return FindFirstObjectByType<PhoneReceiverView>();
+        }
+
+        void StartMocap()
         {
             StopDance();
             if (mocap == null)
@@ -265,6 +752,7 @@ namespace Touching.View
             }
             mocap.target = myAvatar;
             mocap.enabled = true;
+            RecenterMine();
             current = Source.Mocap;
         }
 
@@ -281,6 +769,7 @@ namespace Touching.View
             dance.clipFile = string.IsNullOrEmpty(file) ? danceFile : file;
             dance.showOnScreen = false;          // 표시는 화면(C)이 status로 한다
             go.SetActive(true);
+            RecenterMine();
             current = Source.Dance;
         }
 
@@ -300,17 +789,184 @@ namespace Touching.View
 
         void Update()
         {
-            ShowPeer(view != View.MineOnly && peerAvatar != null && peerAvatar.IsConnected);
+            // 돌려 보는 중에는 상대가 끊겨도 기록에 있는 자세를 계속 보여 준다
+            ShowPeer(view != View.MineOnly && peerAvatar != null && (peerAvatar.IsConnected || (!peerAvatar.IsLive && peerAvatar.HistorySeconds > 0f)));
+            if (devKeys)
+            {
+                var kb = Keyboard.current;
+                if (kb != null && (kb.f8Key.wasPressedThisFrame || (kb.altKey.isPressed && kb.pKey.wasPressedThisFrame)))
+                {
+                    if (Replaying) UseMocap();
+                    else if (!UseReplay()) Debug.LogWarning("[3D 무대] 녹화를 틀지 못했습니다. data/recordings/ 에 .tmr이 있는지 확인하세요.");
+                }
+            }
             if (current == Source.Mocap && mocap != null)
-                status = string.Format("진짜 3D (폰 3대) · {0} · 카메라 {1}대 · {2:0}fps", mocap.status, mocap.cameras, mocap.fps);
+            {
+                var rx = Receiver();
+                bool replay = rx != null && rx.Receiver != null && rx.Receiver.Replaying;
+                statusDetail = replay
+                    ? string.Format("녹화 재생 (폰이 아니라 녹화 파일) · {0} · 카메라 {1}대 · {2:0}fps{3}", System.IO.Path.GetFileName(rx.Receiver.ReplayPath), mocap.cameras, mocap.fps, replayNote)
+                    : string.Format("진짜 3D (폰 3대) · {0} · 카메라 {1}대 · {2:0}fps", mocap.status, mocap.cameras, mocap.fps);
+                status = replay ? "녹화 재생 (폰 대신 녹화 파일)" + replayNote : ShortMocapStatus();
+            }
             else if (current == Source.Dance && dance != null)
-                status = dance.IsLoaded ? "영상에서 뽑은 춤 (카메라 1대 추정)" : dance.status;
-            else status = "대기";
+                statusDetail = status = dance.IsLoaded ? "영상에서 뽑은 춤 (카메라 1대 추정)" : dance.status;
+            else statusDetail = status = "대기";
+        }
+
+        // 화면에 보여 줄 짧은 상태 (12/4): 보정 파일 이름 · fps 같은 개발용 값은 statusDetail에만
+        string ShortMocapStatus()
+        {
+            string s = mocap.status ?? "";
+            if (s.StartsWith("보정 파일 없음") || s.StartsWith("보정 파일을 못 읽음")) return "카메라 위치를 먼저 맞춰 주세요";
+            if (s.StartsWith("카메라가 1대뿐")) return "폰이 1대뿐이에요 (2대 이상 필요)";
+            if (mocap.cameras <= 0 || mocap.fps <= 0.5f) return "폰을 기다리는 중";
+            return "폰 " + mocap.cameras + "대 · 실시간";
         }
 
         void LateUpdate()
         {
             if (focus != null) focus.position = FocusPoint();
+            UpdateMarker();
+            UpdateBodyMarks();
+        }
+
+        // ───── 수강생 몸에 그리는 표시 (12/4 노트북 2대 시험 뒤) ─────
+        // 1) 다른 곳: 강사와 뼈 방향이 다른 뼈를 빨간 막대로 덮는다 (예전엔 막대 인형만 칠해서 사람 모양 캐릭터에는 안 보였다)
+        // 2) 핀 "옮기기 전": 멈춰서 핀을 보는 동안, 옮긴 팔 · 다리의 원래 자리를 흰 막대 + 점으로 (지금 캐릭터는 잡아 준 자세)
+        //    원래 자리 = 옮기지 않은 조상 관절(어깨 · 골반)에서 녹화의 뼈 방향 × 캐릭터 뼈 길이로 이어 간다 (리타게팅과 같은 방향 변환)
+        [Header("수강생 몸 표시")]
+        public Color diffColor = new Color32(0xFF, 0x3B, 0x3B, 0xFF);
+        public float diffRadius = 0.04f;
+        [Tooltip("빨간 막대를 카메라 쪽으로 당기는 거리(m): 팔 · 다리 / 몸통. 불투명한 내 캐릭터 안에 묻히지 않고 겉에 보이게 (12/4 수강생 화면에서 막대가 몸 속에 숨어 끝만 보였다)")]
+        public float diffLiftLimb = 0.07f, diffLiftTorso = 0.17f;
+        public Color beforeColor = new Color(1f, 1f, 1f, 1f);
+        public float beforeRadius = 0.025f;
+        readonly System.Collections.Generic.List<Renderer> bars = new System.Collections.Generic.List<Renderer>(), dots = new System.Collections.Generic.List<Renderer>();
+        readonly PoseFrame beforePose = new PoseFrame();
+        readonly Vector3[] beforeWorld = new Vector3[Joints17.Count];
+        readonly bool[] beforeDone = new bool[Joints17.Count];
+        Material markMaterial;
+        int barsUsed, dotsUsed;
+        /// <summary>지금 그린 다른 곳 막대 수 · 핀 "옮기기 전" 관절 점 수 (확인용)</summary>
+        public int DiffBarsShown { get; private set; }
+        public int BeforeDotsShown { get; private set; }
+        /// <summary>핀 "옮기기 전" 그 관절의 자리 (월드). 지금 안 그리면 false</summary>
+        public bool BeforePosition(int joint, out Vector3 world) { world = beforeWorld[joint]; return BeforeDotsShown > 0 && beforeDone[joint]; }
+
+        void UpdateBodyMarks()
+        {
+            barsUsed = 0; dotsUsed = 0;
+            if (record != null)
+            {
+                bool sp = record.teacher;                                    // 수강생 캐릭터가 상대 것인가
+                bool visible = !sp || peerShown;
+                ushort diff = record.DiffMask;
+                if (visible && diff != 0)
+                    for (int k = 0; k < PoseCompare.Bones; k++)
+                        if ((diff & (1 << k)) != 0 && JointPosition(sp, PoseCompare.BoneA[k], out Vector3 a) && JointPosition(sp, PoseCompare.BoneB[k], out Vector3 b))
+                        {
+                            float lift = IsTorsoBone(k) ? diffLiftTorso : diffLiftLimb;
+                            Bar(TowardCamera(a, lift), TowardCamera(b, lift), diffRadius, diffColor);
+                        }
+                var pin = record.ActivePin;
+                DiffBarsShown = barsUsed;
+                if (visible && pin != null && !record.Playing && record.SampleStudent(beforePose)) DrawBefore(pin, sp);
+                else for (int j = 0; j < Joints17.Count; j++) beforeDone[j] = false;
+            }
+            else DiffBarsShown = 0;
+            BeforeDotsShown = dotsUsed;
+            for (int i = barsUsed; i < bars.Count; i++) if (bars[i].gameObject.activeSelf) bars[i].gameObject.SetActive(false);
+            for (int i = dotsUsed; i < dots.Count; i++) if (dots[i].gameObject.activeSelf) dots[i].gameObject.SetActive(false);
+        }
+
+        // 몸통 안쪽 뼈 (골반 → 척추 → 어깨 가운데 → 머리, 어깨 가운데 → 어깨, 골반 → 엉덩이)
+        static bool IsTorsoBone(int k) => k == 0 || k == 1 || k == 2 || k == 3 || k == 6 || k == 9 || k == 12;
+
+        Vector3 TowardCamera(Vector3 p, float dist)
+        {
+            if (viewCamera == null || dist <= 0f) return p;
+            Vector3 d = viewCamera.transform.position - p;
+            float m = d.magnitude;
+            return m > dist * 2f ? p + d / m * dist : p;
+        }
+
+        void DrawBefore(Pin pin, bool sp)
+        {
+            var avatar = sp ? peerAvatar : myAvatar;
+            bool mirror = avatar != null && avatar.mirror;
+            for (int j = 0; j < Joints17.Count; j++) beforeDone[j] = false;
+            float[] x = beforePose.Xyz;
+            for (int j = 1; j < Joints17.Count; j++)                        // 부모가 앞 번호 → 차례로 이어 간다
+            {
+                if (!pin.Has(j)) continue;
+                int parent = Joints17.Parent[j];
+                Vector3 from;
+                if (beforeDone[parent]) from = beforeWorld[parent];
+                else if (!JointPosition(sp, parent, out from)) continue;     // 옮기지 않은 조상 = 지금 캐릭터 자리 그대로
+                if (!JointPosition(sp, parent, out Vector3 pNow) || !JointPosition(sp, j, out Vector3 cNow)) continue;
+                float len = (cNow - pNow).magnitude;                         // 캐릭터 뼈 길이 (핀은 길이를 안 바꾼다)
+                var d = new Vector3(x[j * 3] - x[parent * 3], x[j * 3 + 1] - x[parent * 3 + 1], -(x[j * 3 + 2] - x[parent * 3 + 2]));
+                if (mirror) d.x = -d.x;
+                if (d.sqrMagnitude < 1e-8f || len < 1e-4f) continue;
+                Vector3 to = from + d.normalized * len;
+                beforeWorld[j] = to; beforeDone[j] = true;
+                Bar(from, to, beforeRadius, beforeColor);
+                Dot(to, beforeRadius * 3f, beforeColor);
+            }
+        }
+
+        Renderer NextMark(PrimitiveType type)
+        {
+            var list = type == PrimitiveType.Sphere ? dots : bars;
+            int used = type == PrimitiveType.Sphere ? dotsUsed++ : barsUsed++;
+            if (used >= list.Count)
+            {
+                var g = GameObject.CreatePrimitive(type);
+                g.name = type.ToString();
+                Destroy(g.GetComponent<Collider>());
+                g.transform.SetParent(transform, false);
+                var r = g.GetComponent<Renderer>();
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                if (markMaterial == null)
+                {
+                    var shader = Shader.Find("Universal Render Pipeline/Unlit");
+                    if (shader != null) markMaterial = new Material(shader) { name = "수강생 몸 표시" };
+                }
+                if (markMaterial != null) r.sharedMaterial = markMaterial;
+                list.Add(r);
+            }
+            var m = list[used];
+            if (!m.gameObject.activeSelf) m.gameObject.SetActive(true);
+            return m;
+        }
+
+        void Bar(Vector3 a, Vector3 b, float radius, Color color)
+        {
+            Vector3 d = b - a;
+            if (d.sqrMagnitude < 1e-8f) return;
+            var r = NextMark(PrimitiveType.Cylinder);
+            var t = r.transform;
+            t.position = (a + b) * 0.5f;
+            t.rotation = Quaternion.FromToRotation(Vector3.up, d);
+            t.localScale = new Vector3(radius * 2f, d.magnitude * 0.5f, radius * 2f);   // 원기둥은 높이 2
+            Tint(r, color);
+        }
+
+        void Dot(Vector3 p, float size, Color color)
+        {
+            var r = NextMark(PrimitiveType.Sphere);
+            r.transform.position = p;
+            r.transform.rotation = Quaternion.identity;
+            r.transform.localScale = Vector3.one * size;
+            Tint(r, color);
+        }
+
+        void Tint(Renderer r, Color color)
+        {
+            block.Clear();
+            block.SetColor("_BaseColor", color);
+            r.SetPropertyBlock(block);
         }
 
         void OnDestroy()

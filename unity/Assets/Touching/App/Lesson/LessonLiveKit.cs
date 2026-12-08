@@ -1,0 +1,436 @@
+// 레슨 룸의 LiveKit 연결 (#41). Sandbox_C의 LiveKitConnectionTest(#29 · #33)에서 화면(IMGUI)을 빼고 옮긴 것.
+//
+// 하는 일
+//   1. 서버 주소 + 입장권(토큰)으로 방에 들어간다
+//   2. (켜면) 내 웹캠 · 마이크를 방에 올린다. 상대 영상은 RemoteVideo로 꺼내 화면이 그리고, 음성은 스피커로
+//   3. 내 캐릭터(myAvatar)에 새 자세가 오면 PoseCodec 222바이트로 보내고(손실 허용), 받은 자세는 상대 캐릭터(peerAvatar)에 넣는다
+//   4. 레슨 신호(멈춤 · 되감기 · 가리키기, 결정 0020): 토픽 "lesson", 확실히 도착하는 전송. SendLesson으로 보내고,
+//      받은 것은 가장 새 것 하나만 남겨 두었다가 화면이 메인 스레드에서 TryTakeLesson으로 가져간다.
+//      핀(강사가 잡아 올린 자세, 결정 0023)도 같은 토픽: 무대(stage)의 기록이 만든 것을 강사가 보내고, 받은 쪽은 무대에 넣는다
+//   5. 채팅: 토픽 "chat", 확실히 도착하는 전송. 글자(UTF-8)만 보내고, 보낸 사람 이름은 LiveKit 참가자 이름(화면 이름)을 쓴다.
+//      받은 글은 줄에 쌓아 두었다가 화면이 메인 스레드에서 TryTakeChat으로 하나씩 가져간다. 저장하지 않는다
+// 화면(LessonRoomScreen)은 Join · Leave를 부르고 Status · 숫자 · 영상을 읽기만 한다.
+// 입장권은 앱 서버가 만든다. LiveKit 키·시크릿은 이 앱에 넣지 않는다.
+
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using LiveKit;
+using LiveKit.Proto;
+using Touching.Core;
+using Touching.Remote;
+using Touching.View;
+using UnityEngine;
+using RoomOptions = LiveKit.RoomOptions;
+
+namespace Touching.App.Lesson
+{
+    public class LessonLiveKit : MonoBehaviour
+    {
+        [Header("관절")]
+        [Tooltip("내 캐릭터. 이 캐릭터가 지금 하는 자세를 상대에게 보낸다 (3D 무대의 myAvatar)")]
+        public RemoteAvatar myAvatar;
+        [Tooltip("상대 캐릭터. 받은 자세를 여기에 넣는다 (3D 무대의 peerAvatar)")]
+        public RemoteAvatar peerAvatar;
+        public bool sendPose = true;
+        [Tooltip("3D 무대. 넣으면 레슨 신호 · 핀을 주고받는다 (무대의 teacher가 켜져 있을 때만 보낸다)")]
+        public LessonStage stage;
+
+        [Header("내 장치")]
+        public bool publishCamera = true;
+        [Tooltip("두 노트북이 가까이 있으면 끈다 (하울링)")]
+        public bool publishMicrophone = false;
+        public int cameraWidth = 640;
+        public int cameraHeight = 480;
+        public int cameraFps = 30;
+
+        const string PoseTopic = "pose";
+        const string LessonTopic = "lesson";
+        const string ChatTopic = "chat";
+        /// <summary>채팅 한 줄 최대 글자 수</summary>
+        public const int ChatMaxChars = 200;
+
+        public string Status { get; private set; } = "연결 전";
+        /// <summary>방에 들어갔거나 들어가는 중</summary>
+        public bool IsInRoom => _room != null;
+        /// <summary>방에 들어감 (보내기·받기 가능)</summary>
+        public bool IsConnected => _connected && !_lost;
+        public int PoseSent { get; private set; }
+        public int PoseRecv { get; private set; }
+        public int PoseBad { get; private set; }
+        public int LessonSent { get; private set; }
+        public int LessonRecv { get; private set; }
+        /// <summary>내 화면 이름 (방에 들어간 뒤)</summary>
+        public string MyName => _connected ? (string.IsNullOrEmpty(_room.LocalParticipant.Name) ? _room.LocalParticipant.Identity : _room.LocalParticipant.Name) : "";
+        public string RoomName => _connected ? _room.Name : "";
+        public int PeerCount => _connected ? _room.RemoteParticipants.Count : 0;
+        /// <summary>상대 이름 (먼저 들어온 한 명)</summary>
+        public string PeerName
+        {
+            get
+            {
+                if (!_connected) return "";
+                foreach (var p in _room.RemoteParticipants.Values) return string.IsNullOrEmpty(p.Name) ? p.Identity : p.Name;
+                return "";
+            }
+        }
+        /// <summary>내 웹캠 (안 켜졌으면 null)</summary>
+        public Texture LocalVideo => _webCam != null && _webCam.isPlaying ? _webCam : null;
+        /// <summary>상대 영상 (아직 없으면 null)</summary>
+        public Texture RemoteVideo
+        {
+            get { foreach (var t in _remoteTextures.Values) if (t != null) return t; return null; }
+        }
+
+        // ───── 방 안에서 마이크 · 영상 켜고 끄기 (12/4 레슨 룸 단추). 방에 들어올 때 올린 것만 켜고 끌 수 있다 ─────
+        /// <summary>마이크를 방에 올렸나 (들어올 때 켜져 있었나)</summary>
+        public bool HasMic => _micTrack != null;
+        public bool HasCam => _camTrack != null;
+        /// <summary>내 마이크 · 영상이 지금 상대에게 가는 중인가</summary>
+        public bool MicOn => _micTrack != null && !_micMuted;
+        public bool CamOn => _camTrack != null && !_camMuted;
+        bool _micMuted, _camMuted;
+
+        public void SetMicOn(bool on)
+        {
+            if (_micTrack == null) return;
+            _micMuted = !on;
+            try { ((ILocalTrack)_micTrack).SetMute(!on); } catch (Exception e) { Debug.LogWarning("[레슨 룸] 마이크 끄기 실패: " + e.Message); }
+        }
+
+        public void SetCamOn(bool on)
+        {
+            if (_camTrack == null) return;
+            _camMuted = !on;
+            try { ((ILocalTrack)_camTrack).SetMute(!on); } catch (Exception e) { Debug.LogWarning("[레슨 룸] 영상 끄기 실패: " + e.Message); }
+        }
+
+        /// <summary>상대 마이크 · 영상 상태: 1 켜짐 · 0 꺼짐 · -1 안 올림(또는 상대 없음)</summary>
+        public int PeerMic => PeerTrack(TrackKind.KindAudio);
+        public int PeerCam => PeerTrack(TrackKind.KindVideo);
+
+        int PeerTrack(TrackKind kind)
+        {
+            if (!_connected) return -1;
+            foreach (var p in _room.RemoteParticipants.Values)
+            {
+                foreach (var pub in p.Tracks.Values) if (pub.Kind == kind) return pub.Muted ? 0 : 1;
+                return -1;
+            }
+            return -1;
+        }
+
+        Room _room;
+        bool _connected;   // _room은 연결 시도 중에도 null이 아니다. 연결이 끝나야 LocalParticipant를 쓸 수 있다
+        bool _lost;        // 서버와 끊김 → 보내지 않는다
+
+        WebCamTexture _webCam;
+        WebCameraSource _camSource;
+        LocalVideoTrack _camTrack;
+        MicrophoneSource _micSource;
+        LocalAudioTrack _micTrack;
+        GameObject _micObject;
+
+        readonly Dictionary<string, VideoStream> _remoteVideo = new();
+        readonly Dictionary<string, Texture> _remoteTextures = new();
+        readonly Dictionary<string, AudioStream> _remoteAudio = new();
+        readonly Dictionary<string, GameObject> _remoteAudioObjects = new();
+
+        // 매 프레임 할당하지 않도록 재사용
+        readonly PoseFrame _sendFrame = new PoseFrame();
+        readonly byte[] _poseBuf = new byte[PoseCodec.Size];
+        ushort _poseSeq;
+        readonly Queue<byte[]> _pinIn = new Queue<byte[]>(), _pinOut = new Queue<byte[]>();   // 핀: 받은 것은 메인 스레드에서 무대에 넣는다
+        LessonRecord _pinSource;
+        int _lastSrcSeq = -1;
+
+        // 받은 레슨 신호: 다른 스레드에서 올 수 있어 잠가 두고, 가장 새 것 하나만 남긴다
+        readonly object _lessonLock = new object();
+        readonly byte[] _lessonBuf = new byte[LessonSignalCodec.Size];
+        bool _lessonWaiting;
+
+        // 받은 채팅: 다른 스레드에서 올 수 있어 잠가 둔다. 화면이 안 가져가도 너무 쌓이지 않게 오래된 것부터 버린다
+        readonly object _chatLock = new object();
+        readonly Queue<(string name, string text)> _chatIn = new();
+        const int ChatQueueMax = 50;
+
+        void Awake()
+        {
+            // 창이 포커스를 잃어도 멈추지 않게 (멈추면 상대 영상·자세가 클릭할 때만 갱신된다)
+            Application.runInBackground = true;
+        }
+
+        /// <summary>방에 들어간다. 이미 들어가 있으면 무시</summary>
+        public void Join(string serverUrl, string token)
+        {
+            if (_room != null) return;
+            StartCoroutine(Connect(serverUrl, token));
+        }
+
+        /// <summary>방에서 나온다</summary>
+        public void Leave()
+        {
+            CleanUp();
+            Status = "연결 전";
+        }
+
+        IEnumerator Connect(string serverUrl, string token)
+        {
+            Status = "방에 들어가는 중…";
+            _room = new Room();
+            _room.ParticipantConnected += p => Debug.Log($"[레슨 룸] 입장: {p.Identity}");
+            _room.ParticipantDisconnected += p => Debug.Log($"[레슨 룸] 퇴장: {p.Identity}");
+            _room.TrackSubscribed += OnTrackSubscribed;
+            _room.TrackUnsubscribed += OnTrackUnsubscribed;
+            _room.DataReceived += OnDataReceived;
+            _room.Disconnected += _ => { _lost = true; Status = "연결이 끊겼어요. 나간 뒤 다시 들어와 주세요"; };
+
+            var connect = _room.Connect(serverUrl.Trim(), token.Trim(), new RoomOptions());
+            yield return connect;
+            if (connect.IsError)
+            {
+                _room = null;
+                Status = "방에 못 들어갔어요. LiveKit 서버가 켜져 있는지 확인해 주세요";
+                yield break;
+            }
+
+            _connected = true;
+            Status = "연결됨";
+            Debug.Log($"[레슨 룸] 연결됨 · 방 '{_room.Name}' · 나 '{_room.LocalParticipant.Identity}'");
+
+            // 권한이 없으면 그 장치만 건너뛰고 방에는 남는다 (받기 · 관절은 계속 된다)
+            if (publishCamera)
+            {
+                yield return Application.RequestUserAuthorization(UserAuthorization.WebCam);
+                if (Application.HasUserAuthorization(UserAuthorization.WebCam)) yield return PublishCamera();
+            }
+            if (publishMicrophone)
+            {
+                yield return Application.RequestUserAuthorization(UserAuthorization.Microphone);
+                if (Application.HasUserAuthorization(UserAuthorization.Microphone)) yield return PublishMicrophone();
+            }
+        }
+
+        IEnumerator PublishCamera()
+        {
+            if (WebCamTexture.devices.Length == 0) { Debug.Log("[레슨 룸] 웹캠이 없습니다"); yield break; }
+            var device = WebCamTexture.devices[0].name;
+            _webCam = new WebCamTexture(device, cameraWidth, cameraHeight, cameraFps);
+            _webCam.Play();
+            float t = 0f;   // 실제로 켜질 때까지 최대 3초 (다른 프로그램이 쓰면 안 켜진다)
+            while (_webCam.width <= 16 && t < 3f) { t += Time.deltaTime; yield return null; }
+            if (_webCam.width <= 16) { _webCam.Stop(); _webCam = null; Debug.Log($"[레슨 룸] 웹캠 '{device}'을 켤 수 없어 영상 없이 계속"); yield break; }
+
+            _camSource = new WebCameraSource(_webCam);
+            _camTrack = LocalVideoTrack.CreateVideoTrack("camera", _camSource, _room);
+            var options = new TrackPublishOptions
+            {
+                VideoCodec = VideoCodec.Vp8,
+                VideoEncoding = new VideoEncoding { MaxBitrate = 512_000, MaxFramerate = cameraFps },
+                Simulcast = false,
+                Source = TrackSource.SourceCamera,
+            };
+            var publish = _room.LocalParticipant.PublishTrack(_camTrack, options);
+            yield return publish;
+            if (publish.IsError) { Debug.Log("[레슨 룸] 웹캠 올리기 실패"); yield break; }
+            _camSource.Start();
+            StartCoroutine(_camSource.Update());
+        }
+
+        IEnumerator PublishMicrophone()
+        {
+            if (Microphone.devices.Length == 0) yield break;
+            var device = Microphone.devices[0];
+            _micObject = new GameObject($"내 마이크: {device}");
+            _micObject.transform.SetParent(transform);
+            var processing = new AudioProcessingOptions { EchoCancellation = true, NoiseSuppression = true, AutoGainControl = true };
+            _micSource = new MicrophoneSource(device, _micObject, processing);
+            _micTrack = LocalAudioTrack.CreateAudioTrack("microphone", _micSource, _room);
+            var options = new TrackPublishOptions
+            {
+                AudioEncoding = new AudioEncoding { MaxBitrate = 64_000 },
+                Source = TrackSource.SourceMicrophone,
+            };
+            var publish = _room.LocalParticipant.PublishTrack(_micTrack, options);
+            yield return publish;
+            if (publish.IsError) { Debug.Log("[레슨 룸] 마이크 올리기 실패"); yield break; }
+            _micSource.Start();
+        }
+
+        void OnTrackSubscribed(IRemoteTrack track, RemoteTrackPublication publication, RemoteParticipant participant)
+        {
+            switch (track)
+            {
+                case RemoteVideoTrack video:
+                {
+                    var sid = video.Sid;
+                    var stream = new VideoStream(video);
+                    stream.TextureReceived += tex => _remoteTextures[sid] = tex;
+                    _remoteVideo[sid] = stream;
+                    stream.Start();
+                    StartCoroutine(stream.Update());
+                    break;
+                }
+                case RemoteAudioTrack audio:
+                {
+                    var obj = new GameObject($"상대 음성: {participant.Identity}");
+                    obj.transform.SetParent(transform);
+                    var source = obj.AddComponent<AudioSource>();
+                    _remoteAudio[audio.Sid] = new AudioStream(audio, source);
+                    _remoteAudioObjects[audio.Sid] = obj;
+                    break;
+                }
+            }
+        }
+
+        void OnTrackUnsubscribed(IRemoteTrack track, RemoteTrackPublication publication, RemoteParticipant participant)
+        {
+            var sid = publication.Sid;
+            if (_remoteVideo.TryGetValue(sid, out var v)) { v.Stop(); v.Dispose(); _remoteVideo.Remove(sid); }
+            _remoteTextures.Remove(sid);
+            if (_remoteAudio.TryGetValue(sid, out var a)) { a.Dispose(); _remoteAudio.Remove(sid); }
+            if (_remoteAudioObjects.TryGetValue(sid, out var o)) { Destroy(o); _remoteAudioObjects.Remove(sid); }
+        }
+
+        // 내 캐릭터에 새 자세가 적용되면(LateUpdate = 모든 Update 뒤) 222바이트로 보낸다. 새 자세가 없으면 보내지 않는다
+        // 핀: 받은 것을 무대에 넣고, 내가 강사면 보낸다 (레슨 신호는 화면이 SendLesson · TryTakeLesson으로 주고받는다)
+        void Update()
+        {
+            if (stage == null || stage.Record == null) return;
+            if (_pinSource != stage.Record)
+            {
+                if (_pinSource != null) _pinSource.OnPinPacket -= QueuePin;
+                _pinSource = stage.Record;
+                _pinSource.OnPinPacket += QueuePin;
+            }
+            while (true)
+            {
+                byte[] d;
+                lock (_pinIn) { if (_pinIn.Count == 0) break; d = _pinIn.Dequeue(); }
+                if (stage.Record.ApplyPinPacket(d, d.Length)) LessonRecv++;   // 12/4: 수강생도 핀을 고친다 → 양쪽 다 받는다
+            }
+            if (!_connected || _lost) { _pinOut.Clear(); return; }
+            while (_pinOut.Count > 0) { _room.LocalParticipant.PublishData(_pinOut.Dequeue(), reliable: true, topic: LessonTopic); LessonSent++; }
+        }
+
+        void QueuePin(byte[] packet) { if (packet != null) _pinOut.Enqueue(packet); }
+
+        void LateUpdate()
+        {
+            if (!_connected || _lost || !sendPose || myAvatar == null) return;
+            var cur = myAvatar.Current;
+            if (myAvatar.Received == 0 || cur.Seq == _lastSrcSeq) return;
+            if (cur.Xyz[1] == 0f) return;   // 아직 첫 자세 전 (골반 높이 0 = 빈 자세)
+            _lastSrcSeq = cur.Seq;
+
+            _sendFrame.CopyFrom(cur);
+            _sendFrame.Seq = _poseSeq++;    // 받는 쪽은 이 번호로 늦게 온 프레임을 버린다
+            _sendFrame.Time = Time.realtimeSinceStartupAsDouble;
+            PoseCodec.Encode(_sendFrame, _poseBuf);
+            _room.LocalParticipant.PublishData(_poseBuf, reliable: false, topic: PoseTopic);   // 손실 허용 (결정 0002)
+            PoseSent++;
+        }
+
+        /// <summary>레슨 신호 16바이트를 상대에게 보낸다 (확실히 도착하는 전송). 방에 없으면 false</summary>
+        public bool SendLesson(byte[] signal)
+        {
+            if (!_connected || _lost || signal == null) return false;
+            _room.LocalParticipant.PublishData(signal, reliable: true, topic: LessonTopic);
+            LessonSent++;
+            return true;
+        }
+
+        /// <summary>받아 둔 레슨 신호가 있으면 into에 복사하고 true (메인 스레드에서 부른다)</summary>
+        public bool TryTakeLesson(byte[] into)
+        {
+            lock (_lessonLock)
+            {
+                if (!_lessonWaiting) return false;
+                Buffer.BlockCopy(_lessonBuf, 0, into, 0, LessonSignalCodec.Size);
+                _lessonWaiting = false;
+                return true;
+            }
+        }
+
+        /// <summary>채팅 한 줄을 상대에게 보낸다. 방에 없거나 빈 글이면 false</summary>
+        public bool SendChat(string text)
+        {
+            text = (text ?? "").Trim();
+            if (!_connected || _lost || text.Length == 0) return false;
+            if (text.Length > ChatMaxChars) text = text.Substring(0, ChatMaxChars);
+            _room.LocalParticipant.PublishData(System.Text.Encoding.UTF8.GetBytes(text), reliable: true, topic: ChatTopic);
+            return true;
+        }
+
+        /// <summary>받아 둔 채팅이 있으면 하나 꺼내고 true (메인 스레드에서 부른다)</summary>
+        public bool TryTakeChat(out string name, out string text)
+        {
+            lock (_chatLock)
+            {
+                if (_chatIn.Count == 0) { name = text = null; return false; }
+                (name, text) = _chatIn.Dequeue();
+                return true;
+            }
+        }
+
+        void OnDataReceived(byte[] data, Participant participant, DataPacketKind kind, string topic)
+        {
+            if (topic == ChatTopic)
+            {
+                if (data == null || data.Length == 0) return;
+                string text;
+                try { text = System.Text.Encoding.UTF8.GetString(data); } catch (Exception) { return; }
+                if (text.Length > ChatMaxChars) text = text.Substring(0, ChatMaxChars);
+                string name = participant == null ? "상대" : string.IsNullOrEmpty(participant.Name) ? participant.Identity : participant.Name;
+                lock (_chatLock)
+                {
+                    if (_chatIn.Count >= ChatQueueMax) _chatIn.Dequeue();
+                    _chatIn.Enqueue((name, text));
+                }
+                return;
+            }
+            if (topic == LessonTopic)
+            {
+                if (data == null || data.Length == 0) return;
+                // 핀(결정 0023)은 같은 토픽으로 온다 → 첫 바이트로 나눠 줄에 쌓고, 강사가 아니면 메인 스레드에서 무대에 넣는다
+                if (data[0] == PinCodec.Magic) { lock (_pinIn) { if (_pinIn.Count < 64) _pinIn.Enqueue((byte[])data.Clone()); } return; }
+                if (data.Length < LessonSignalCodec.Size) return;
+                lock (_lessonLock) { Buffer.BlockCopy(data, 0, _lessonBuf, 0, LessonSignalCodec.Size); _lessonWaiting = true; }
+                LessonRecv++;
+                return;
+            }
+            if (topic != PoseTopic) return;
+            if (peerAvatar != null && peerAvatar.TryPush(data, data.Length)) PoseRecv++;
+            else PoseBad++;
+        }
+
+        void CleanUp()
+        {
+            StopAllCoroutines();
+            if (_camSource != null) { _camSource.Stop(); _camSource.Dispose(); _camSource = null; }
+            if (_webCam != null) { _webCam.Stop(); _webCam = null; }
+            if (_micSource != null) { _micSource.Stop(); _micSource.Dispose(); _micSource = null; }
+            if (_micObject != null) { Destroy(_micObject); _micObject = null; }
+            _camTrack = null; _micTrack = null; _micMuted = _camMuted = false;
+
+            foreach (var v in _remoteVideo.Values) { v.Stop(); v.Dispose(); }
+            _remoteVideo.Clear(); _remoteTextures.Clear();
+            foreach (var a in _remoteAudio.Values) a.Dispose();
+            _remoteAudio.Clear();
+            foreach (var o in _remoteAudioObjects.Values) if (o != null) Destroy(o);
+            _remoteAudioObjects.Clear();
+
+            _room?.Disconnect();
+            _room = null;
+            _connected = false;
+            _lost = false;
+            _lastSrcSeq = -1;
+            PoseSent = PoseRecv = PoseBad = 0;
+            LessonSent = LessonRecv = 0;
+            lock (_lessonLock) _lessonWaiting = false;
+            lock (_chatLock) _chatIn.Clear();
+        }
+
+        void OnDestroy() => CleanUp();
+    }
+}

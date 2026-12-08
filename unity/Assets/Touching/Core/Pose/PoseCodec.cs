@@ -1,21 +1,26 @@
 // PoseFrame ↔ 바이트 (LiveKit 데이터 패킷용). 손실 허용 전송이라 한 패킷 = 한 프레임, 1300바이트 이하.
 //
-// 형식 (리틀 엔디언, 총 222바이트)
+// 형식 (리틀 엔디언, 총 280바이트. Version 2 = 손 값 추가, 결정 0021)
 //   [0]      'T' (0x54)        터칭 패킷 표시
 //   [1]      Version           형식 버전 — 바꾸면 양쪽 앱을 같이 업데이트
 //   [2..3]   Seq     ushort
 //   [4..11]  Time    double
 //   [12..15] HeldMask uint
 //   [16..17] 관절 수 ushort (=17)
-//   [18..]   x,y,z float × 17
+//   [18..221]  x,y,z float × 17
+//   [222]      HandMask  (비트 0 왼손 값 있음 · 1 오른손 값 있음 · 2 왼손 직전 값 · 3 오른손 직전 값)
+//   [223]      0 (남겨 둠)
+//   [224..279] 손 값 float × 14 = (손가락 방향 x,y,z · 손바닥 방향 x,y,z · 주먹 0~1) × 왼손, 오른손
+// Version이 다른 패킷은 받지 않는다 (옛 222바이트 패킷은 무시)
 namespace Touching.Core
 {
     public static class PoseCodec
     {
         public const byte Magic = 0x54;
-        public const byte Version = 1;
+        public const byte Version = 2;
         const int Header = 18;
-        public const int Size = Header + Joints17.Count * 3 * 4;
+        const int HandAt = Header + Joints17.Count * 3 * 4;     // 222
+        public const int Size = HandAt + 2 + PoseFrame.HandFloats * 2 * 4;
 
         public static byte[] Encode(PoseFrame f)
         {
@@ -35,6 +40,10 @@ namespace Touching.Core
             PutU16(b, 16, Joints17.Count);
             for (int i = 0; i < f.Xyz.Length; i++)
                 PutU32(b, Header + i * 4, FloatBits(f.Xyz[i]));
+            b[HandAt] = f.HandMask;
+            b[HandAt + 1] = 0;
+            for (int i = 0; i < f.Hands.Length; i++)
+                PutU32(b, HandAt + 2 + i * 4, FloatBits(f.Hands[i]));
         }
 
         /// <summary>터칭 패킷이 아니거나 버전·크기가 다르면 false (다른 데이터 패킷과 섞여도 안전)</summary>
@@ -47,6 +56,9 @@ namespace Touching.Core
             into.HeldMask = GetU32(b, 12);
             for (int i = 0; i < into.Xyz.Length; i++)
                 into.Xyz[i] = BitsFloat(GetU32(b, Header + i * 4));
+            into.HandMask = b[HandAt];
+            for (int i = 0; i < into.Hands.Length; i++)
+                into.Hands[i] = BitsFloat(GetU32(b, HandAt + 2 + i * 4));
             return true;
         }
 

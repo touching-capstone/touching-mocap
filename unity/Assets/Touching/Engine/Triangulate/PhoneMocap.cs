@@ -1,7 +1,7 @@
 // 폰 3대의 2D → 실시간 3D → 17관절 → 캐릭터 (#39)
 //
 // 흐름: PhoneReceiver(폰 UDP 또는 녹화 다시 틀기) → FrameBundler(같은 순간으로 묶기) → Triangulator(133점 3D)
-//       → MocapJoints(133 → 17관절, 빈 관절 유지·길이 검사) → 떨림 줄이기 → PoseFrame → RemoteAvatar
+//       → SingleViewFill(한 카메라만 본 몸 관절을 뼈 길이로 채움) → MocapJoints(133 → 17관절, 빈 관절 유지·길이 검사) → 떨림 줄이기 → PoseFrame → RemoteAvatar
 // RemoteAvatar는 상대에게 보낼 "내 캐릭터"와 같은 것이라, 여기에 넣으면 LiveKit 전송(App)까지 그대로 이어진다.
 //
 // 사용법
@@ -35,12 +35,29 @@ namespace Touching.Triangulate
         [Tooltip("점을 푸는 카메라 조합이 바뀔 때(한 대가 잠깐 빠짐) 위치가 뚝 끊기지 않게 이 시간에 걸쳐 넘긴다 (초). 0이면 끔")]
         [Range(0f, 2f)] public float switchBlendSec = 0.5f;
 
+        [Header("빈 관절 채우기")]
+        [Tooltip("카메라 한 대만 본 몸 관절을 그 카메라 시선 + 뼈 길이로 채운다 (#141). 끄면 그 관절은 직전 값에 멈춘다")]
+        public bool singleViewFill = true;
+        [Tooltip("채운 점이 직전 자세에서 이보다 멀면 쓰지 않는다 (m). 녹화로 정한 값 0.12")]
+        [Range(0.05f, 0.5f)] public float fillGuard = 0.12f;
+        [Tooltip("3D 계산에서 뺄 카메라 (비트 = 카메라 번호, 예: 1<<2 = 폰 2). 수신 · 녹화는 그대로 — 대수 비교 · 데모용")]
+        public int skipCams;
+
         [Header("떨림 줄이기 (One Euro)")]
         public bool smooth = true;
         [Tooltip("낮을수록 가만히 있을 때 덜 떨리지만 느리게 따라온다 (Hz)")]
         public float minCutoff = 2.0f;
         [Tooltip("높을수록 빠른 동작을 덜 늦게 따라온다")]
         public float beta = 1.5f;
+
+        [Header("손 (결정 0021: 손바닥 뒤집힘 + 주먹)")]
+        [Tooltip("손 값을 계산해 자세에 넣는다")]
+        public bool hands = true;
+        [Tooltip("손 방향 떨림 줄이기 (낮을수록 부드럽지만 늦게 따라온다). 손 점은 몸보다 많이 튄다")]
+        public float handCutoff = 1.5f;
+        public float handBeta = 0.3f;
+        [Tooltip("손을 못 잡았을 때 직전 값을 유지하는 시간(초). 넘으면 손은 팔만 따라간다")]
+        public float handHoldSec = 0.5f;
 
         [Header("상태 (보기용)")]
         public string status = "대기";
@@ -50,6 +67,8 @@ namespace Touching.Triangulate
         public int bodyPoints;
         [Tooltip("다시 비춘 오차 평균 (px)")]
         public float errorPx;
+        [Tooltip("한 카메라 + 뼈 길이로 채운 몸 관절 수 (17개 중)")]
+        public int filledJoints;
         [Tooltip("못 잡아 이전 값을 유지 중인 관절 수 (17개 중)")]
         public int heldJoints;
         [Tooltip("1초에 만든 3D 자세 수")]
@@ -73,12 +92,17 @@ namespace Touching.Triangulate
         readonly CameraRig rig = new CameraRig();
         readonly FrameBundler bundler = new FrameBundler();
         readonly Triangulator tri = new Triangulator();
+        readonly SingleViewFill fill = new SingleViewFill();
         readonly ViewSwitchBlend blend = new ViewSwitchBlend(Frame2D.Keypoints);
         readonly Frame2D take = new Frame2D();
         readonly float[] xyz = new float[K * 3];
         readonly bool[] held = new bool[N];
         readonly PoseFrame frame = new PoseFrame();
         readonly OneEuro[] filters = new OneEuro[N * 3];
+        readonly OneEuro[] handFilters = new OneEuro[PoseFrame.HandFloats * 2];
+        readonly float[] handRaw = new float[PoseFrame.HandFloats * 2];
+        readonly bool[] handHas = new bool[2];
+        readonly double[] handSeen = new double[2];
         float[] cur = new float[N * 3], prev = new float[N * 3];
         bool hasPrev;
         MocapJoints.Layout layout;
@@ -87,7 +111,7 @@ namespace Touching.Triangulate
         double lastTime;
         int made;
         float fpsWindow;
-        string loadedFile = "";
+        string loadedFile = "", loadedPath = "";
 
         static RemoteAvatar nextTarget;
 
@@ -105,12 +129,16 @@ namespace Touching.Triangulate
         void OnEnable()
         {
             view = GetComponent<PhoneReceiverView>();
+            if (GetComponent<CameraCalibrator>() == null) gameObject.AddComponent<CameraCalibrator>();   // 위치 맞추기 단추 (앱 안에서 보정)
             var names = new string[K];
             for (int i = 0; i < K; i++) names[i] = i < CocoBody.Length ? CocoBody[i] : "kp" + i;
             layout = MocapJoints.Layout.FromNames(names);
             for (int i = 0; i < filters.Length; i++) filters[i] = new OneEuro();
+            for (int i = 0; i < handFilters.Length; i++) handFilters[i] = new OneEuro();
+            handHas[0] = handHas[1] = false;
             bundler.Reset();
             blend.Reset();
+            fill.Reset();
             hasPrev = false;
             LoadCameras();
             if (target == null && nextTarget != null) target = nextTarget;   // AddTo로 붙인 경우
@@ -132,9 +160,48 @@ namespace Touching.Triangulate
         [ContextMenu("보정 파일 다시 읽기")]
         public bool LoadCameras()
         {
+            return LoadCamerasFrom(string.IsNullOrWhiteSpace(camerasFile) ? NewestCamerasFile() : Resolve(camerasFile.Trim()));
+        }
+
+        /// <summary>지금 읽어 둔 보정 파일 이름 (없으면 빈 문자열)</summary>
+        public string LoadedCameras => loadedFile;
+        /// <summary>지금 읽어 둔 보정 파일의 전체 경로 (없으면 빈 문자열)</summary>
+        public string LoadedCamerasPath => loadedPath;
+
+        /// <summary>
+        /// 이 녹화(.tmr)를 찍을 때의 보정 파일을 찾는다 (#54 녹화 재생). 못 찾으면 빈 문자열.
+        ///   1) 녹화 옆의 같은 이름: rec_….tmr → rec_….cameras.json (비상용으로 짝지어 둔 것, tools/replay_pack.py)
+        ///   2) 같은 폴더에서 이름의 시각(rec_날짜_시각)이 녹화보다 앞선 보정 중 가장 늦은 것 (촬영 순서: 보정 → 동작)
+        /// 녹화와 다른 날 · 다른 배치의 보정으로 틀면 3D가 엉망이 된다 → 재생할 때는 가장 최근 보정이 아니라 이것을 쓴다
+        /// </summary>
+        public static string CamerasFor(string recording)
+        {
+            if (string.IsNullOrEmpty(recording) || !File.Exists(recording)) return "";
+            string side = Path.ChangeExtension(recording, null) + ".cameras.json";
+            if (File.Exists(side)) return side;
+            string name = Path.GetFileName(recording);
+            if (name.Length < 19 || !name.StartsWith("rec_")) return "";
+            string stamp = name.Substring(0, 19);                              // rec_20261127_013128
+            string best = "", bestStamp = "";
+            foreach (var f in Directory.GetFiles(Path.GetDirectoryName(recording), "rec_*.cameras.json"))
+            {
+                string n = Path.GetFileName(f);
+                if (n.Length < 19) continue;
+                string s = n.Substring(0, 19);
+                if (string.CompareOrdinal(s, stamp) <= 0 && string.CompareOrdinal(s, bestStamp) > 0) { bestStamp = s; best = f; }
+            }
+            return best;
+        }
+
+        /// <summary>이 보정 파일을 읽는다 (camerasFile 설정은 그대로 둔다 → LoadCameras()를 부르면 원래 것으로 돌아간다). 묶기 · 떨림 거르기도 처음부터</summary>
+        public bool LoadCamerasFrom(string path)
+        {
             rig.Clear();
-            string path = string.IsNullOrWhiteSpace(camerasFile) ? NewestCamerasFile() : Resolve(camerasFile.Trim());
-            loadedFile = "";
+            bundler.Reset();
+            blend.Reset();
+            fill.Reset();
+            hasPrev = false;
+            loadedFile = ""; loadedPath = "";
             if (string.IsNullOrEmpty(path) || !File.Exists(path))
             {
                 status = "보정 파일 없음 → tools/calibrate.py로 만들기 (" + (string.IsNullOrEmpty(path) ? "data/ 아래에 .cameras.json이 없음" : path) + ")";
@@ -153,7 +220,7 @@ namespace Touching.Triangulate
                 status = "보정 파일을 못 읽음: " + e.Message;
                 return false;
             }
-            loadedFile = Path.GetFileName(path);
+            loadedFile = Path.GetFileName(path); loadedPath = Path.GetFullPath(path);
             status = "보정 파일 " + loadedFile + " (카메라 " + rig.Count + "대)";
             Debug.Log("[폰 3D] " + status + "\n" + path);
             return rig.Count >= 2;
@@ -214,6 +281,9 @@ namespace Touching.Triangulate
             int body = 0, solved = 0;
             double errSum = 0;
             blend.Tau = switchBlendSec;
+            if (lastTime > 0 && time - lastTime > 0.5) fill.ForgetPose();   // 오래 끊겼으면 직전 자세로 고르지 않는다
+            fill.Guard = fillGuard;
+            fill.Begin();
             for (int k = 0; k < K; k++)
             {
                 tri.Begin();
@@ -221,10 +291,11 @@ namespace Touching.Triangulate
                 {
                     var v = bundler.Views[cam];
                     var pose = rig.Get(cam);
-                    if (!v.Valid || pose == null) continue;
+                    if (!v.Valid || pose == null || (skipCams >> cam & 1) != 0) continue;
                     float s = v.Kp[k * 3 + 2];
                     if (s < minScore) continue;
                     tri.Add(pose, v.Kp[k * 3], v.Kp[k * 3 + 1], v.Fx, v.Fy, v.Cx, v.Cy, s, cam);
+                    if (k < SingleViewFill.Body) fill.Offer(k, pose, v.Kp[k * 3], v.Kp[k * 3 + 1], v.Fx, v.Fy, v.Cx, v.Cy, s);
                 }
                 bool ok = tri.Solve(maxErrorPx, out double x, out double y, out double z, out double e, out int used);
                 blend.Apply(k, tri, ok, time, ref x, ref y, ref z);
@@ -237,6 +308,7 @@ namespace Touching.Triangulate
                 else xyz[k * 3] = xyz[k * 3 + 1] = xyz[k * 3 + 2] = float.NaN;
             }
             bodyPoints = body;
+            filledJoints = singleViewFill ? fill.Fill(xyz) : 0;
             errorPx = solved > 0 ? (float)(errSum / solved) : 0f;
 
             if (!MocapJoints.To17(layout, xyz, hasPrev ? prev : null, cur, held)) return;   // 아직 어깨·골반이 안 잡힘
@@ -245,7 +317,13 @@ namespace Touching.Triangulate
             hasPrev = true;
 
             float dt = lastTime > 0 ? (float)(time - lastTime) : 1f / 30f;
-            if (dt <= 0f || dt > 0.5f) { dt = 1f / 30f; for (int i = 0; i < filters.Length; i++) filters[i].Reset(); }
+            if (dt <= 0f || dt > 0.5f)
+            {
+                dt = 1f / 30f;
+                for (int i = 0; i < filters.Length; i++) filters[i].Reset();
+                for (int i = 0; i < handFilters.Length; i++) handFilters[i].Reset();
+                handHas[0] = handHas[1] = false;
+            }
             lastTime = time;
 
             heldJoints = 0;
@@ -259,12 +337,51 @@ namespace Touching.Triangulate
                     frame.Xyz[i] = smooth ? filters[i].Filter(prev[i], dt, minCutoff, beta) : prev[i];
                 }
             }
+            SolveHands(time, dt);
             frame.Seq = seq++;
             frame.Time = time;
             made++;
             if (target != null) target.Push(frame);
             var handler = OnPose;
             if (handler != null) handler(frame);
+        }
+
+        // 손 값: 잡히면 떨림을 줄여 넣고, 잠깐 못 잡으면 직전 값을 유지하고, 오래 못 잡으면 뺀다 (받는 쪽 손은 팔만 따라간다)
+        void SolveHands(double time, float dt)
+        {
+            const int H = PoseFrame.HandFloats;
+            for (int side = 0; side < 2; side++)
+            {
+                int o = side * H;
+                bool ok = hands && MocapJoints.Hand(layout, xyz, side == PoseFrame.RightHand, handRaw, o);
+                if (!ok)
+                {
+                    if (handHas[side] && (!hands || time - handSeen[side] > handHoldSec))
+                    {
+                        handHas[side] = false;
+                        for (int i = o; i < o + H; i++) handFilters[i].Reset();
+                    }
+                    frame.SetHand(side, handHas[side], true);
+                    continue;
+                }
+                var h = frame.Hands;
+                for (int i = o; i < o + 6; i++) h[i] = smooth ? handFilters[i].Filter(handRaw[i], dt, handCutoff, handBeta) : handRaw[i];
+                // 섞으면 길이가 1에서 벗어난다 → 다시 맞추고, 손바닥 방향은 손가락 방향과 직각으로
+                var d = new Vector3(h[o], h[o + 1], h[o + 2]);
+                var n = new Vector3(h[o + 3], h[o + 4], h[o + 5]);
+                if (d.sqrMagnitude > 1e-8f) d.Normalize();
+                n -= d * Vector3.Dot(n, d);
+                if (n.sqrMagnitude > 1e-8f) n.Normalize();
+                h[o] = d.x; h[o + 1] = d.y; h[o + 2] = d.z;
+                h[o + 3] = n.x; h[o + 4] = n.y; h[o + 5] = n.z;
+                // 주먹: 이번에 못 구했으면(NaN) 필터가 직전 값을 준다. 처음부터 없으면 편 손
+                float fist = smooth ? handFilters[o + 6].Filter(handRaw[o + 6], dt, handCutoff, handBeta) : handRaw[o + 6];
+                if (!float.IsNaN(fist)) h[o + 6] = Mathf.Clamp01(fist);
+                else if (!handHas[side]) h[o + 6] = 0f;
+                handHas[side] = true;
+                handSeen[side] = time;
+                frame.SetHand(side, true, false);
+            }
         }
 
         /// <summary>One Euro 필터: 느리게 움직일 때는 많이, 빠르게 움직일 때는 조금만 부드럽게 한다 (Casiez 2012)</summary>
@@ -297,7 +414,7 @@ namespace Touching.Triangulate
         {
             if (view == null || !view.showOnScreen) return;
             string text = "폰 3D · " + status + "\n카메라 " + cameras + "대 · 몸 " + bodyPoints + "/17점 · 오차 " + errorPx.ToString("F1")
-                          + "px · 유지 " + heldJoints + " · " + fps.ToString("F0") + "fps";
+                          + "px · 채움 " + filledJoints + " · 유지 " + heldJoints + " · " + fps.ToString("F0") + "fps";
             var style = GUI.skin.label;
             int old = style.fontSize; var oldAlign = style.alignment;
             style.fontSize = 15; style.alignment = TextAnchor.UpperRight;
