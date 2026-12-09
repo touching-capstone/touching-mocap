@@ -10,7 +10,7 @@
 //   auto     false면 자동으로 켜지 않는다 (직접 터미널로 켤 때)
 //   python   비우면 저장소의 .venv (맥 .venv/bin/python · Windows .venv/Scripts/python.exe)
 //   script   비우면 tools/webcam_send.py (저장소 기준 상대 경로 가능)
-//   args     웹캠 번호 · 렌즈 값 · 카메라 번호 등 (예: --webcam 1=kiyo1:2 --webcam 0=kiyo2:3). 노트북마다 OpenCV 번호가 다르다
+//   args     웹캠 번호 · 렌즈 값 · 카메라 번호 등 (예: --webcam 1=kiyo2:1 --webcam 0=kiyo3:3 = 웹캠이 1 정면 · 3 오른쪽). 노트북마다 OpenCV 번호가 다르다
 //   passCode true면 인사가 필요할 때 --code <확인 번호>를 붙인다
 // 출력은 data/logs/webcam_launch.log (빌드 = 앱 데이터 폴더 logs/)에 남는다.
 using System;
@@ -33,7 +33,7 @@ namespace Touching.Sources
             public bool auto = true;
             public string python = "";
             public string script = "";
-            public string args = "--webcam 1=kiyo1:2 --webcam 0=kiyo2:3";
+            public string args = "--webcam 1=kiyo2:1 --webcam 0=kiyo3:3";
             public bool passCode = true;
         }
 
