@@ -74,6 +74,28 @@ namespace Touching.Retarget
         [Range(0f, 1f)] public float forearmTwist = 0.4f;
         [Tooltip("손이 아래팔에서 꺾일 수 있는 최대 각도(도). 넘는 값은 측정 오류로 보고 이 각도에서 멈춘다")]
         [Range(30f, 120f)] public float wristLimit = 80f;
+        [Tooltip("무릎이 앞으로만 굽게 허벅지 비틀림을 맞춘다 (0 = 끔, 1 = 다 맞춤). 끄면 허벅지 · 정강이를 따로 꺾어서 무릎을 들 때 옆으로 꺾인 것처럼 보였다 (12/8)")]
+        [Range(0f, 1f)] public float kneePlane = 1f;
+        [Tooltip("허벅지를 축 둘레로 최대 몇 도까지 비트나 (사람 엉덩이 안쪽 · 바깥쪽 돌림은 약 40~45°)")]
+        [Range(0f, 90f)] public float kneeTwistLimit = 60f;
+        [Tooltip("발 방향 따라가기 (발뒤꿈치 → 발가락). 끄면 발은 골반 방향만 따라간다 (12/9)")]
+        public bool feet = true;
+        [Tooltip("발을 골반 방향에서 최대 몇 도까지 돌리나")]
+        [Range(10f, 90f)] public float footLimit = 60f;
+        [Tooltip("손가락을 하나씩 굽힌다 (값이 없으면 주먹 값 하나로 다섯 손가락을 같이) (12/9)")]
+        public bool fingers = false;   // 12/9 시험: 손가락 하나하나는 데이터가 못 따라가서 끔 (주먹 값으로 같이 굽힘)
+        [Tooltip("손 방향 · 주먹을 몸보다 더 부드럽게 (0 = 몸과 같게, 0.9 = 아주 부드럽게). 손 점은 몸보다 많이 튄다")]
+        [Range(0f, 0.95f)] public float handSmoothing = 0.7f;
+        [Tooltip("손을 잡았다 놓쳤다 할 때 손목 · 손가락이 뚝 바뀌지 않게 이 시간(초)에 걸쳐 넘긴다")]
+        [Range(0f, 1f)] public float handFadeSec = 0.3f;
+        [Tooltip("어깨(쇄골) 따라가기: 으쓱 · 한쪽 어깨 올리기. 머리에서 각 어깨까지 높이가 평소보다 줄어든 만큼 쇄골을 올린다. 0 = 끔")]
+        [Range(0f, 4f)] public float shoulderGain = 2f;   // 거리는 높이보다 덜 줄어서(약 2/3) 1.5 → 2
+        [Tooltip("쇄골을 올리는 최대 각도 / 내리는 최대 각도 (도)")]
+        public float shoulderUpMax = 45f, shoulderDownMax = 15f;
+        [Tooltip("평소 어깨 높이(가장 내려간 높이)를 잊는 속도 (m/초). 느릴수록 오래 으쓱해도 유지되지만 자세가 바뀌면 늦게 맞춘다")]
+        public float shoulderForget = 0.005f;
+        [Tooltip("보기용: 머리 ↔ 어깨 거리가 평소보다 준 만큼 (cm, + = 올림). 0 근처에서 안 움직이면 데이터에 신호가 없는 것")]
+        [SerializeField] float shrugLeftCm, shrugRightCm;
 
         [Header("디버그")]
         public bool drawJoints = true;
@@ -104,7 +126,7 @@ namespace Touching.Retarget
         }
 
         // 손: 손목 뼈 + 손가락 뼈(엄지 포함 5개 × 3마디)를 쥐는 축
-        class Curl { public Transform bone; public Quaternion restLocal; public Vector3 axis; public float deg; }
+        class Curl { public Transform bone; public Quaternion restLocal; public Vector3 axis; public float deg; public int finger; }
         class HandRig
         {
             public Transform hand;
@@ -115,6 +137,13 @@ namespace Touching.Retarget
         HandRig lHandRig, rHandRig;
         readonly float[] handTarget = new float[PoseFrame.HandFloats * 2], handSmooth = new float[PoseFrame.HandFloats * 2];
         readonly bool[] handShown = new bool[2];
+        readonly float[] handW = new float[2];   // 손 값을 얼마나 쓰나 (0 = 팔만 따라감 ~ 1), handFadeSec에 걸쳐 바뀐다
+        // 발 방향 · 손가락별 굽힘 (12/9, PoseCodec Version 3)
+        readonly float[] footTarget = new float[PoseFrame.FootFloats * 2], footSmooth = new float[PoseFrame.FootFloats * 2];
+        readonly float[] fingerTarget = new float[PoseFrame.Fingers5 * 2], fingerSmooth = new float[PoseFrame.Fingers5 * 2];
+        readonly bool[] footShown = new bool[2], fingerShown = new bool[2];
+        byte footMask, fingerMask;
+        Vector3 restLToe, restRToe;   // 휴식 자세 발끝 방향 (발목 뼈 → 발가락 뼈, 월드)
         byte handMask;
         static readonly float[] FingerDeg = { 75f, 95f, 65f }, ThumbDeg = { 15f, 25f, 45f };   // 주먹일 때 마디별 굽힘 (뿌리 · 중간 · 끝)
 
@@ -122,9 +151,13 @@ namespace Touching.Retarget
         Transform hips, spine, chest, lFoot, rFoot;
         Quaternion restHipsRot, restSpineRot, restChestRot, restLFootRot, restRFootRot;
         Quaternion restHipsBasis, restChestBasis;
+        Vector3 lKneeAxis, rKneeAxis;   // 휴식 자세에서 무릎이 굽는 축 (월드) = 허벅지 방향 × 뒤쪽
         Vector3 restHipsPos;
         float restFootY, rigLegLen;
         Seg neck, lUA, lLA, rUA, rLA, lUL, lLL, rUL, rLL;
+        Seg lClav, rClav;      // 쇄골 (없는 캐릭터면 null)
+        float lHead0 = -1f, rHead0 = -1f;   // 평소(어깨를 내렸을 때) 머리 ↔ 어깨 높이 (m)
+        float shrugDt;                      // TrackFloor가 넣는 이번 프레임 시간
 
         BodycheckClip clip;
         readonly Vector3[] target = new Vector3[N];
@@ -209,10 +242,22 @@ namespace Touching.Retarget
             lLA = MakeSeg(B(HumanBodyBones.LeftLowerArm), B(HumanBodyBones.LeftHand));
             rUA = MakeSeg(rUA_, B(HumanBodyBones.RightLowerArm));
             rLA = MakeSeg(B(HumanBodyBones.RightLowerArm), B(HumanBodyBones.RightHand));
+            Transform lc = B(HumanBodyBones.LeftShoulder), rc = B(HumanBodyBones.RightShoulder);
+            lClav = lc != null ? MakeSeg(lc, lUA_) : null;
+            rClav = rc != null ? MakeSeg(rc, rUA_) : null;
             lUL = MakeSeg(lUL_, B(HumanBodyBones.LeftLowerLeg));
             lLL = MakeSeg(B(HumanBodyBones.LeftLowerLeg), lFoot);
             rUL = MakeSeg(rUL_, B(HumanBodyBones.RightLowerLeg));
             rLL = MakeSeg(B(HumanBodyBones.RightLowerLeg), rFoot);
+
+            Vector3 back = -(restHipsBasis * Vector3.forward);
+            Transform lToe = B(HumanBodyBones.LeftToes), rToe = B(HumanBodyBones.RightToes);
+            // 발목 뼈 → 발가락 뼈는 앞-아래로 기운다(발목이 높다). 데이터 발끝 방향(발뒤꿈치 → 발가락)은 서 있으면 수평이라
+            // 그대로 맞추면 발끝이 위로 들렸다 (12/9) → 휴식 방향을 수평으로 눕혀 비교한다
+            restLToe = Flat(lToe != null ? lToe.position - lFoot.position : -back, -back);
+            restRToe = Flat(rToe != null ? rToe.position - rFoot.position : -back, -back);
+            lKneeAxis = Vector3.Cross(lUL.restDir, back).normalized;
+            rKneeAxis = Vector3.Cross(rUL.restDir, back).normalized;
 
             lHandRig = MakeHand(false);
             rHandRig = MakeHand(true);
@@ -262,7 +307,7 @@ namespace Touching.Retarget
                     {
                         bone = bone, restLocal = bone.localRotation,
                         axis = Quaternion.Inverse(bone.rotation) * axis.normalized,
-                        deg = finger == 0 ? ThumbDeg[k] : FingerDeg[k],
+                        deg = finger == 0 ? ThumbDeg[k] : FingerDeg[k], finger = finger,
                     });
                 }
             }
@@ -353,6 +398,13 @@ namespace Touching.Retarget
         /// <summary>
         /// 실시간 손 값 (PoseFrame.Hands 14개 + HandMask). PushLive와 같이 부른다. 값이 없는 손은 팔만 따라가고 편 손이 된다
         /// </summary>
+        /// <summary>발 방향 · 손가락별 굽힘 (12/9). RemoteAvatar가 PushHands 뒤에 부른다</summary>
+        public void PushExtra(float[] feet6, byte feetMask, float[] fingers10, byte fingersMask)
+        {
+            if (feet6 != null && feet6.Length == footTarget.Length) { System.Array.Copy(feet6, footTarget, footTarget.Length); footMask = feetMask; } else footMask = 0;
+            if (fingers10 != null && fingers10.Length == fingerTarget.Length) { System.Array.Copy(fingers10, fingerTarget, fingerTarget.Length); fingerMask = fingersMask; } else fingerMask = 0;
+        }
+
         public void PushHands(float[] hands14, byte mask)
         {
             if (hands14 == null || hands14.Length != handTarget.Length) { handMask = 0; return; }
@@ -385,13 +437,26 @@ namespace Touching.Retarget
             float k = hasSmooth ? 1f - smoothing : 1f;
             for (int j = 0; j < N; j++) smooth[j] = Vector3.Lerp(smooth[j], target[j], k);
             hasSmooth = true;
+            float kh = hasSmooth ? 1f - Mathf.Max(smoothing, handSmoothing) : 1f;
+            float fade = handFadeSec > 0f ? Time.deltaTime / handFadeSec : 1f;
             for (int side = 0; side < 2; side++)
             {
                 bool has = hands && (handMask & (1 << side)) != 0;
                 int o = side * PoseFrame.HandFloats;
-                for (int i = o; i < o + PoseFrame.HandFloats; i++)
-                    handSmooth[i] = has && handShown[side] ? Mathf.Lerp(handSmooth[i], handTarget[i], k) : handTarget[i];
-                handShown[side] = has;
+                // 값이 없으면 마지막 값을 그대로 두고(손이 뚝 돌아가지 않게) 쓰는 정도만 줄인다. 다시 잡히면 처음엔 그 값에서 시작
+                if (has)
+                    for (int i = o; i < o + PoseFrame.HandFloats; i++)
+                        handSmooth[i] = handW[side] > 0f ? Mathf.Lerp(handSmooth[i], handTarget[i], kh) : handTarget[i];
+                handW[side] = Mathf.MoveTowards(handW[side], has ? 1f : 0f, fade);
+                handShown[side] = has || handW[side] > 0f;
+                bool hf = feet && (footMask & (1 << side)) != 0;
+                for (int i = side * PoseFrame.FootFloats; i < (side + 1) * PoseFrame.FootFloats; i++)
+                    footSmooth[i] = hf && footShown[side] ? Mathf.Lerp(footSmooth[i], footTarget[i], k) : footTarget[i];
+                footShown[side] = hf;
+                bool hg = fingers && has && (fingerMask & (1 << side)) != 0;
+                for (int i = side * PoseFrame.Fingers5; i < (side + 1) * PoseFrame.Fingers5; i++)
+                    fingerSmooth[i] = hg && fingerShown[side] ? Mathf.Lerp(fingerSmooth[i], fingerTarget[i], k) : fingerTarget[i];
+                fingerShown[side] = hg;
             }
             ApplyPose(smooth, true);
         }
@@ -479,21 +544,19 @@ namespace Touching.Retarget
 
             Chain(neck, dChest, p[CHEAD] - p[CSH]);
 
-            Quaternion d = Chain(lUA, dChest, p[LEL] - p[LSH]);
+            Quaternion d = Chain(lUA, Clavicle(lClav, dChest, p, p[LSH], -1f), p[LEL] - p[LSH]);
             d = Chain(lLA, d, p[LWR] - p[LEL]);
             ApplyHand(lHandRig, lLA, d, withHands, 0);
-            d = Chain(rUA, dChest, p[REL] - p[RSH]);
+            d = Chain(rUA, Clavicle(rClav, dChest, p, p[RSH], 1f), p[REL] - p[RSH]);
             d = Chain(rLA, d, p[RWR] - p[REL]);
             ApplyHand(rHandRig, rLA, d, withHands, 1);
 
-            d = Chain(lUL, dHips, p[LKN] - p[LHIP]);
-            Chain(lLL, d, p[LAN] - p[LKN]);
-            d = Chain(rUL, dHips, p[RKN] - p[RHIP]);
-            Chain(rLL, d, p[RAN] - p[RKN]);
+            Leg(lUL, lLL, dHips, p[LKN] - p[LHIP], p[LAN] - p[LKN], lKneeAxis);
+            Leg(rUL, rLL, dHips, p[RKN] - p[RHIP], p[RAN] - p[RKN], rKneeAxis);
 
             Quaternion yaw = YawOnly(dHips);
-            lFoot.rotation = yaw * restLFootRot;
-            rFoot.rotation = yaw * restRFootRot;
+            lFoot.rotation = FootRot(yaw, restLToe, withHands, 0) * restLFootRot;
+            rFoot.rotation = FootRot(yaw, restRToe, withHands, 1) * restRFootRot;
 
             // 위치: 좌우·앞뒤 이동은 다리 길이 비율로 환산, 높이는 접지로 결정
             Vector3 pos = restHipsPos + new Vector3(placeOffset.x, 0f, placeOffset.z);
@@ -513,6 +576,8 @@ namespace Touching.Retarget
 
         void TrackFloor(Vector3[] t, float dt)
         {
+            shrugDt = Mathf.Clamp(dt, 0f, 0.1f);
+            if (!hasFloor) lHead0 = rHead0 = -1f;
             float low = Mathf.Min(t[LAN].y, t[RAN].y);
             if (!hasFloor) { floorY = low; hasFloor = true; return; }
             if (low - floorY < AirDead) floorY += FloorRise * Mathf.Clamp(dt, 0f, 0.1f);   // 공중에 있는 동안은 바닥을 올리지 않는다
@@ -529,6 +594,27 @@ namespace Touching.Retarget
             return h * (rigLegLen / dataLegLen);
         }
 
+        static Vector3 Flat(Vector3 v, Vector3 fallback)
+        {
+            v.y = 0f;
+            return v.sqrMagnitude > 1e-8f ? v.normalized : fallback.normalized;
+        }
+
+        // 발 (12/9): 골반 방향으로 돌린 휴식 발끝을 데이터 발끝 방향(발뒤꿈치 → 발가락)으로 꺾는다. footLimit까지만.
+        // side = 캐릭터의 발. 거울 모드면 반대쪽 발 값을 좌우로 뒤집어 쓴다. 값이 없으면 골반 방향만
+        Quaternion FootRot(Quaternion yaw, Vector3 restToe, bool live, int side)
+        {
+            int src = mirror ? 1 - side : side;
+            if (!live || !feet || !footShown[src]) return yaw;
+            int o = src * PoseFrame.FootFloats;
+            var f = new Vector3(footSmooth[o], footSmooth[o + 1], -footSmooth[o + 2]);   // 데이터(오른손) → Unity: z 부호
+            if (mirror) f.x = -f.x;
+            if (f.sqrMagnitude < 1e-6f) return yaw;
+            Vector3 from = yaw * restToe;
+            f = Vector3.RotateTowards(from, f.normalized, footLimit * Mathf.Deg2Rad, 0f);
+            return Quaternion.FromToRotation(from, f) * yaw;
+        }
+
         // 손목 회전 + 주먹. side = 캐릭터의 손(0 왼손, 1 오른손). 거울 모드면 반대쪽 손 값을 좌우로 뒤집어 쓴다
         void ApplyHand(HandRig r, Seg fore, Quaternion foreDelta, bool withHands, int side)
         {
@@ -536,16 +622,20 @@ namespace Touching.Retarget
             int src = mirror ? 1 - side : side;
             int o = src * PoseFrame.HandFloats;
             bool has = withHands && r.ok && handShown[src];
+            float w = has ? handW[src] : 0f;
             float fist = 0f;
-            if (!has) r.hand.localRotation = r.restLocal;
+            r.hand.localRotation = r.restLocal;                 // 팔만 따라가는 자세 (w = 0)
+            Quaternion follow = r.hand.rotation;
+            if (w <= 0f) has = false;
+            if (!has) { }
             else
             {
                 // 데이터 좌표(오른손) → Unity: z 부호를 뒤집는다 (관절과 같은 규칙)
                 var f = new Vector3(handSmooth[o], handSmooth[o + 1], -handSmooth[o + 2]);
                 var n = new Vector3(handSmooth[o + 3], handSmooth[o + 4], -handSmooth[o + 5]);
                 if (mirror) { f.x = -f.x; n.x = -n.x; }
-                fist = Mathf.Clamp01(handSmooth[o + 6]);
-                if (f.sqrMagnitude < 1e-6f || n.sqrMagnitude < 1e-6f || Vector3.Cross(f, n).sqrMagnitude < 1e-6f) r.hand.localRotation = r.restLocal;
+                fist = Mathf.Clamp01(handSmooth[o + 6]) * w;
+                if (f.sqrMagnitude < 1e-6f || n.sqrMagnitude < 1e-6f || Vector3.Cross(f, n).sqrMagnitude < 1e-6f) { }
                 else
                 {
                     Vector3 arm = foreDelta * fore.restDir;
@@ -561,17 +651,82 @@ namespace Touching.Retarget
                         if (mag > 1e-5f)
                         {
                             twist = new Quaternion(twist.x / mag, twist.y / mag, twist.z / mag, twist.w / mag);
-                            fore.bone.rotation = Quaternion.Slerp(Quaternion.identity, twist, forearmTwist) * foreDelta * fore.restRot;
+                            fore.bone.rotation = Quaternion.Slerp(Quaternion.identity, twist, forearmTwist * w) * foreDelta * fore.restRot;
+                            r.hand.localRotation = r.restLocal;
+                            follow = r.hand.rotation;   // 아래팔이 돌았으니 팔만 따라가는 자세도 다시
                         }
                     }
-                    r.hand.rotation = handDelta * r.restRot;
+                    r.hand.rotation = Quaternion.Slerp(follow, handDelta * r.restRot, w);
                 }
             }
             for (int i = 0; i < r.curls.Length; i++)
             {
                 var c = r.curls[i];
-                c.bone.localRotation = fist > 0.001f ? c.restLocal * Quaternion.AngleAxis(fist * c.deg, c.axis) : c.restLocal;
+                // 손가락별 값이 있으면 그 손가락 값, 없으면 주먹 값 하나로 (12/9)
+                float bend = has && fingers && fingerShown[src] ? Mathf.Clamp01(fingerSmooth[src * PoseFrame.Fingers5 + c.finger]) * w : fist;
+                c.bone.localRotation = bend > 0.001f ? c.restLocal * Quaternion.AngleAxis(bend * c.deg, c.axis) : c.restLocal;
             }
+        }
+
+        // 어깨 (12/8): 으쓱하면 머리는 그대로이고 어깨만 귀 쪽으로 올라온다 → 머리 가운데(두 귀)에서 이 어깨까지의
+        // 거리를 왼쪽 · 오른쪽 따로 잰다. 평소 높이 = 최근에 가장 컸던 값(어깨를 내린 자세, 천천히 잊음).
+        // 줄어든 만큼(= 올린 높이)을 어깨 반폭으로 나눈 각도로 쇄골을 가슴 앞쪽 축 둘레로 올린다. 위팔은 그 위에서 데이터 방향.
+        // (예전 방법 = 골반 ↔ 어깨 몸통 길이는 으쓱해도 거의 안 변해서 반응이 없었다)
+        // side: 왼쪽 -1, 오른쪽 +1
+        Quaternion Clavicle(Seg c, Quaternion dChest, Vector3[] p, Vector3 sh, float side)
+        {
+            float ang = 0f;
+            Vector3 up = dChest * Vector3.up;
+            // 높이가 아니라 거리: 고개를 숙이면 머리는 목 아래(두 어깨 사이)를 축으로 돌아서 어깨까지 거리가 거의 그대로다.
+            // 높이로 쟀더니 고개 숙이면 어깨가 솟았다 (12/9). 으쓱하면 어깨가 귀 쪽으로 와서 거리가 준다
+            // 고개를 옆으로 꺾으면 머리가 한쪽 어깨로 다가가 그쪽이 으쓱한 것처럼 보였다 (12/9) → 머리의 옆쪽(가슴 좌우축) 위치를 빼고
+            // 두 어깨 가운데 면에 있다고 보고 잰다. 한쪽 으쓱은 어깨가 위로 가는 것이라 그대로 잡힌다
+            Vector3 right = dChest * Vector3.right;
+            Vector3 head = p[CHEAD] - right * Vector3.Dot(p[CHEAD] - p[CSH], right);
+            float h = Vector3.Distance(head, sh), half = Vector3.Distance(sh, p[CSH]);
+            ref float h0 = ref (side < 0f ? ref lHead0 : ref rHead0);
+            if (h > 0.08f && h < 0.6f && half > 0.05f)
+            {
+                if (h0 <= 0f) h0 = h;
+                else if (h > h0) h0 += (h - h0) * Mathf.Clamp01(shrugDt / 0.3f);   // 더 내려가면 0.3초에 걸쳐 새 평소 높이로
+                else h0 -= shoulderForget * shrugDt;                                // 올린 채로 오래 있으면 천천히 잊는다
+                float lift = h0 - h;
+                if (side < 0f) shrugLeftCm = lift * 100f; else shrugRightCm = lift * 100f;
+                if (shoulderGain > 0f) ang = Mathf.Clamp(Mathf.Atan2(lift, half) * Mathf.Rad2Deg * shoulderGain, -shoulderDownMax, shoulderUpMax);
+            }
+            if (c == null || c.bone == null) return dChest;
+            Vector3 axis = Vector3.Cross(dChest * c.restDir, up);
+            Quaternion d = axis.sqrMagnitude > 1e-8f ? Quaternion.AngleAxis(ang, axis.normalized) * dChest : dChest;
+            c.bone.rotation = d * c.restRot;
+            return d;
+        }
+
+        // 다리 (12/8): 허벅지를 꺾은 뒤, 무릎이 굽는 축이 데이터의 (골반 · 무릎 · 발목) 면에 오도록 허벅지를 축 둘레로 비튼다.
+        // 그래야 정강이가 무릎 경첩대로(앞으로) 굽는다. 다리가 거의 펴져 있으면 면이 정해지지 않으니 10~30°에서 서서히 켠다.
+        // 데이터가 뒤로 굽은 것처럼 나오면(펴진 무릎의 떨림) 반대 면으로 보고 작은 쪽으로 돌린다
+        void Leg(Seg ul, Seg ll, Quaternion parent, Vector3 thigh, Vector3 shin, Vector3 axisRest)
+        {
+            Quaternion d = Chain(ul, parent, thigh);
+            if (kneePlane > 0f && ul != null && ul.bone != null && thigh.sqrMagnitude > 1e-8f && shin.sqrMagnitude > 1e-8f)
+            {
+                Vector3 t = thigh.normalized, sh = shin.normalized;
+                float w = Mathf.InverseLerp(10f, 30f, Vector3.Angle(t, sh)) * kneePlane;
+                if (w > 0f)
+                {
+                    Vector3 want = Vector3.Cross(t, sh), have = d * axisRest;
+                    want -= t * Vector3.Dot(want, t);
+                    have -= t * Vector3.Dot(have, t);
+                    if (want.sqrMagnitude > 1e-8f && have.sqrMagnitude > 1e-8f)
+                    {
+                        float ang = Vector3.SignedAngle(have, want, t);
+                        if (Mathf.Abs(ang) > 90f) ang -= 180f * Mathf.Sign(ang);
+                        ang = Mathf.Clamp(ang, -kneeTwistLimit, kneeTwistLimit) * w;
+                        d = Quaternion.AngleAxis(ang, t) * d;
+                        ul.bone.rotation = d * ul.restRot;
+                    }
+                }
+            }
+            Chain(ll, d, shin);
         }
 
         // 부모 회전(parentDelta)을 먼저 적용한 휴식 방향을 데이터 방향으로 꺾는다. 반환값은 이 뼈의 회전 변화량.

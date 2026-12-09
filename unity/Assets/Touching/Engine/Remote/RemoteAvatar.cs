@@ -58,6 +58,43 @@ namespace Touching.Remote
 
         /// <summary>마지막 프레임이 timeoutSec 안에 왔는가</summary>
         public bool IsConnected => connected;
+
+        /// <summary>
+        /// 캐릭터 바꾸기 (12/8): Humanoid 모델(FBX 프리팹)을 새로 놓고 리타게터 설정을 옮긴 뒤 예전 캐릭터를 지운다.
+        /// 받는 자세 · 기록은 그대로라 바로 이어서 움직인다. 바꾼 뒤 LessonStage는 색 · 뼈를 다시 읽어야 한다 (stage.SetCharacter가 한다).
+        /// </summary>
+        public BodycheckRetargeter SetCharacter(GameObject model)
+        {
+            if (model == null) return character;
+            var old = character;
+            var go = Instantiate(model, transform);
+            go.name = model.name;
+            go.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            var anim = go.GetComponent<Animator>();
+            if (anim == null || anim.avatar == null || !anim.avatar.isHuman)
+            {
+                Debug.LogError($"[캐릭터] {model.name}은 Humanoid가 아닙니다 (FBX Import Settings → Rig → Humanoid)");
+                Destroy(go);
+                return character;
+            }
+            anim.runtimeAnimatorController = null;
+            var rt = go.AddComponent<BodycheckRetargeter>();
+            rt.clipJson = null;
+            if (old != null)
+            {
+                rt.source = old.source; rt.smoothing = old.smoothing; rt.rootMotion = old.rootMotion;
+                rt.groundFeet = old.groundFeet; rt.jump = old.jump; rt.mirror = old.mirror; rt.placeOffset = old.placeOffset;
+                rt.hands = old.hands; rt.forearmTwist = old.forearmTwist; rt.wristLimit = old.wristLimit;
+                rt.kneePlane = old.kneePlane; rt.kneeTwistLimit = old.kneeTwistLimit;
+                rt.feet = old.feet; rt.footLimit = old.footLimit; rt.fingers = old.fingers; rt.handSmoothing = old.handSmoothing; rt.handFadeSec = old.handFadeSec;
+                rt.shoulderGain = old.shoulderGain; rt.shoulderUpMax = old.shoulderUpMax; rt.shoulderDownMax = old.shoulderDownMax; rt.shoulderForget = old.shoulderForget;
+                rt.drawJoints = old.drawJoints; rt.jointColor = old.jointColor; rt.heldColor = old.heldColor;
+                rt.enabled = old.enabled;
+                Destroy(old.gameObject);
+            }
+            character = rt;
+            return rt;
+        }
         /// <summary>받은(적용 대기 포함) 프레임 수</summary>
         public int Received => received;
         /// <summary>마지막으로 받은 자세 = 실시간 (읽기 전용으로 쓸 것). 돌려 보는 중에도 실시간 값이다 → 상대에게 보낼 때 쓴다</summary>
@@ -296,6 +333,7 @@ namespace Touching.Remote
                 character.mirror = mirror;
                 character.PushLive(joints51, held);
                 character.PushHands(f.Hands, f.HandMask);
+                character.PushExtra(f.Feet, f.FootMask, f.Fingers, f.FingerMask);   // 발 방향 · 손가락별 (12/9)
             }
         }
 

@@ -137,6 +137,7 @@ namespace Touching.EditorTools
                 stage.myAvatar = StageAvatar(avatarPrefab, root, "내 캐릭터");
                 stage.peerAvatar = StageAvatar(avatarPrefab, root, "상대 캐릭터");
                 stage.ghostMaterial = GhostMaterial();
+                stage.characters = StageCharacters();
 
                 var focus = new GameObject("보는 점");
                 focus.transform.SetParent(root.transform, false);
@@ -161,6 +162,25 @@ namespace Touching.EditorTools
                 else Debug.LogError($"[Touching] 프리팹 저장 실패: {StagePath}");
             }
             finally { Object.DestroyImmediate(root); }
+        }
+
+        // 고를 수 있는 캐릭터: 0번 = 프리팹 기본(Ybot), 그 뒤 = TestAssets/Human_*.fbx (CharacterImport가 Humanoid로 가져온 것)
+        static GameObject[] StageCharacters()
+        {
+            var list = new System.Collections.Generic.List<GameObject>();
+            var first = AssetDatabase.LoadAssetAtPath<GameObject>(CharacterPath);
+            if (first != null) list.Add(first);
+            foreach (var guid in AssetDatabase.FindAssets("t:Model " + CharacterImport.Prefix, new[] { CharacterImport.Dir.TrimEnd('/') }))
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                if (!System.IO.Path.GetFileName(path).StartsWith(CharacterImport.Prefix)) continue;
+                var go = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                var anim = go != null ? go.GetComponent<Animator>() : null;
+                if (anim == null || anim.avatar == null || !anim.avatar.isHuman) { Debug.LogWarning($"[Touching] {path}이 Humanoid가 아니라 캐릭터 목록에서 뺍니다"); continue; }
+                list.Add(go);
+            }
+            Debug.Log($"[Touching] 고를 수 있는 캐릭터 {list.Count}개: {string.Join(", ", list.ConvertAll(g => g.name))}");
+            return list.ToArray();
         }
 
         static RemoteAvatar StageAvatar(GameObject prefab, GameObject root, string name)
