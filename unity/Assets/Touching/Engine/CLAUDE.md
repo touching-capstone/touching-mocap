@@ -81,7 +81,7 @@
 - `View/EndToEndTest.cs` — **끝까지 연결 시험 (#41)**. 장면을 고치지 않고 캐릭터 2개(내 것·상대 것) 화면 위에 단추 3개: 진짜 3D(폰 3대 → `PhoneMocap`) · 영상 춤(`DanceClipPlayer`) · 돌려 보기 2칸(카메라를 반씩 나눠 칸마다 `OrbitView`). "내 캐릭터" = `FakePoseSource`가 움직이던 것. 에디터: `Sandbox_C` Play 중 메뉴 `Touching > 엔진 > 끝까지 연결 시험 켜기`. 통로 확인 빌드에는 자동으로 켜지고 주간 빌드에는 안 들어간다. 레슨 룸 화면(C)이 생기면 필요 없어진다
 - `Remote/RemoteAvatar.cs` + `Remote/RemoteAvatar.prefab` — **상대 캐릭터 (C에게 넘김, #66)**. `avatar.TryPush(bytes, length)`(PoseCodec 280바이트 그대로) 또는 `avatar.Push(PoseFrame)`. 늦게 온 프레임은 Seq로 버리고, 화면 프레임마다 최신 1개만 적용, 다른 스레드에서 불러도 됨. 1초 안 오면 `IsConnected = false`. `character`(Humanoid + `BodycheckRetargeter`)가 없으면 막대 인형
 - `Remote/FakePoseSource.cs` — 가짜 상대 (PoseCodec 바이트로 보냄, 잃어버림·늦게 도착·못 잡은 관절 섞기). `Sandbox_B`에서 시험. `OnPacket(data, length)`로 깨끗한 280바이트를 밖으로 꺼낼 수 있고(LiveKit 송신 시험용), `target` 없이도 돈다
-- `TestAssets/Test_Ybot.fbx` — **시험용 캐릭터** (Mixamo, 비공개 저장소 안에서만). D 캐릭터(11/20)가 오면 바꾸고, 전시 빌드 전에 빠져 있어야 한다
+- `TestAssets/Human_Men.fbx` · `Human_Women.fbx` — **디자이너 최종 캐릭터 (12/9)**. 프리팹 기본 = 남자, 무대 `characters` = [남자, 여자]. 뼈 이름이 달라 가져오기 설정을 새로 만들고 `CharacterImport.Fit`으로 키를 맞춘다(남 1.75m · 여 1.65m). 모델을 바꾸면 프리팹 2개를 메뉴로 다시 만든다(모델 안 번호가 바뀐다). `Test_Ybot.fbx`는 어디서도 안 쓴다 (Mixamo 시험용, 전시 빌드에 안 들어감)
 - 프리팹·Sandbox_B는 손으로 만들지 않고 메뉴 `Touching > 엔진 > …`(`Editor/RemoteAvatarBuilder.cs`)로 다시 만든다. 캐릭터를 바꿀 때는 `CharacterPath`만 고친다
 - 주의: 리타게터는 시작할 때 캐릭터 월드 위치를 기억한다 → Play 중에 프리팹을 옮기지 말고, 놓을 위치는 Play 전에 정한다
 

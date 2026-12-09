@@ -95,6 +95,8 @@ namespace Touching.Core
         public int Number;
         /// <summary>수업 시작부터의 시각 (초). 내 컴퓨터의 수업 시계 기준 — 상대 컴퓨터의 값과 네트워크 지연만큼 다를 수 있다</summary>
         public float StartSec, EndSec;
+        /// <summary>이 체크포인트를 녹화할 때 음악이 몇 초 자리에서 시작했나 (수정안 5: 볼 때 같은 자리의 음악을 같이 튼다)</summary>
+        public float MusicStart;
         public readonly List<Pin> Pins = new List<Pin>();
 
         public float Length => EndSec > StartSec ? EndSec - StartSec : 0f;

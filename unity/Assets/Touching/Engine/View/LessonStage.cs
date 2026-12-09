@@ -75,7 +75,7 @@ namespace Touching.View
         [Tooltip("상대 캐릭터에 씌우는 반투명 재질 (메뉴가 만들어 넣는다)")]
         public Material ghostMaterial;
 
-        [Header("캐릭터 고르기 (12/8 시험)")]
+        [Header("캐릭터 고르기 (12/9: 0 = 남자 · 1 = 여자)")]
         [Tooltip("고를 수 있는 Humanoid 모델(FBX). 0번 = 처음 프리팹에 들어 있는 것과 같은 캐릭터. 메뉴 '3D 무대 프리팹 다시 만들기'가 채운다")]
         public GameObject[] characters = new GameObject[0];
 
@@ -419,11 +419,48 @@ namespace Touching.View
                     record = GetComponent<LessonRecord>();
                     if (record == null) record = gameObject.AddComponent<LessonRecord>();
                     record.myAvatar = myAvatar; record.peerAvatar = peerAvatar; record.teacher = teacher;
+                    if (GetComponent<LessonMusic>() == null) gameObject.AddComponent<LessonMusic>();
                 }
                 return record;
             }
         }
         LessonRecord record;
+
+        /// <summary>체크포인트와 같이 트는 음악 (수정안 5). 처음 부를 때 붙는다. 곡은 data/music (빌드 앱 = 앱 데이터 폴더의 music)</summary>
+        public LessonMusic Music { get { var _ = Record; return GetComponent<LessonMusic>(); } }
+
+        /// <summary>
+        /// 3D 칸 위에 보여 줄 수업 한 줄 (수정안 5): 3·2·1 · 녹화 중 · 체크포인트 · 시도 번호 · 준비 · 끝나면 자주 틀린 곳.
+        /// 수업 기록이 없으면 빈 글
+        /// </summary>
+        public string LessonLine
+        {
+            get
+            {
+                if (record == null) return "";
+                var r = record;
+                if (r.IsCountingDown) return $"{Mathf.CeilToInt(r.CountdownLeft)} · 체크포인트 {r.MarkingNumber} 녹화 준비";
+                if (r.IsMarking) return $"● 체크포인트 {r.MarkingNumber} 녹화 중 {r.MarkingSeconds:0.0}초";
+                if (!r.IsViewing) return r.Solo ? "혼자 연습 · 체크포인트를 골라 주세요" : "";
+                string head = (r.Solo ? "혼자 연습 · " : "") + $"체크포인트 {r.Viewing.Number} · 시도 {r.Attempt}";
+                if (r.AttemptDone) return head + " 끝 · " + r.FrequentLine(r.Viewing.Number) + " · 다시 하려면 재생(Space)";
+                if (r.InPreRoll && r.Playing) return head + " · 준비…";
+                return head + (r.Playing ? (r.DiffCount > 0 ? $" · 다른 곳 {r.DiffCount}곳" : " · 잘 맞아요") : " · 멈춤");
+            }
+        }
+
+        /// <summary>혼자 모드 (전시 체험): 강사가 남긴 가장 최근 체크포인트를 혼자 따라 춘다. 첫 체크포인트를 열고 멈춰서 기다린다</summary>
+        public bool StartSolo(string folder = null)
+        {
+            var r = Record;
+            if (!r.BeginSolo(folder)) { status = r.status; return false; }
+            if (!IsLive) GoLive();
+            if (r.Checkpoints.Count == 0 || !r.View(r.Checkpoints[0].Number)) return false;
+            r.Pause();
+            return true;
+        }
+
+        public void StopSolo() { if (record != null) record.EndSolo(); }
 
         /// <summary>체크포인트를 보는 중인가 (그 구간을 되풀이)</summary>
         public bool InCheckpoint => record != null && record.IsViewing;
@@ -458,6 +495,8 @@ namespace Touching.View
             scratch.Marking = mark; scratch.InCheckpoint = view;
             scratch.CheckpointNo = view ? record.Viewing.Number : mark ? record.MarkingNumber : 0;
             scratch.CheckpointPos = view ? record.Position : 0f;
+            scratch.Attempt = view ? record.Attempt : 0;
+            scratch.MusicStart = mark ? record.Marking.MusicStart : 0f;
             scratch.LoopFrom = view ? record.LoopFrom : 0f;
             scratch.LoopTo = view && record.LoopTo < record.Viewing.Length - 0.001f ? record.LoopTo : 0f;
             if (view) { scratch.Review = false; scratch.Playing = record.Playing; scratch.Speed = record.Speed; scratch.Behind = 0f; }
@@ -499,8 +538,9 @@ namespace Touching.View
         void ApplyCheckpointSignal(LessonSignal s)
         {
             if (record == null && !s.Marking && !s.InCheckpoint) return;
+            if (record != null && record.Solo) return;                 // 혼자 연습 중에는 상대 신호를 따르지 않는다
             var r = Record;
-            if (s.Marking && !r.IsMarking) { if (r.IsViewing) r.Close(); r.StartCheckpoint(s.CheckpointNo); }
+            if (s.Marking && !r.IsMarking) { if (r.IsViewing) r.Close(); r.StartCheckpoint(s.CheckpointNo, false, s.MusicStart); }
             else if (!s.Marking && r.IsMarking) r.StopCheckpoint();
 
             if (!s.InCheckpoint) { if (r.IsViewing) r.Close(); return; }
@@ -510,7 +550,10 @@ namespace Touching.View
                 if (!r.View(s.CheckpointNo)) return;                   // 나에게 없는 체크포인트 (늦게 들어온 경우)
             }
             r.SetLoop(s.LoopFrom, s.LoopTo);
-            if (s.Playing) { if (!r.Playing || Mathf.Abs(r.Speed - s.Speed) > 0.001f) r.Play(s.Speed); if (Mathf.Abs(r.Position - s.CheckpointPos) > 0.3f) r.Seek(s.CheckpointPos); }
+            if (s.Attempt > 0 && s.Attempt != r.Attempt) r.FollowAttempt(s.Attempt, s.CheckpointPos);
+            if (s.Playing && r.AttemptDone) { }                        // 강사보다 먼저 끝까지 왔다 → 강사가 끝낼 때까지 기다린다 (내가 다음 시도로 넘어가지 않게)
+            else if (s.Playing) { if (!r.Playing || Mathf.Abs(r.Speed - s.Speed) > 0.001f) r.Play(s.Speed); if (Mathf.Abs(r.Position - s.CheckpointPos) > 0.3f) r.Seek(s.CheckpointPos); }
+            else if (s.CheckpointPos >= r.LoopTo - 0.05f) r.EndAttempt();   // 강사가 끝까지 왔다 → 나도 이 시도를 끝낸다 (전송 지연만큼 늦게 오는 쪽)
             else { if (r.Playing) r.Pause(); if (Mathf.Abs(r.Position - s.CheckpointPos) > 0.02f) r.Seek(s.CheckpointPos); }
         }
 
@@ -817,7 +860,7 @@ namespace Touching.View
         void Update()
         {
             // 돌려 보는 중에는 상대가 끊겨도 기록에 있는 자세를 계속 보여 준다
-            ShowPeer(view != View.MineOnly && peerAvatar != null && (peerAvatar.IsConnected || (!peerAvatar.IsLive && peerAvatar.HistorySeconds > 0f)));
+            ShowPeer(view != View.MineOnly && peerAvatar != null && (peerAvatar.IsConnected || peerAvatar.IsRecorded || (!peerAvatar.IsLive && peerAvatar.HistorySeconds > 0f)));
             if (devKeys)
             {
                 var kb = Keyboard.current;
@@ -828,6 +871,14 @@ namespace Touching.View
                 }
                 if (kb != null && (kb.f9Key.wasPressedThisFrame || (kb.altKey.isPressed && kb.cKey.wasPressedThisFrame)))
                     NextCharacter();   // 캐릭터 고르기 시험 (12/8): F9 또는 Option/Alt + C
+                // 수정안 5 (12/9): F10 = 혼자 모드 켜기/끄기 · F11 = 다음 곡 · Option/Alt + B = 뒤에서 보기
+                if (kb != null && (kb.f10Key.wasPressedThisFrame || (kb.altKey.isPressed && kb.sKey.wasPressedThisFrame)))
+                {
+                    if (record != null && record.Solo) StopSolo();
+                    else if (!StartSolo()) Debug.LogWarning("[3D 무대] 혼자 모드: " + Record.status);
+                }
+                if (kb != null && (kb.f11Key.wasPressedThisFrame || (kb.altKey.isPressed && kb.nKey.wasPressedThisFrame))) Music?.Next();
+                if (kb != null && kb.altKey.isPressed && kb.bKey.wasPressedThisFrame) ViewFrom(180f);
             }
             if (current == Source.Mocap && mocap != null)
             {
@@ -841,6 +892,16 @@ namespace Touching.View
             else if (current == Source.Dance && dance != null)
                 statusDetail = status = dance.IsLoaded ? "영상에서 뽑은 춤 (카메라 1대 추정)" : dance.status;
             else statusDetail = status = "대기";
+            // 수업 중 3·2·1 · 녹화 중은 상태 칸에도 보인다 (화면이 status를 보여 주는 곳)
+            if (record != null && (record.IsCountingDown || record.IsMarking)) status = LessonLine;
+        }
+
+        /// <summary>캐릭터를 이 방향에서 본다: 0 = 정면, 90 = 옆(캐릭터 왼쪽), 180 = 뒤. 몸이 향한 쪽 기준이 아니라 무대 기준</summary>
+        public void ViewFrom(float yawDeg)
+        {
+            if (orbit == null) return;
+            orbit.ResetView();
+            if (Mathf.Abs(yawDeg) > 0.01f) orbit.Rotate(yawDeg / Mathf.Max(0.0001f, orbit.rotateSpeed), 0f);
         }
 
         // 화면에 보여 줄 짧은 상태 (12/4): 보정 파일 이름 · fps 같은 개발용 값은 statusDetail에만
@@ -871,6 +932,8 @@ namespace Touching.View
         public float diffLiftLimb = 0.07f, diffLiftTorso = 0.17f;
         public Color beforeColor = new Color(1f, 1f, 1f, 1f);
         public float beforeRadius = 0.025f;
+        [Tooltip("자주 틀린 곳(시도가 끝난 뒤) 중 가장 옅은 색. 많이 틀릴수록 diffColor 쪽으로 진해진다")]
+        public Color heatLight = new Color32(0xFF, 0xC4, 0xC4, 0xFF);
         readonly System.Collections.Generic.List<Renderer> bars = new System.Collections.Generic.List<Renderer>(), dots = new System.Collections.Generic.List<Renderer>();
         readonly PoseFrame beforePose = new PoseFrame();
         readonly Vector3[] beforeWorld = new Vector3[Joints17.Count];
@@ -890,7 +953,16 @@ namespace Touching.View
             {
                 bool sp = record.teacher;                                    // 수강생 캐릭터가 상대 것인가
                 bool visible = !sp || peerShown;
-                ushort diff = record.DiffMask;
+                ushort diff = record.ShowHeat ? (ushort)0 : record.DiffMask;
+                if (visible && record.ShowHeat)
+                    for (int k = 0; k < PoseCompare.Bones; k++)
+                    {
+                        float h = record.Heat(k);
+                        if (h <= record.missRateMin) continue;
+                        if (!JointPosition(sp, PoseCompare.BoneA[k], out Vector3 a) || !JointPosition(sp, PoseCompare.BoneB[k], out Vector3 b)) continue;
+                        float lift = IsTorsoBone(k) ? diffLiftTorso : diffLiftLimb;
+                        Bar(TowardCamera(a, lift), TowardCamera(b, lift), diffRadius, Color.Lerp(heatLight, diffColor, Mathf.InverseLerp(record.missRateMin, 0.6f, h)));
+                    }
                 if (visible && diff != 0)
                     for (int k = 0; k < PoseCompare.Bones; k++)
                         if ((diff & (1 << k)) != 0 && JointPosition(sp, PoseCompare.BoneA[k], out Vector3 a) && JointPosition(sp, PoseCompare.BoneB[k], out Vector3 b))

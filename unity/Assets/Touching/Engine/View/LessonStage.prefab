@@ -181,8 +181,8 @@ MonoBehaviour:
   peerColor: {r: 0.62, g: 0.62, b: 0.62, a: 0.5}
   ghostMaterial: {fileID: 2100000, guid: a6b8146b2b76d4678b90b538f0dbcbeb, type: 2}
   characters:
-  - {fileID: 919132149155446097, guid: f42d26bd6fa4c4aee84ede08171eb149, type: 3}
-  - {fileID: 919132149155446097, guid: 14d290bdd63d54f058242970e43b6b06, type: 3}
+  - {fileID: -927199367670048503, guid: 14d290bdd63d54f058242970e43b6b06, type: 3}
+  - {fileID: -927199367670048503, guid: cb1749a3f231d4c0a87a9bd7ad49c154, type: 3}
   startWith: 0
   danceFile: 
   replayFile: 
@@ -200,6 +200,7 @@ MonoBehaviour:
   diffLiftTorso: 0.17
   beforeColor: {r: 1, g: 1, b: 1, a: 1}
   beforeRadius: 0.025
+  heatLight: {r: 1, g: 0.76862746, b: 0.76862746, a: 1}
 --- !u!1 &4436054719742027145
 GameObject:
   m_ObjectHideFlags: 0

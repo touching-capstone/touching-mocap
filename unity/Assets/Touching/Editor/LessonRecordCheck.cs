@@ -95,6 +95,8 @@ namespace Touching.EditorTools
                 fake.target = a;
             }
             teacher.SetRole(true); student.SetRole(false);
+            foreach (var st in new[] { teacher, student })   // 이 확인은 예전 보기(둘 다 녹화 · 핀 · 되풀이)를 본다. 수정안 5 따라 추기는 LessonFlowCheck
+            { var r = st.Record; r.followLive = false; r.preRollSec = 0f; r.autoRepeat = true; r.countdownSec = 0f; r.diffShowMax = 99; r.diffHoldSec = 0f; }
             dragDone = false; studentPinsIn = 0;
             string root = Path.GetFullPath(Path.Combine(Application.dataPath, "../../data/results/lesson_check"));
             dirA = Path.Combine(root, "teacher"); dirB = Path.Combine(root, "student");
@@ -147,7 +149,7 @@ namespace Touching.EditorTools
                     Next(); return;
                 case 1:
                     if (dt < 1.5f) return;
-                    Check(tr.StartCheckpoint() && tr.IsMarking && tr.MarkingNumber == 1, "강사: 체크포인트 시작 → 1번");
+                    Check(tr.StartCheckpoint(0, false) && tr.IsMarking && tr.MarkingNumber == 1, "강사: 체크포인트 시작 → 1번");
                     Next(); return;
                 case 2:
                     if (dt < 0.6f) return;
@@ -166,7 +168,7 @@ namespace Touching.EditorTools
                     {
                         var c = sr.Find(1);
                         Check(!sr.IsMarking && c != null && Mathf.Abs(c.Length - 4f) < 0.4f, $"신호: 수강생 쪽에도 1번이 남음 (길이 {(c != null ? c.Length : 0f):0.00}초)");
-                        Check(tr.StartCheckpoint() && tr.StopCheckpoint() == null && tr.Checkpoints.Count == 1, "너무 짧게 누른 것은 남기지 않음");
+                        Check(tr.StartCheckpoint(0, false) && tr.StopCheckpoint() == null && tr.Checkpoints.Count == 1, "너무 짧게 누른 것은 남기지 않음");
                         Check(teacher.ViewCheckpoint(1) && teacher.InCheckpoint, "강사: 1번 보기");
                     }
                     Next(); return;

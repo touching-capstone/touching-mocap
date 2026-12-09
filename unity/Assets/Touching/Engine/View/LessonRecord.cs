@@ -10,6 +10,13 @@
 //
 // 상대 화면과 맞추기: 체크포인트 시작 · 정지 · 보는 자리 = 레슨 신호(LessonStage.PollSignal · ApplySignal), 핀 = OnPinPacket · ApplyPinPacket
 // 박자 맞추기는 하지 않는다: "지금 추는 춤"이 녹화와 같은 박자인지는 사람이 맞춘다 (결정 0023 남은 질문)
+//
+// 수정안 5 (12/9, 최종 시나리오):
+//   - 체크포인트 시작은 3·2·1 뒤 (countdownSec). 음악이 있으면 녹화와 함께 튼다(LessonMusic), 음악 자리는 Checkpoint.MusicStart
+//   - 보기 = 따라 추기 (followLive): 강사는 녹화, 수강생은 지금 추는 춤. 다른 곳 = 수강생 실시간 vs 강사 녹화, 한 번에 diffShowMax개만
+//   - 재생은 준비 preRollSec(1초) 뒤에 시작하고, 끝까지 가면 멈춘다(autoRepeat 끔). 다시 재생 = 다음 시도 (시도 1, 2, 3…)
+//   - 시도마다 뼈별로 틀린 시간 비율을 남긴다 → MissRate · FrequentLine (자주 틀린 곳). 시도가 끝나 멈춰 있으면 무대가 진하기로 보인다
+//   - 혼자 모드 (전시 체험): BeginSolo(폴더) → 강사 녹화 체크포인트를 혼자 따라 춘다
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -32,14 +39,28 @@ namespace Touching.View
         [Header("체크포인트")]
         [Tooltip("이보다 짧으면 남기지 않는다 (잘못 누른 것)")]
         public float minCheckpointSec = 2f;
-        [Tooltip("보는 중에 나도 녹화로 보인다 (끄면 나는 지금 추는 춤). 12/4 노트북 2대 시험: 멈췄는데 나만 계속 움직이는 게 헷갈려서 켬")]
+        [Tooltip("보는 중에 나도 녹화로 보인다 (끄면 나는 지금 추는 춤). 12/4 노트북 2대 시험: 멈췄는데 나만 계속 움직이는 게 헷갈려서 켬. followLive가 켜져 있으면 쓰지 않는다")]
         public bool myRecorded = true;
+        [Tooltip("수정안 5 따라 추기: 보는 중에 강사는 녹화, 수강생은 지금 추는 춤 (다른 곳 = 수강생 실시간 vs 강사 녹화). 끄면 예전처럼 둘 다 녹화 + 핀")]
+        public bool followLive = true;
+        [Tooltip("체크포인트 시작을 누르면 이 시간(초) 세고 시작한다 (3·2·1)")]
+        public float countdownSec = 3f;
+        [Tooltip("재생을 누르면 이 시간(초) 뒤에 녹화 · 음악이 시작된다 (양쪽 화면이 같이 시작하게)")]
+        public float preRollSec = 1f;
+        [Tooltip("끝까지 가면 처음부터 되풀이한다. 끄면 멈추고, 다시 재생 = 다음 시도")]
+        public bool autoRepeat = false;
 
         [Header("다른 곳")]
         [Tooltip("체크포인트를 보는 중에는 항상 계산한다. 실시간에서도 계산하려면 켠다")]
         public bool diffInLive = false;
         [Tooltip("뼈 방향이 이 각도(도) 넘게 다르면 다른 곳 (시작값)")]
         public float diffThresholdDeg = PoseCompare.DefaultThresholdDeg;
+        [Tooltip("한 번에 보여 줄 다른 곳 수 (가장 많이 다른 것부터). 안무가: 한 번에 2~3개 핵심만")]
+        public int diffShowMax = 3;
+        [Tooltip("다른 곳 표시가 깜빡이지 않게 한 번 뜨면 이 시간(초)은 남긴다")]
+        public float diffHoldSec = 0.3f;
+        [Tooltip("시도 하나에서 이 비율 넘게 틀린 뼈를 \"틀린 뼈\"로 센다 (자주 틀린 곳)")]
+        public float missRateMin = 0.15f;
         [Tooltip("핀 앞뒤 이 시간(초) 안에서는 잡아 준 자세를 쓴다")]
         public float pinNearSec = 0.35f;
 
@@ -66,6 +87,7 @@ namespace Touching.View
         public bool Begin(string folder = null)
         {
             if (IsRecording) return true;
+            if (solo) EndSolo();
             try
             {
                 Folder = string.IsNullOrEmpty(folder) ? Path.Combine(Root, "lesson_" + DateTime.Now.ToString("yyyyMMdd_HHmmss")) : folder;
@@ -83,7 +105,7 @@ namespace Touching.View
             startedAt = Now();
             lastMine = myAvatar != null ? myAvatar.Received : 0;
             lastPeer = peerAvatar != null ? peerAvatar.Received : 0;
-            checkpoints.Clear(); marking = null; frames = 0;
+            checkpoints.Clear(); marking = null; frames = 0; attempts.Clear(); countdownLeft = -1f; nextMusic = -1f;
             status = "기록 중";
             return true;
         }
@@ -110,7 +132,9 @@ namespace Touching.View
 
         public IReadOnlyList<Checkpoint> Checkpoints => checkpoints;
         public bool IsMarking => marking != null;
-        public int MarkingNumber => marking != null ? marking.Number : 0;
+        public int MarkingNumber => marking != null ? marking.Number : IsCountingDown ? countdownNumber : 0;
+        /// <summary>남기는 중인 체크포인트 (음악 자리를 보려고). 없으면 null</summary>
+        public Checkpoint Marking => marking;
         public float MarkingSeconds => marking != null ? LessonSeconds - marking.StartSec : 0f;
         /// <summary>체크포인트를 새로 남겼다 (정지를 눌렀을 때)</summary>
         public event Action<Checkpoint> OnCheckpoint;
@@ -121,19 +145,44 @@ namespace Touching.View
             return null;
         }
 
-        /// <summary>체크포인트 시작. number를 비우면 다음 번호. 기록 중이 아니거나 이미 남기는 중이거나 보는 중이면 false</summary>
-        public bool StartCheckpoint(int number = 0)
+        /// <summary>3·2·1을 세는 중인가 (그 뒤에 체크포인트가 시작된다)</summary>
+        public bool IsCountingDown => countdownLeft >= 0f;
+        /// <summary>시작까지 남은 초 (세는 중이 아니면 0)</summary>
+        public float CountdownLeft => countdownLeft > 0f ? countdownLeft : 0f;
+        /// <summary>다음 체크포인트를 녹화할 때 음악을 틀 자리(초). 앞 체크포인트가 끝난 자리에서 이어 간다. ResetMusic()으로 0</summary>
+        public float NextMusicStart
         {
+            get
+            {
+                if (nextMusic >= 0f) return nextMusic;
+                Checkpoint last = null;
+                for (int i = 0; i < checkpoints.Count; i++) if (last == null || checkpoints[i].Number > last.Number) last = checkpoints[i];
+                return last != null ? last.MusicStart + last.Length : 0f;
+            }
+        }
+        /// <summary>다음 체크포인트는 음악 처음(또는 그 자리)부터</summary>
+        public void ResetMusic(float at = 0f) => nextMusic = Mathf.Max(0f, at);
+
+        /// <summary>
+        /// 체크포인트 시작. number를 비우면 다음 번호. countdown이면 countdownSec 세고 시작한다 (세는 중에 다시 부르면 취소).
+        /// musicStart = 음악을 틀 자리 (음수면 NextMusicStart). 기록 중이 아니거나 이미 남기는 중이거나 보는 중이면 false
+        /// </summary>
+        public bool StartCheckpoint(int number = 0, bool countdown = true, float musicStart = -1f)
+        {
+            if (IsCountingDown) { countdownLeft = -1f; return false; }
             if (!IsRecording || IsMarking || IsViewing) return false;
             if (number <= 0) { number = 1; for (int i = 0; i < checkpoints.Count; i++) number = Mathf.Max(number, checkpoints[i].Number + 1); }
             if (Find(number) != null) return false;
-            marking = new Checkpoint { Number = number, StartSec = LessonSeconds };
+            if (countdown && countdownSec > 0f) { countdownLeft = countdownSec; countdownNumber = number; return true; }
+            marking = new Checkpoint { Number = number, StartSec = LessonSeconds, MusicStart = musicStart >= 0f ? musicStart : NextMusicStart };
+            nextMusic = -1f;
             return true;
         }
 
         /// <summary>체크포인트 정지 → 목록에 남는다. 너무 짧으면 남기지 않고 null</summary>
         public Checkpoint StopCheckpoint()
         {
+            if (IsCountingDown) { countdownLeft = -1f; return null; }
             if (!IsMarking) return null;
             var c = marking; marking = null;
             c.EndSec = LessonSeconds;
@@ -155,8 +204,16 @@ namespace Touching.View
         public float LoopFrom => loopFrom;
         /// <summary>되풀이 구간의 끝 (초). 체크포인트 길이를 넘지 않는다</summary>
         public float LoopTo => IsViewing ? (loopTo > 0f ? Mathf.Min(loopTo, viewing.Length) : viewing.Length) : 0f;
-        /// <summary>이 체크포인트를 몇 바퀴 돌았나 (보기 시작 · 구간 바꿈 뒤부터)</summary>
+        /// <summary>끝낸 시도 수 = 지금 시도 번호 - 1 (보기 시작 · 구간 바꿈 뒤부터). 예전 이름 그대로 (화면이 "Loops + 1번째"로 보여 준다)</summary>
         public int Loops => loops;
+        /// <summary>지금 시도 번호 (1부터)</summary>
+        public int Attempt => loops + 1;
+        /// <summary>시도를 끝까지 추고 멈춰 있다 (다시 재생 = 다음 시도)</summary>
+        public bool AttemptDone => IsViewing && attemptDone;
+        /// <summary>준비 시간(재생 전 1초) 중인가</summary>
+        public bool InPreRoll => IsViewing && pos < loopFrom;
+        /// <summary>혼자 모드 (강사 없이 녹화된 체크포인트를 따라 추기)</summary>
+        public bool Solo => solo;
         /// <summary>다른 곳 없이 돈 바퀴 수 (수강생의 "통과" 판단용)</summary>
         public int CleanLoops => cleanLoops;
 
@@ -166,14 +223,19 @@ namespace Touching.View
             var c = Find(number);
             if (c == null || IsMarking || Folder == null) return false;
             myLog?.Flush(); peerLog?.Flush();
-            var pt = Load(PeerPath, c);
-            if (pt == null || pt.Count == 0) { Debug.LogWarning("[수업 기록] 체크포인트 " + number + "의 상대 기록이 없습니다"); return false; }
+            PoseTrack pt, mt;
+            if (solo) { pt = Load(soloTeacherPath, c); mt = null; }
+            else { pt = Load(PeerPath, c); mt = Load(MyPath, c); }
+            // 따라 추기에서는 강사 녹화만 있으면 된다 (수강생은 지금 추는 춤)
+            var need = followLive && !solo && teacher ? mt : pt;
+            if (need == null || need.Count == 0) { Debug.LogWarning("[수업 기록] 체크포인트 " + number + "의 " + (followLive ? "강사" : "상대") + " 기록이 없습니다"); return false; }
             Close();
             peerTrack = pt;
-            myTrack = Load(MyPath, c);
+            myTrack = mt;
             viewing = c;
-            pos = 0f; playing = true; speed = 1f; loopFrom = 0f; loopTo = 0f;
-            loops = 0; cleanLoops = 0; dirtyThisLoop = false;
+            pos = -preRollSec; playing = true; speed = 1f; loopFrom = 0f; loopTo = 0f;
+            loops = 0; cleanLoops = 0; dirtyThisLoop = false; attemptDone = false;
+            ResetAttemptCount();
             status = "체크포인트 " + number + " 보는 중";
             return true;
         }
@@ -193,6 +255,8 @@ namespace Touching.View
         public void Close()
         {
             if (!IsViewing) return;
+            FinishAttempt();
+            attemptDone = false;
             viewing = null; peerTrack = null; myTrack = null;
             if (peerAvatar != null) { peerAvatar.EndRecorded(); peerAvatar.diffMask = 0; }
             if (myAvatar != null) { myAvatar.EndRecorded(); myAvatar.diffMask = 0; }
@@ -200,9 +264,50 @@ namespace Touching.View
             status = IsRecording ? "기록 중" : "기록 안 함";
         }
 
-        public void Play(float playSpeed = 1f) { if (!IsViewing) return; playing = true; speed = Mathf.Clamp(playSpeed, 0.1f, 4f); }
+        /// <summary>재생. 시도를 끝까지 추고 멈춰 있었으면 다음 시도를 준비 시간부터 시작한다</summary>
+        public void Play(float playSpeed = 1f)
+        {
+            if (!IsViewing) return;
+            if (attemptDone) NextAttempt();
+            playing = true; speed = Mathf.Clamp(playSpeed, 0.1f, 4f);
+        }
         public void Pause() { if (IsViewing) playing = false; }
-        public void Seek(float seconds) { if (IsViewing) { pos = Mathf.Clamp(seconds, loopFrom, LoopTo); dirtyThisLoop = true; } }
+        public void Seek(float seconds)
+        {
+            if (!IsViewing) return;
+            pos = Mathf.Clamp(seconds, loopFrom - preRollSec, LoopTo);
+            if (pos < LoopTo - 0.01f) attemptDone = false;
+            dirtyThisLoop = true;
+        }
+
+        /// <summary>다음 시도: 준비 시간부터 다시 (상대 화면은 신호의 시도 번호로 따라온다)</summary>
+        public void NextAttempt()
+        {
+            if (!IsViewing) return;
+            FinishAttempt();
+            loops++;
+            pos = loopFrom - preRollSec; attemptDone = false; dirtyThisLoop = false;
+            ResetAttemptCount();
+        }
+
+        /// <summary>지금 시도를 끝까지 춘 것으로 하고 멈춘다 (강사가 끝에 도착했다는 신호를 받았을 때)</summary>
+        public void EndAttempt()
+        {
+            if (!IsViewing || attemptDone) return;
+            pos = LoopTo; playing = false;
+            FinishAttempt();
+            attemptDone = true;
+        }
+
+        /// <summary>상대(강사)의 시도 번호에 맞춘다 (레슨 신호)</summary>
+        public void FollowAttempt(int attempt, float position)
+        {
+            if (!IsViewing || attempt <= 0 || attempt == Attempt) return;
+            if (attempt > Attempt && !attemptDone) FinishAttempt();
+            loops = attempt - 1;
+            pos = Mathf.Clamp(position, loopFrom - preRollSec, LoopTo); attemptDone = false; dirtyThisLoop = false;
+            ResetAttemptCount();
+        }
 
         /// <summary>그 안에서 되풀이할 구간 (초). to가 0 이하면 끝까지. 구간은 1초보다 짧아지지 않는다</summary>
         public void SetLoop(float from, float to)
@@ -213,16 +318,155 @@ namespace Touching.View
             to = to <= 0f || to >= len ? 0f : Mathf.Max(to, from + 1f);
             if (Mathf.Approximately(from, loopFrom) && Mathf.Approximately(to, loopTo)) return;
             loopFrom = from; loopTo = to;
-            pos = Mathf.Clamp(pos, loopFrom, LoopTo);
-            loops = 0; cleanLoops = 0; dirtyThisLoop = true;
+            pos = Mathf.Clamp(pos, loopFrom - preRollSec, LoopTo);
+            loops = 0; cleanLoops = 0; dirtyThisLoop = true; attemptDone = false;
+            ResetAttemptCount();
         }
 
         // ───────────────────────── 4) 다른 곳 ─────────────────────────
 
         /// <summary>강사와 다른 뼈 (PoseCompare의 뼈 번호 비트). 수강생 몸 기준</summary>
         public ushort DiffMask { get; private set; }
+        /// <summary>문턱을 넘은 뼈 전부 (보여 주는 것은 그중 diffShowMax개 = DiffMask). 시도 기록에 쓴다</summary>
+        public ushort FullDiffMask { get; private set; }
         public int DiffCount { get; private set; }
         public float DiffWorstDeg { get; private set; }
+
+        // ───────────────────────── 시도 기록 · 자주 틀린 곳 (수정안 5) ─────────────────────────
+
+        public sealed class AttemptResult
+        {
+            public int Number, Attempt, Frames;
+            /// <summary>뼈마다 틀린 프레임 수 (PoseCompare 뼈 번호)</summary>
+            public int[] BoneFrames;
+            public float Rate(int bone) => Frames > 0 ? (float)BoneFrames[bone] / Frames : 0f;
+        }
+
+        /// <summary>뼈 이름 (PoseCompare 뼈 순서)</summary>
+        public static readonly string[] BoneNames =
+        {
+            "허리", "등", "고개", "왼쪽 어깨", "왼팔 위", "왼팔 아래", "오른쪽 어깨", "오른팔 위", "오른팔 아래",
+            "왼쪽 골반", "왼쪽 허벅지", "왼쪽 종아리", "오른쪽 골반", "오른쪽 허벅지", "오른쪽 종아리",
+        };
+
+        /// <summary>시도를 하나 끝냈다</summary>
+        public event Action<AttemptResult> OnAttempt;
+        /// <summary>남긴 시도 전부 (이 수업 · 혼자 모드면 이번 체험)</summary>
+        public IReadOnlyList<AttemptResult> AllAttempts => attempts;
+
+        /// <summary>그 체크포인트의 시도 수</summary>
+        public int AttemptCount(int number) { int n = 0; foreach (var a in attempts) if (a.Number == number) n++; return n; }
+
+        /// <summary>뼈마다 "시도 전체에서 틀린 시간 비율"의 평균 (0~1). into 길이 = PoseCompare.Bones. 시도가 없으면 false</summary>
+        public bool MissRate(int number, float[] into)
+        {
+            Array.Clear(into, 0, into.Length);
+            int n = 0;
+            foreach (var a in attempts)
+            {
+                if (a.Number != number) continue;
+                n++;
+                for (int k = 0; k < PoseCompare.Bones; k++) into[k] += a.Rate(k);
+            }
+            if (n == 0) return false;
+            for (int k = 0; k < PoseCompare.Bones; k++) into[k] /= n;
+            return true;
+        }
+
+        /// <summary>그 뼈가 "많이 틀린"(missRateMin 넘게) 시도 수</summary>
+        public int MissCount(int number, int bone) { int c = 0; foreach (var a in attempts) if (a.Number == number && a.Rate(bone) > missRateMin) c++; return c; }
+
+        /// <summary>자주 틀린 곳 한 줄 ("자주 틀린 곳: 왼팔 아래 3번 중 2번 · …"). 시도가 없으면 빈 글</summary>
+        public string FrequentLine(int number, int max = 3)
+        {
+            if (!MissRate(number, rateScratch)) return "";
+            int total = AttemptCount(number);
+            var sb = new System.Text.StringBuilder();
+            ushort used = 0;
+            for (int n = 0; n < max; n++)
+            {
+                int best = -1;
+                for (int k = 0; k < PoseCompare.Bones; k++)
+                    if ((used & (1 << k)) == 0 && rateScratch[k] > missRateMin && (best < 0 || rateScratch[k] > rateScratch[best])) best = k;
+                if (best < 0) break;
+                used |= (ushort)(1 << best);
+                sb.Append(sb.Length == 0 ? "자주 틀린 곳: " : " · ").Append(BoneNames[best]).Append(' ').Append(MissCount(number, best)).Append('/').Append(total).Append("번");
+            }
+            return sb.Length == 0 ? $"시도 {total}번 · 크게 틀린 곳 없이 잘 맞았어요" : sb.ToString();
+        }
+
+        /// <summary>시도를 끝내고 멈춰 있어 "자주 틀린 곳"을 몸에 진하기로 보여 줄 때인가</summary>
+        public bool ShowHeat => IsViewing && attemptDone && AttemptCount(viewing.Number) > 0;
+        /// <summary>ShowHeat일 때 그 뼈의 진하기 (0~1 = 틀린 시간 비율 평균)</summary>
+        public float Heat(int bone) => IsViewing && MissRate(viewing.Number, rateScratch) ? rateScratch[bone] : 0f;
+
+        /// <summary>시도 기록을 지운다 (혼자 모드에서 다음 관람객)</summary>
+        public void ClearAttempts() { attempts.Clear(); loops = 0; cleanLoops = 0; ResetAttemptCount(); }
+
+        // ───────────────────────── 혼자 모드 (전시 체험, 수정안 5) ─────────────────────────
+
+        [Header("혼자 모드")]
+        [Tooltip("혼자 모드에서 쓸 수업 기록 폴더 (비우면 data/lessons에서 강사 녹화가 있는 가장 최근 것)")]
+        public string soloFolder = "";
+
+        /// <summary>
+        /// 강사 없이, 예전에 강사가 남긴 체크포인트를 혼자 따라 춘다. folder를 비우면 soloFolder → 가장 최근 강사 기록.
+        /// 그 뒤로는 View(번호) · Play() · NextAttempt()를 그대로 쓴다. 수업 기록 중이면 못 한다
+        /// </summary>
+        public bool BeginSolo(string folder = null)
+        {
+            if (IsRecording) { status = "수업 중에는 혼자 모드를 못 켜요"; return false; }
+            if (string.IsNullOrEmpty(folder)) folder = string.IsNullOrEmpty(soloFolder) ? LatestTeacherFolder() : soloFolder;
+            if (string.IsNullOrEmpty(folder) || !ReadFolder(folder, out var list, out string track)) { status = "강사가 남긴 체크포인트가 없어요 (data/lessons)"; return false; }
+            Close();
+            checkpoints.Clear(); checkpoints.AddRange(list);
+            Folder = folder; soloTeacherPath = Path.Combine(folder, track);
+            solo = true; attempts.Clear();
+            status = "혼자 모드 · 체크포인트 " + checkpoints.Count + "개";
+            return true;
+        }
+
+        public void EndSolo()
+        {
+            if (!solo) return;
+            Close();
+            solo = false; checkpoints.Clear(); attempts.Clear(); Folder = null; soloTeacherPath = null;
+            status = "기록 안 함";
+        }
+
+        /// <summary>data/lessons(또는 앱 데이터)에서 강사 녹화와 체크포인트가 있는 가장 최근 폴더. 없으면 null</summary>
+        public static string LatestTeacherFolder()
+        {
+            try
+            {
+                if (!Directory.Exists(Root)) return null;
+                var dirs = Directory.GetDirectories(Root);
+                Array.Sort(dirs, StringComparer.Ordinal);
+                for (int i = dirs.Length - 1; i >= 0; i--)
+                    if (ReadFolder(dirs[i], out var list, out _) && list.Count > 0) return dirs[i];
+            }
+            catch (Exception e) { Debug.LogWarning("[수업 기록] 혼자 모드 폴더를 찾지 못했습니다: " + e.Message); }
+            return null;
+        }
+
+        // 기록 폴더의 체크포인트 목록과 강사 녹화 파일 이름 (예전 형식 = 강사 정보가 없어서 못 쓴다)
+        static bool ReadFolder(string folder, out List<Checkpoint> list, out string teacherTrack)
+        {
+            list = new List<Checkpoint>(); teacherTrack = null;
+            string path = Path.Combine(folder, CheckpointFile);
+            if (!File.Exists(path)) return false;
+            try
+            {
+                var f = JsonUtility.FromJson<FileDto>(File.ReadAllText(path));
+                if (f == null || f.checkpoints == null || string.IsNullOrEmpty(f.teacherTrack)) return false;
+                var tp = Path.Combine(folder, f.teacherTrack);
+                if (!File.Exists(tp) || new FileInfo(tp).Length < 64) return false;
+                teacherTrack = f.teacherTrack;
+                foreach (var d in f.checkpoints) list.Add(new Checkpoint { Number = d.number, StartSec = d.startSec, EndSec = d.endSec, MusicStart = d.musicStart });
+                return list.Count > 0;
+            }
+            catch (Exception) { return false; }
+        }
 
         // ───────────────────────── 5) 핀 ─────────────────────────
 
@@ -315,6 +559,13 @@ namespace Touching.View
             to.FingerMask = from.FingerMask; Array.Copy(from.Fingers, to.Fingers, to.Fingers.Length);
         }
         readonly Pin pinScratch = new Pin();
+        readonly float[] degs = new float[PoseCompare.Bones], holdUntil = new float[PoseCompare.Bones], rateScratch = new float[PoseCompare.Bones];
+        readonly int[] boneFrames = new int[PoseCompare.Bones];
+        readonly List<AttemptResult> attempts = new List<AttemptResult>();
+        int attemptFrames, countdownNumber;
+        bool attemptRecorded, attemptDone, solo;
+        float countdownLeft = -1f, nextMusic = -1f;
+        string soloTeacherPath;
         readonly float[] pinned = new float[Joints17.Count * 3];
         PoseLogWriter myLog, peerLog;
         Checkpoint marking, viewing;
@@ -330,6 +581,11 @@ namespace Touching.View
 
         void Update()
         {
+            if (countdownLeft >= 0f)
+            {
+                countdownLeft -= Time.unscaledDeltaTime;
+                if (countdownLeft < 0f) { countdownLeft = -1f; StartCheckpoint(countdownNumber, false); }
+            }
             Record();
             if (IsViewing) StepView();
             else if (diffInLive) LiveDiff();
@@ -362,14 +618,20 @@ namespace Touching.View
                 pos += Time.unscaledDeltaTime * speed;
                 if (pos >= to)
                 {
-                    pos = loopFrom + Mathf.Min(pos - to, Mathf.Max(0f, to - loopFrom));
-                    loops++;
-                    if (!dirtyThisLoop) cleanLoops++;
-                    dirtyThisLoop = false;
+                    FinishAttempt();
+                    if (autoRepeat)
+                    {
+                        pos = loopFrom + Mathf.Min(pos - to, Mathf.Max(0f, to - loopFrom));
+                        loops++;
+                        dirtyThisLoop = false;
+                        ResetAttemptCount();
+                    }
+                    else { pos = to; playing = false; attemptDone = true; }
                 }
             }
-            float at = viewing.StartSec + pos;
-            if (!peerTrack.Sample(at, shownPeer)) return;
+            float at = viewing.StartSec + Mathf.Max(pos, loopFrom);
+            if (followLive || solo) { StepFollow(at); return; }
+            if (peerTrack == null || !peerTrack.Sample(at, shownPeer)) return;
             var pin = ActivePin;
             // 멈춰 있고 핀이 있으면 "잡아 준 자세"를 수강생 캐릭터에 보인다 (리타게팅으로 팔 · 다리가 그 자리로 간다)
             //   강사 화면: 상대(수강생) 캐릭터 = 수강생 녹화 + 핀 · 수강생 화면: 내 캐릭터 = 내 녹화 + 핀
@@ -393,7 +655,56 @@ namespace Touching.View
                 if (pinBase != null) pin.ApplyTo(pinBase, pinned);
             }
             Compare(student, teach, pin != null && pinBase != null ? pin : null);
-            if (DiffCount > 0 && playing) dirtyThisLoop = true;
+            if (FullDiffMask != 0 && playing && pos >= loopFrom) dirtyThisLoop = true;
+            if (playing && pos >= loopFrom) CountAttempt();
+        }
+
+        // 따라 추기 (수정안 5): 강사 캐릭터 = 녹화, 수강생 캐릭터 = 지금 추는 춤. 수강생 실시간을 강사 녹화와 비교한다
+        void StepFollow(float at)
+        {
+            bool iTeach = teacher && !solo;
+            var tTrack = iTeach ? myTrack : peerTrack;
+            var tAv = iTeach ? myAvatar : peerAvatar;
+            var sAv = iTeach ? peerAvatar : myAvatar;
+            if (tTrack == null || !tTrack.Sample(at, shownPeer)) return;
+            if (tAv != null) tAv.ShowRecorded(shownPeer);
+            if (sAv != null && sAv.IsRecorded) sAv.EndRecorded();
+            if (sAv == null || !sAv.IsConnected)
+            {
+                DiffMask = 0; FullDiffMask = 0; DiffCount = 0;
+                if (sAv != null) sAv.diffMask = 0;
+                return;
+            }
+            Compare(sAv.Current, shownPeer, null);
+            bool counting = playing && pos >= loopFrom;
+            if (FullDiffMask != 0 && counting) dirtyThisLoop = true;
+            if (counting) CountAttempt();
+        }
+
+        // ── 시도 기록 (수정안 5): 시도마다 뼈별로 "틀린 시간" 프레임 수를 센다 ──
+        void CountAttempt()
+        {
+            attemptFrames++;
+            for (int k = 0; k < PoseCompare.Bones; k++) if ((FullDiffMask & (1 << k)) != 0) boneFrames[k]++;
+        }
+
+        void ResetAttemptCount()
+        {
+            attemptFrames = 0; attemptRecorded = false;
+            Array.Clear(boneFrames, 0, boneFrames.Length);
+        }
+
+        // 지금 시도를 남긴다 (한 번만). 너무 짧으면(10프레임 미만) 남기지 않는다
+        void FinishAttempt()
+        {
+            if (attemptRecorded || viewing == null) return;
+            attemptRecorded = true;
+            if (attemptFrames < 10) return;
+            var a = new AttemptResult { Number = viewing.Number, Attempt = Attempt, Frames = attemptFrames, BoneFrames = (int[])boneFrames.Clone() };
+            attempts.Add(a);
+            if (!dirtyThisLoop) cleanLoops++;
+            if (!solo) SaveCheckpoints();
+            OnAttempt?.Invoke(a);
         }
 
         void LiveDiff()
@@ -404,17 +715,44 @@ namespace Touching.View
 
         void Compare(PoseFrame student, PoseFrame teach, Pin pin)
         {
-            ushort mask = PoseCompare.DiffMask(student.Xyz, teach.Xyz, diffThresholdDeg, out int count, out float worst, true, student.HeldMask, teach.HeldMask);
-            if (pin != null)
+            float yaw = PoseCompare.BodyYaw(teach.Xyz) - PoseCompare.BodyYaw(student.Xyz);
+            uint skip = student.HeldMask | teach.HeldMask;
+            ushort full = 0; float worst = 0f;
+            for (int k = 0; k < PoseCompare.Bones; k++)
+            {
+                degs[k] = 0f;
+                if ((skip & ((1u << PoseCompare.BoneA[k]) | (1u << PoseCompare.BoneB[k]))) != 0) continue;
+                float deg = pin != null && pin.Has(PoseCompare.BoneB[k])
+                    ? PoseCompare.Angle(student.Xyz, pinned, k)                      // 같은 사람 · 같은 자리라 몸 방향은 맞추지 않는다
+                    : PoseCompare.Angle(student.Xyz, teach.Xyz, k, yaw);
+                degs[k] = deg;
+                if (deg > worst) worst = deg;
+                if (deg > diffThresholdDeg) full |= (ushort)(1 << k);
+            }
+            FullDiffMask = full;
+            // 보여 줄 것: 한 번에 diffShowMax개까지 (안무가: 2~3개). 깜빡이지 않게 이미 떠 있는 뼈는 diffHoldSec 동안
+            // (아직 어느 정도 다르면) 먼저 남기고, 남은 자리를 가장 많이 다른 뼈로 채운다
+            float now = Time.unscaledTime;
+            int max = Mathf.Max(1, diffShowMax);
+            ushort mask = 0; int count = 0;
+            while (count < max)
+            {
+                int best = -1;
                 for (int k = 0; k < PoseCompare.Bones; k++)
-                {
-                    if (!pin.Has(PoseCompare.BoneB[k])) continue;
-                    float deg = PoseCompare.Angle(student.Xyz, pinned, k);          // 같은 사람 · 같은 자리라 몸 방향은 맞추지 않는다
-                    bool was = (mask & (1 << k)) != 0, now = deg > diffThresholdDeg;
-                    if (was && !now) { mask &= (ushort)~(1 << k); count--; }
-                    else if (!was && now) { mask |= (ushort)(1 << k); count++; }
-                    if (deg > worst) worst = deg;
-                }
+                    if ((mask & (1 << k)) == 0 && holdUntil[k] > now && degs[k] > diffThresholdDeg * 0.7f && (best < 0 || degs[k] > degs[best])) best = k;
+                if (best < 0) break;
+                mask |= (ushort)(1 << best); count++;
+                if ((full & (1 << best)) != 0) holdUntil[best] = now + diffHoldSec;
+            }
+            while (count < max)
+            {
+                int best = -1;
+                for (int k = 0; k < PoseCompare.Bones; k++)
+                    if ((full & (1 << k)) != 0 && (mask & (1 << k)) == 0 && (best < 0 || degs[k] > degs[best])) best = k;
+                if (best < 0) break;
+                mask |= (ushort)(1 << best); count++;
+                holdUntil[best] = now + diffHoldSec;
+            }
             DiffMask = mask; DiffCount = count; DiffWorstDeg = worst;
             var stu = teacher ? peerAvatar : myAvatar; var tch = teacher ? myAvatar : peerAvatar;
             if (stu != null) stu.diffMask = mask;
@@ -423,19 +761,29 @@ namespace Touching.View
 
         // ── 체크포인트 목록 저장 (기록 폴더의 checkpoints.json). 서버에 올릴 때도 이 내용을 쓴다 ──
         [Serializable] class PinDto { public float atSec; public int[] joints; public float[] xyz; }
-        [Serializable] class CheckpointDto { public int number; public float startSec, endSec; public PinDto[] pins; }
-        [Serializable] class FileDto { public string format = "touching-checkpoints-1"; public CheckpointDto[] checkpoints; }
+        [Serializable] class CheckpointDto { public int number; public float startSec, endSec, musicStart; public PinDto[] pins; }
+        [Serializable] class AttemptDto { public int number, attempt, frames; public int[] boneFrames; }
+        [Serializable] class FileDto
+        {
+            public string format = "touching-checkpoints-1";
+            /// <summary>강사 동작이 든 파일 (me.tpl = 이 컴퓨터가 강사, peer.tpl = 상대가 강사). 혼자 모드가 쓴다</summary>
+            public string teacherTrack;
+            public CheckpointDto[] checkpoints;
+            public AttemptDto[] attempts;
+        }
 
         void SaveCheckpoints()
         {
-            if (Folder == null) return;
+            if (Folder == null || solo) return;
             try
             {
-                var f = new FileDto { checkpoints = new CheckpointDto[checkpoints.Count] };
+                var f = new FileDto { teacherTrack = teacher ? MyFile : PeerFile, checkpoints = new CheckpointDto[checkpoints.Count], attempts = new AttemptDto[attempts.Count] };
+                for (int i = 0; i < attempts.Count; i++)
+                    f.attempts[i] = new AttemptDto { number = attempts[i].Number, attempt = attempts[i].Attempt, frames = attempts[i].Frames, boneFrames = attempts[i].BoneFrames };
                 for (int i = 0; i < checkpoints.Count; i++)
                 {
                     var c = checkpoints[i];
-                    var d = new CheckpointDto { number = c.Number, startSec = c.StartSec, endSec = c.EndSec, pins = new PinDto[c.Pins.Count] };
+                    var d = new CheckpointDto { number = c.Number, startSec = c.StartSec, endSec = c.EndSec, musicStart = c.MusicStart, pins = new PinDto[c.Pins.Count] };
                     for (int p = 0; p < c.Pins.Count; p++)
                     {
                         var pin = c.Pins[p];
