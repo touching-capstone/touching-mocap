@@ -10,6 +10,7 @@
 //   -shotAt      Play 시작 뒤 찍을 시각(초), 쉼표로 여러 개 (기본 2)
 //   -shotView    (3D 무대) side = 나란히 · mine = 내 동작만 · 없으면 겹쳐      -shotRole teacher = 강사 색      -shotSource replay = 영상 춤 대신 녹화 재생 (-shotReplayFile <녹화> 로 파일 지정)
 //   -shotClose   (3D 무대) 관절 번호를 쉼표로 (예: 7,10 = 양 손목) → 그 관절을 가까이서 한 장씩 더 찍는다      -shotCloseWho peer = 상대 캐릭터 (가짜 동작은 상대에게 들어간다)
+//   -shotCharacter (3D 무대) 캐릭터 번호 (0 = Human_Men · 1 = Human_Women)
 //   -shotPoint   (3D 무대) 가리킬 관절 번호(Joints17, 예: 7 = 왼손목)      -shotPointWho peer = 상대 캐릭터의 관절
 // 결과: data/shots/<action>_<초>s_*.png (git 제외), Play 중 에러는 data/shots/errors.txt
 // 주의: -quit, -nographics를 붙이지 않는다 (그림을 그려야 하고, 끝나면 스스로 꺼진다). 창이 없어서 OnGUI 글씨·단추는 안 찍힌다 — 카메라 그림만.
@@ -104,6 +105,7 @@ namespace Touching.EditorTools
                 stageStarted = true;
                 stage.Resize(1100, 1000);   // 창이 없어 화면 크기가 엉뚱하다 → 실제 칸과 비슷한 크기로
                 stage.UseDance();
+                if (int.TryParse(Arg("-shotCharacter", ""), out int ci)) Debug.Log("[PlayShot] 캐릭터 " + ci + " → " + stage.SetCharacter(ci) + " (" + stage.characters.Length + "개, " + stage.CharacterName + ")");   // 0 = 남자 · 1 = 여자
                 string v = Arg("-shotView", "");
                 if (v == "side") stage.SetView(Touching.View.LessonStage.View.SideBySide);
                 else if (v == "mine") stage.SetView(Touching.View.LessonStage.View.MineOnly);

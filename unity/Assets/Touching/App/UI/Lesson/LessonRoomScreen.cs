@@ -64,7 +64,7 @@ namespace Touching.App.UI
         bool _chatBig;
         Button _chatBigBtn;
         bool _videoBig, _diffLive, _typing, _sendPending, _wasConnected, _wasInRoom;
-        int _angle;
+        int _angle, _attemptsSeen;
         string _joinedCode = "";
         float _joinedAt, _nextRefresh, _nextBar;
         LessonStage.View _lessonView = LessonStage.View.Overlay;
@@ -303,7 +303,7 @@ namespace Touching.App.UI
             }
             SetRole(_teacher);
             SetSource(_dance);
-            SetMirror(PlayerPrefs.GetInt(KeyMirror, 0) == 1);
+            SetMirror(PlayerPrefs.GetInt(KeyMirror, 1) == 1);   // 수정안 5: 거울 모드가 기본
             OnScreenShown(entry != null ? entry.Current : "lesson");
             RefreshAccount();
             RefreshButtons();
@@ -437,6 +437,12 @@ namespace Touching.App.UI
             var list = stage.Record.Checkpoints;
             if (list.Count == 0) { entry?.Toast(_teacher ? "체크포인트가 아직 없어요 · '체크포인트 시작'으로 남겨요" : "강사가 체크포인트를 남기면 볼 수 있어요"); return; }
             if (stage.Record.IsMarking) stage.Record.StopCheckpoint();
+            if (number <= 0 && stage.Record.Solo && InTake)   // 혼자 연습: T = 다음 체크포인트 (끝이면 처음으로)
+            {
+                int cur = stage.Record.Viewing.Number, idx = 0;
+                for (int i = 0; i < list.Count; i++) if (list[i].Number == cur) idx = (i + 1) % list.Count;
+                number = list[idx].Number;
+            }
             if (number <= 0) number = list[list.Count - 1].Number;
             if (stage.ViewCheckpoint(number)) stage.Record.Play(1f);
             else entry?.Toast("이 체크포인트에는 상대 동작이 없어요 · 상대가 방에 있을 때 남긴 것만 같이 볼 수 있어요");
@@ -483,6 +489,15 @@ namespace Touching.App.UI
                 case KeyCode.L: GoLive(); break;
                 case KeyCode.T: OpenTake(0); break;
                 case KeyCode.M: SetMirror(!_mirror); break;
+                case KeyCode.F: SetAngle(0); break;
+                case KeyCode.S: SetAngle(1); break;
+                case KeyCode.B: SetAngle(2); break;
+                case KeyCode.F10:   // 혼자 연습 (전시 체험, 수정안 5): 강사가 남긴 가장 최근 체크포인트를 혼자 따라 춘다
+                    if (stage == null || Connected) { entry?.Toast("방에 들어가 있을 때는 혼자 연습을 못 켜요"); break; }
+                    if (stage.Record.Solo) { stage.StopSolo(); entry?.Toast("혼자 연습 끝"); }
+                    else entry?.Toast(stage.StartSolo() ? "혼자 연습 · Space = 시작 · 끝나면 Space = 다음 시도 · T = 다음 체크포인트" : "혼자 연습: " + stage.Record.status);
+                    break;
+                case KeyCode.F11: if (stage != null && stage.Music != null) { stage.Music.Next(); entry?.Toast("다음 곡을 읽어요"); } break;
                 case KeyCode.V: if (link != null && link.HasMic) link.SetMicOn(!link.MicOn); break;
                 case KeyCode.Escape: if (_videoBig) SetVideoBig(false); else if (_chatBig) SetChatBig(false); break;
                 default: return;
@@ -531,14 +546,17 @@ namespace Touching.App.UI
             // 실시간: 체크포인트 남기는 중
             if (_markBtn != null)
             {
-                _markBtn.text = r.IsMarking ? $"■ 체크포인트 {r.MarkingNumber} 정지" : "◉ 체크포인트 시작";
+                _markBtn.text = r.IsMarking ? $"■ 체크포인트 {r.MarkingNumber} 정지" : r.IsCountingDown ? $"{Mathf.CeilToInt(r.CountdownLeft)}… (누르면 취소)" : "◉ 체크포인트 시작";
                 _markBtn.SetEnabled(Connected || !InRoom);
             }
             if (_markNote != null)
-                _markNote.text = r.IsMarking ? $"남기는 중 {r.MarkingSeconds:0.0}초 · 정지를 누르면 오른쪽에 떠요"
-                    : Connected && !r.IsRecording ? "동작 기록이 꺼져 있어요 (설정)" : "시작 ~ 정지 사이가 체크포인트로 남아요";
+                _markNote.text = r.IsMarking ? $"녹화 중 {r.MarkingSeconds:0.0}초 · 정지(Space)를 누르면 수강생 화면에도 떠요"
+                    : r.IsCountingDown ? "3 · 2 · 1 뒤에 녹화와 음악이 시작돼요"
+                    : Connected && !r.IsRecording ? "동작 기록이 꺼져 있어요 (설정)"
+                    : "Space = 3·2·1 뒤 녹화 시작 · 다시 Space = 끝 · " + (stage.Music != null ? stage.Music.status : "");
             if (_stageTitle != null)
-                _stageTitle.text = take ? $"체크포인트 {r.Viewing.Number} 보기 · {(_teacher ? "수강생" : "강사 시범")} + 나 · 둘 다 녹화" : r.IsMarking ? $"● 실시간 · 체크포인트 {r.MarkingNumber} 남기는 중" : "● 실시간";
+                _stageTitle.text = take ? (r.followLive ? $"체크포인트 {r.Viewing.Number} 따라 추기 · 강사 녹화 + {(_teacher ? "수강생" : "나")} 실시간 · 시도 {r.Attempt}" : $"체크포인트 {r.Viewing.Number} 보기 · {(_teacher ? "수강생" : "강사 시범")} + 나 · 둘 다 녹화")
+                    : r.IsMarking ? $"● 실시간 · 체크포인트 {r.MarkingNumber} 녹화 중" : r.IsCountingDown ? $"● 실시간 · {Mathf.CeilToInt(r.CountdownLeft)}…" : "● 실시간";
 
             // 체크포인트 보기 막대
             if (take)
@@ -569,11 +587,19 @@ namespace Touching.App.UI
                 _stageStatus.text = r.DiffCount > 0 ? $"다른 곳 {r.DiffCount}곳" : "잘 맞아요";
             }
             bool pinShown = take && !r.Playing && r.ActivePin != null;
-            if (_stageBadge != null)
+            string lessonLine = stage.LessonLine;
+            if (_stageBadge != null && lessonLine.Length > 0) _stageBadge.text = lessonLine + (_mirror ? " · 거울" : "");
+            else if (_stageBadge != null)
                 _stageBadge.text = (take ? $"체크포인트 {r.Viewing.Number} · {r.Loops + 1}번째 바퀴" + (r.Speed < 0.99f ? " · 0.5×" : "") + (r.Playing ? "" : " · 멈춤") : stage.status) + (_mirror ? " · 거울" : "");
+            bool follow = take && r.followLive;
             if (_legendPeerText != null)
-                _legendPeerText.text = pinShown && _teacher ? "수강생 · 잡아 준 자세" : (_teacher ? "수강생" : "강사") + (take ? " (녹화)" : "");
-            if (_legendMeText != null) _legendMeText.text = pinShown && !_teacher ? "나 · 잡아 준 자세" : take ? "나 (녹화)" : "나";
+                _legendPeerText.text = follow ? (_teacher ? "수강생 (실시간)" : "강사 (녹화)") : pinShown && _teacher ? "수강생 · 잡아 준 자세" : (_teacher ? "수강생" : "강사") + (take ? " (녹화)" : "");
+            if (_legendMeText != null) _legendMeText.text = follow ? (_teacher ? "나 (녹화)" : "나 (실시간)") : pinShown && !_teacher ? "나 · 잡아 준 자세" : take ? "나 (녹화)" : "나";
+
+            // 시도가 끝날 때마다: 자주 틀린 곳을 알려 준다 (수정안 5)
+            int attemptsNow = r.AllAttempts.Count;
+            if (attemptsNow > _attemptsSeen && take) entry?.Toast($"시도 {r.AllAttempts[attemptsNow - 1].Attempt} 끝 · " + r.FrequentLine(r.Viewing.Number));
+            _attemptsSeen = attemptsNow;
 
             // 수강생 "통과": 빨간 곳 없이 한 바퀴 → 알림 + 목록에 표시
             if (take && !_teacher && r.CleanLoops > _lastClean && r.CleanLoops > 0 && _passed.Add(r.Viewing.Number))
@@ -581,7 +607,12 @@ namespace Touching.App.UI
             _lastClean = take ? r.CleanLoops : 0;
             if (_stageHint != null)
             {
-                string hint = take
+                string hint = follow
+                    ? (r.AttemptDone ? r.FrequentLine(r.Viewing.Number) + " · 재생(Space) = 다음 시도"
+                       : r.InPreRoll && r.Playing ? "곧 시작해요…"
+                       : _teacher ? (r.Playing ? "멈추면(Space) 양쪽 화면이 같은 순간에 멈춰요 · 뒤(B) · 옆(S)으로 돌려 보여 주세요" : "멈춘 자세에 수강생이 몸을 맞춰 봐요 · 재생(Space) = 이어서")
+                                  : (r.Playing ? "강사 녹화(회색)를 따라 춰요 · 빨간 곳이 강사와 다른 곳" : "멈춘 강사 자세에 내 몸을 맞춰 보세요"))
+                    : take
                     ? (_teacher ? (r.Playing ? "멈추면(Space) 관절을 잡고 끌어서 자세를 잡아 줄 수 있어요" : stage.PinDragging ? "놓으면 핀으로 남아요" : "수강생 팔꿈치 · 손목 · 무릎 · 발목을 잡고 끌어 보세요 → 핀으로 남아요")
                                 : (r.Playing ? (pinShown ? "멈추면 강사가 잡아 준 자세가 내 캐릭터에 보여요" : "빨간색이 없어질 때까지 반복해요")
                                    : stage.PinDragging ? "놓으면 핀으로 남아요 · 강사 화면에도 보여요"
@@ -591,7 +622,7 @@ namespace Touching.App.UI
                 _stageHint.EnableInClassList("hint--none", hint.Length == 0);
             }
             if (_stageFoot != null)
-                _stageFoot.text = (can ? "단축키: Space " + (take ? "멈춤 · 재생" : _teacher ? "체크포인트 시작 · 정지" : "") + " · ← → 2초 · L 실시간 · T 체크포인트 보기 · M 거울 · V 마이크  |  드래그 = 돌리기 · 클릭 = 관절 가리키기 · 휠 = 확대" + (take ? (_teacher ? " · 멈춘 채 수강생 관절 끌기 = 핀" : " · 멈춘 채 내 관절 끌기 = 핀") : "")
+                _stageFoot.text = (can ? "단축키: Space " + (take ? "멈춤 · 재생(끝나면 다음 시도)" : _teacher ? "3·2·1 체크포인트 녹화 · 끝" : "") + " · ← → 2초 · L 실시간 · T 체크포인트 따라 추기 · F/S/B 정면·옆·뒤 · M 거울 · V 마이크 · F10 혼자 연습 · F11 다음 곡  |  드래그 = 돌리기 · 클릭 = 관절 가리키기 · 휠 = 확대" + (take ? (_teacher ? " · 멈춘 채 수강생 관절 끌기 = 핀" : " · 멈춘 채 내 관절 끌기 = 핀") : "")
                                        : "강사가 체크포인트 · 멈춤 · 가리키기를 하면 내 화면도 같이 움직여요  |  M 거울 · V 마이크 · 드래그 = 돌리기 · 휠 = 확대");
             RefreshTakes();
         }
@@ -689,7 +720,7 @@ namespace Touching.App.UI
             {
                 orbit.ResetView();
                 if (which == 1 && orbit.rotateSpeed > 0f) orbit.Rotate(90f / orbit.rotateSpeed, 0f);
-                if (which == 2) orbit.Rotate(0f, -10000f);   // 위에서 내려다보기 (OrbitView가 maxPitch에서 멈춘다)
+                if (which == 2 && orbit.rotateSpeed > 0f) orbit.Rotate(180f / orbit.rotateSpeed, 0f);   // 뒤에서 보기 (수정안 5: 정면 · 옆 · 뒤)
             }
             RefreshButtons();
         }
