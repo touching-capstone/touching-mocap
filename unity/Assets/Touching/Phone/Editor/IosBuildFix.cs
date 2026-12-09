@@ -58,6 +58,12 @@ namespace Touching.Phone.Editor
             // 06·07 화면의 마이크 입력 레벨 표시용 (ProjectSettings를 건드리지 않으려고 여기서 넣음). 레슨 음성은 노트북 마이크 (결정 0015 보류)
             plist.root.SetString("NSMicrophoneUsageDescription", "장비 확인 화면에서 마이크 소리가 잘 들어오는지 보여 주기 위해 필요합니다. 저장하거나 보내지 않습니다.");
             plist.WriteToFile(plistPath);
+
+            // 12/9 소셜 로그인: Sign in with Apple 기능 (Plugins/iOS/RtmwLogin.swift). 자동 서명 + -allowProvisioningUpdates면
+            // Xcode가 App ID에도 이 기능을 켜 준다. 카카오 · 구글은 웹 로그인 창이라 Info.plist URL 등록이 필요 없다
+            var caps = new ProjectCapabilityManager(projPath, "Unity-iPhone/WEIV.entitlements", null, proj.GetUnityMainTargetGuid());
+            caps.AddSignInWithApple();
+            caps.WriteToFile();
         }
     }
 }

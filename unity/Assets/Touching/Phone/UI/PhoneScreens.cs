@@ -46,6 +46,11 @@ namespace Touching.Phone.UI
         /// <summary>지금 화면을 떠날 때 되돌릴 것 (07 센터 스테이지 영상 끄기, 거치 모드 밝기 되돌리기)</summary>
         System.Action _onLeave;
         MountScreen _mount;
+        /// <summary>시나리오 버전 화면 (Figma 903:1534 모바일). null이면 예전 01~07 흐름</summary>
+        WeivScreen _weiv;
+        string _weivName = "", _reviewBack = "Choose";
+        /// <summary>안전 영역 (위, 아래, 왼쪽, 오른쪽) · 화면 단위(USS px). 시나리오 화면이 다이내믹 아일랜드·홈 막대를 피하는 데 씀</summary>
+        public static Vector4 SafeInsets { get; private set; }
         float _kbShift;     // 키보드 때문에 화면을 올린 만큼 (USS px)
         bool _usesCamera;   // 지금 화면이 카메라·관절 계산을 쓰는가 (06·07·거치 모드)
 
@@ -86,7 +91,7 @@ namespace Touching.Phone.UI
             ApplyLayout();
             Light = ReadLight();
             ApplyTheme();
-            Show(0);
+            Go(StartScreen());    // 12/9 시나리오 버전부터 (예전 01~07은 로그인 화면 로고를 3초 눌러서)
             ApplyDev();
         }
 
@@ -96,6 +101,7 @@ namespace Touching.Phone.UI
             if (ToggleRequested()) { DevHud = !DevHud; ApplyDev(); UpdateCamera(); }
             FollowKeyboard();
             CheckTheme();
+            if (_mount == null) _weiv?.Tick();
         }
 
         // ───────────── 다크 / 라이트 ─────────────
@@ -182,6 +188,11 @@ namespace Touching.Phone.UI
                 float inset = IslandInsetPx();
                 _panel.scale = Mathf.Min((Screen.width - inset) / DesignLongSide, Screen.height / DesignShortSide);
             }
+            {
+                var sa = Screen.safeArea;
+                float k = _panel.scale > 0 ? _panel.scale : 1f;
+                SafeInsets = new Vector4((Screen.height - sa.yMax) / k, sa.yMin / k, sa.xMin / k, (Screen.width - sa.xMax) / k);
+            }
             if (_host == null) return;
             _host.EnableInClassList("portrait", portrait);
             _host.EnableInClassList("landscape", !portrait);
@@ -209,7 +220,7 @@ namespace Touching.Phone.UI
                 return;
             }
             float s = _panel.scale;
-            if (_ignoreIsland || _mount != null)   // 거치 모드: 화면 전체가 검정이라 아일랜드를 피할 것이 없음 → 글자가 화면 정중앙에
+            if (_ignoreIsland || _mount != null || _weiv != null)   // 거치 모드: 화면 전체가 검정이라 아일랜드를 피할 것이 없음 → 글자가 화면 정중앙에
             {
                 _tree.style.left = 0; _tree.style.top = 0; _tree.style.right = 0; _tree.style.bottom = 0;
                 _tree.style.width = StyleKeyword.Auto; _tree.style.height = StyleKeyword.Auto;
@@ -232,6 +243,13 @@ namespace Touching.Phone.UI
             // 거치 모드는 화면 전체 검정: 가로 배경 그림(.weiv-host.landscape.light 등)이 USS 우선순위로 이기므로 코드에서 직접 지움 (11/21 폰: 띠에 밝은 배경이 보임)
             _host.style.backgroundImage = _mount != null ? new StyleBackground(StyleKeyword.None) : new StyleBackground(StyleKeyword.Null);
             bool portrait = Screen.height >= Screen.width;
+            if (_mount == null && _weiv != null)
+            {
+                // 시나리오 화면은 스스로 바탕을 그린다. QR 스캔 · 후면 카메라는 비워서 뒤의 AR 카메라 화면이 보이게
+                _host.style.backgroundImage = new StyleBackground(StyleKeyword.None);
+                _host.style.backgroundColor = _weiv.SeeThrough ? new Color(0, 0, 0, 0) : (Color)WeivScreen.Paper;
+                return;
+            }
             Color32 c = _mount != null ? new Color32(0, 0, 0, 255)
                 : Light ? (portrait ? new Color32(0xEC, 0xEE, 0xE8, 255) : new Color32(0xF8, 0xF5, 0xF8, 255))
                 : (portrait ? new Color32(0x05, 0x05, 0x05, 255) : new Color32(0x06, 0x08, 0x0E, 255));
@@ -265,6 +283,8 @@ namespace Touching.Phone.UI
         {
             if (_host == null || i < 0 || i >= Order.Length) return;
             _index = i;
+            _weiv = null; _weivName = "";
+            SetRotates(true);
             // 모든 화면이 같은 크기·위치 (06만 빼면 05 → 06에서 화면이 커지며 튀었음, 11/21). 예외가 필요하면 여기 화면 이름을 넣는다
             bool ignore = false;
             if (ignore != _ignoreIsland) { _ignoreIsland = ignore; ApplyLayout(); }
@@ -279,14 +299,83 @@ namespace Touching.Phone.UI
             _onLayout?.Invoke(Screen.height >= Screen.width);
         }
 
-        /// <summary>거치 모드 (07 "레슨 룸 입장" 다음): 검은 화면 · 밝기 낮춤 · 두 번 톡하면 07로</summary>
-        void ShowMount()
+        Touching.Phone.Net.PoseSender Sender => GetComponent<Touching.Phone.Net.PoseSender>();
+
+        /// <summary>
+        /// 시나리오 버전 화면으로 (Figma weiv-app 903:1534 모바일, 수강생 시나리오 수정안5):
+        /// Login → Choose → QrGuide → QrScan → Camera(촬영 중 · 30초 뒤 거치 모드) / ReviewList → ReviewPlay(arg = 파트 번호 순서)
+        /// </summary>
+        public void Go(string name, int arg = 0)
         {
             if (_host == null) return;
-            if (_ignoreIsland) { _ignoreIsland = false; ApplyLayout(); }
+            WeivScreen s;
+            switch (name)
+            {
+                case "Login": s = new WeivLogin(n => Go(n), () => Show(0)); break;
+                case "Choose": s = new WeivChoose(n => Go(n)); break;
+                case "QrGuide": s = new WeivQrGuide(n => Go(n), Sender); break;
+                case "QrScan": s = new WeivQrScan(n => Go(n), Sender); break;
+                case "RoomCode": s = new WeivRoomCode(n => Go(n), Sender); break;
+                case "Camera": s = new WeivCamera(n => Go(n), Sender, () => ShowMount(() => Go("Camera"))); break;
+                case "ReviewList":
+                    if (_weivName != "ReviewPlay" && _weivName != "ReviewList" && _weivName.Length > 0) _reviewBack = _weivName;
+                    s = new WeivReviewList(Go, _reviewBack); break;
+                case "ReviewPlay": s = new WeivReviewPlay(Go, arg); break;
+                default: Debug.LogWarning("[PhoneScreens] 없는 화면: " + name); return;
+            }
+            _index = -1;
+            _reshow = null;                      // 이 시안은 밝은 색 한 벌
+            _weivName = name;
+            _ignoreIsland = true;
+            SetRotates(s.Rotates);
+            _usesCamera = s.UsesCamera;
+            UpdateCamera();
+            _weiv = s;
+            ApplyLayout();
+            Mount(s.Root);
+            _onLeave = s.Leave;
+            s.Enter();
+            ApplyHostColor();
+        }
+
+        /// <summary>
+        /// 처음 화면. 보통 Login. 화면 확인용으로 환경 변수 WEIV_SCREEN(아이폰) 또는 실행 인자 <c>-weivScreen 이름</c>(에디터·Mac)을 주면 그 화면부터
+        /// (Mac에서 <c>xcrun devicectl device process launch --environment-variables '{"WEIV_SCREEN":"ReviewList"}' … com.touching.weiv</c>.
+        /// Unity iOS는 실행 인자를 넘겨주지 않아서 환경 변수로)
+        /// </summary>
+        static string StartScreen()
+        {
+            var env = System.Environment.GetEnvironmentVariable("WEIV_SCREEN");
+            if (!string.IsNullOrEmpty(env)) return env;
+            var args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "-weivScreen") return args[i + 1];
+            // 이미 로그인했으면 (출입증이 있으면) 고르기 화면부터. 로그아웃은 복습 목록 아래 "계정 · 로그아웃"
+            return Touching.Phone.Net.LessonClient.LoggedIn ? "Choose" : "Login";
+        }
+
+        /// <summary>카메라를 안 쓰는 시나리오 화면은 세로로 고정, 촬영 화면은 폰을 따라 돌아감 (관절 계산은 화면 방향과 상관없이 ARKit 중력으로)</summary>
+        static void SetRotates(bool rotates)
+        {
+            if (rotates)
+            {
+                Screen.autorotateToPortrait = true;
+                Screen.autorotateToLandscapeLeft = true;
+                Screen.autorotateToLandscapeRight = true;
+                if (Screen.orientation != ScreenOrientation.AutoRotation) Screen.orientation = ScreenOrientation.AutoRotation;
+            }
+            else if (Screen.orientation != ScreenOrientation.Portrait) Screen.orientation = ScreenOrientation.Portrait;
+        }
+
+        /// <summary>거치 모드 (07 "레슨 룸 입장" 다음): 검은 화면 · 밝기 낮춤 · 두 번 톡하면 07로</summary>
+        void ShowMount() => ShowMount(() => Show(6));
+
+        void ShowMount(System.Action back)
+        {
+            if (_host == null) return;
+            if (_ignoreIsland && _weiv == null) { _ignoreIsland = false; ApplyLayout(); }
             _usesCamera = true; UpdateCamera();
             _reshow = null;          // 거치 모드는 늘 검은 화면
-            var m = new MountScreen(_theme, GetComponent<Touching.Phone.Net.PoseSender>(), () => Show(6));
+            var m = new MountScreen(_theme, GetComponent<Touching.Phone.Net.PoseSender>(), back);
             Mount(m.Root);
             _mount = m;
             PlaceTree();
