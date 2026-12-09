@@ -224,7 +224,25 @@ namespace Touching.View
             if (c == null || IsMarking || Folder == null) return false;
             myLog?.Flush(); peerLog?.Flush();
             PoseTrack pt, mt;
-            if (solo) { pt = Load(soloTeacherPath, c); mt = null; }
+            reviewTimes = null;
+            if (solo)
+            {
+                pt = Load(soloTeacherPath, c); mt = null;
+                if (review)
+                {
+                    // 내 동작 = 그 구간을 마지막으로 따라 춘 시도. 없으면(예전 기록) 강사가 시범을 남기던 순간의 내 동작
+                    AttemptResult last = null;
+                    foreach (var a in attempts) if (a.Number == number && a.Times != null && a.Times.Length > 0) last = a;
+                    if (last != null)
+                    {
+                        float lo = float.MaxValue, hi = -1f;
+                        foreach (float t in last.Times) if (t >= 0f) { lo = Mathf.Min(lo, t); hi = Mathf.Max(hi, t); }
+                        if (hi > lo) mt = LoadRange(soloOtherPath, lo - 0.5f, hi + 0.5f);
+                        if (mt != null && mt.Count > 0) { reviewTimes = last.Times; reviewFrom = last.From; } else mt = null;
+                    }
+                    if (mt == null) mt = Load(soloOtherPath, c);
+                }
+            }
             else { pt = Load(PeerPath, c); mt = Load(MyPath, c); }
             // 따라 추기에서는 강사 녹화만 있으면 된다 (수강생은 지금 추는 춤)
             var need = followLive && !solo && teacher ? mt : pt;
@@ -240,13 +258,15 @@ namespace Touching.View
             return true;
         }
 
-        static PoseTrack Load(string path, Checkpoint c)
+        static PoseTrack Load(string path, Checkpoint c) => LoadRange(path, c.StartSec, c.EndSec);
+
+        static PoseTrack LoadRange(string path, float from, float to)
         {
             if (path == null || !File.Exists(path)) return null;
             try
             {
                 using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                    return PoseLogReader.Read(fs, c.StartSec, c.EndSec);
+                    return PoseLogReader.Read(fs, Mathf.Max(0f, from), to);
             }
             catch (Exception e) { Debug.LogWarning("[수업 기록] 읽지 못했습니다: " + e.Message); return null; }
         }
@@ -257,7 +277,7 @@ namespace Touching.View
             if (!IsViewing) return;
             FinishAttempt();
             attemptDone = false;
-            viewing = null; peerTrack = null; myTrack = null;
+            viewing = null; peerTrack = null; myTrack = null; reviewTimes = null;
             if (peerAvatar != null) { peerAvatar.EndRecorded(); peerAvatar.diffMask = 0; }
             if (myAvatar != null) { myAvatar.EndRecorded(); myAvatar.diffMask = 0; }
             DiffMask = 0; DiffCount = 0;
@@ -339,6 +359,10 @@ namespace Touching.View
             public int Number, Attempt, Frames;
             /// <summary>뼈마다 틀린 프레임 수 (PoseCompare 뼈 번호)</summary>
             public int[] BoneFrames;
+            /// <summary>구간의 어디서부터 췄는가 (초, 구간 시작 = 0)</summary>
+            public float From;
+            /// <summary>그 시도를 춘 때의 수업 시각: 구간 0.1초마다 하나 (없는 칸 = -1). 복습에서 "그때의 내 동작"을 찾는 데 쓴다</summary>
+            public float[] Times;
             public float Rate(int bone) => Frames > 0 ? (float)BoneFrames[bone] / Frames : 0f;
         }
 
@@ -426,12 +450,64 @@ namespace Touching.View
             return true;
         }
 
+        /// <summary>복습 모드인가 (BeginReview)</summary>
+        public bool Review => review;
+        bool review;
+        string soloOtherPath;
+
+        /// <summary>
+        /// 복습: 예전 수업의 구간을 다시 본다. 강사 시범(녹화)과 그때의 수강생 동작(녹화)을 같이 재생한다.
+        /// 따라 추기가 아니다 — 카메라가 필요 없고 시도를 세지 않는다. 끝내기 = EndSolo()
+        /// </summary>
+        public bool BeginReview(string folder = null)
+        {
+            if (!BeginSolo(folder)) return false;
+            review = true;
+            ReadFolder(Folder, out _, out _, attempts);   // 그 수업의 시도 기록 (교정 횟수 · 내 동작 찾기)
+            string teacherFile = Path.GetFileName(soloTeacherPath);
+            soloOtherPath = Path.Combine(Folder, teacherFile == MyFile ? PeerFile : MyFile);
+            status = "복습 · 구간 " + checkpoints.Count + "개";
+            return true;
+        }
+
         public void EndSolo()
         {
+            review = false; soloOtherPath = null;
             if (!solo) return;
             Close();
             solo = false; checkpoints.Clear(); attempts.Clear(); Folder = null; soloTeacherPath = null;
             status = "기록 안 함";
+        }
+
+        /// <summary>복습 목록의 한 줄 = 수업 하나</summary>
+        public sealed class LessonInfo
+        {
+            public string Folder;
+            public DateTime When;
+            /// <summary>그 수업에서 남긴 구간(체크포인트) 수</summary>
+            public int Parts;
+        }
+
+        /// <summary>복습할 수 있는 수업들 (강사 녹화와 구간이 있는 것), 최근 것부터</summary>
+        public static List<LessonInfo> ListLessons()
+        {
+            var result = new List<LessonInfo>();
+            try
+            {
+                if (!Directory.Exists(Root)) return result;
+                var dirs = Directory.GetDirectories(Root);
+                Array.Sort(dirs, StringComparer.Ordinal);
+                for (int i = dirs.Length - 1; i >= 0; i--)
+                {
+                    if (!ReadFolder(dirs[i], out var list, out _)) continue;
+                    string name = Path.GetFileName(dirs[i]);   // lesson_yyyyMMdd_HHmmss…
+                    if (name.Length < 22 || !DateTime.TryParseExact(name.Substring(7, 15), "yyyyMMdd_HHmmss", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var when))
+                        when = Directory.GetCreationTime(dirs[i]);
+                    result.Add(new LessonInfo { Folder = dirs[i], When = when, Parts = list.Count });
+                }
+            }
+            catch (Exception e) { Debug.LogWarning("[수업 기록] 수업 목록을 읽지 못했습니다: " + e.Message); }
+            return result;
         }
 
         /// <summary>data/lessons(또는 앱 데이터)에서 강사 녹화와 체크포인트가 있는 가장 최근 폴더. 없으면 null</summary>
@@ -450,7 +526,9 @@ namespace Touching.View
         }
 
         // 기록 폴더의 체크포인트 목록과 강사 녹화 파일 이름 (예전 형식 = 강사 정보가 없어서 못 쓴다)
-        static bool ReadFolder(string folder, out List<Checkpoint> list, out string teacherTrack)
+        static bool ReadFolder(string folder, out List<Checkpoint> list, out string teacherTrack) => ReadFolder(folder, out list, out teacherTrack, null);
+
+        static bool ReadFolder(string folder, out List<Checkpoint> list, out string teacherTrack, List<AttemptResult> tries)
         {
             list = new List<Checkpoint>(); teacherTrack = null;
             string path = Path.Combine(folder, CheckpointFile);
@@ -463,6 +541,10 @@ namespace Touching.View
                 if (!File.Exists(tp) || new FileInfo(tp).Length < 64) return false;
                 teacherTrack = f.teacherTrack;
                 foreach (var d in f.checkpoints) list.Add(new Checkpoint { Number = d.number, StartSec = d.startSec, EndSec = d.endSec, MusicStart = d.musicStart });
+                if (tries != null && f.attempts != null)
+                    foreach (var a in f.attempts)
+                        if (a.boneFrames != null && a.boneFrames.Length == PoseCompare.Bones)
+                            tries.Add(new AttemptResult { Number = a.number, Attempt = a.attempt, Frames = a.frames, BoneFrames = a.boneFrames, From = a.from, Times = a.times });
                 return list.Count > 0;
             }
             catch (Exception) { return false; }
@@ -564,6 +646,10 @@ namespace Touching.View
         readonly List<AttemptResult> attempts = new List<AttemptResult>();
         int attemptFrames, countdownNumber;
         bool attemptRecorded, attemptDone, solo;
+        const float AttemptStep = 0.1f;
+        readonly List<float> attemptTimes = new List<float>();
+        float[] reviewTimes;
+        float reviewFrom;
         float countdownLeft = -1f, nextMusic = -1f;
         string soloTeacherPath;
         readonly float[] pinned = new float[Joints17.Count * 3];
@@ -630,7 +716,8 @@ namespace Touching.View
                 }
             }
             float at = viewing.StartSec + Mathf.Max(pos, loopFrom);
-            if (followLive || solo) { StepFollow(at); return; }
+            if ((followLive || solo) && !review) { StepFollow(at); return; }
+            bool teacher = this.teacher && !review;   // 복습에서는 언제나 "상대 = 강사 녹화, 나 = 수강생 녹화"
             if (peerTrack == null || !peerTrack.Sample(at, shownPeer)) return;
             var pin = ActivePin;
             // 멈춰 있고 핀이 있으면 "잡아 준 자세"를 수강생 캐릭터에 보인다 (리타게팅으로 팔 · 다리가 그 자리로 간다)
@@ -639,7 +726,8 @@ namespace Touching.View
             if (showPin && teacher) { pin.ApplyTo(shownPeer.Xyz, scratch.Xyz); CopyExtras(shownPeer, scratch); }
             if (peerAvatar != null) peerAvatar.ShowRecorded(showPin && teacher ? scratch : shownPeer);
 
-            bool mineRec = (myRecorded || (showPin && !teacher)) && myTrack != null && myTrack.Sample(at, shownMine);
+            float myAt = review && reviewTimes != null ? ReviewTime(Mathf.Max(pos, loopFrom)) : at;
+            bool mineRec = (myRecorded || review || (showPin && !teacher)) && myTrack != null && myTrack.Sample(myAt, shownMine);
             if (mineRec && showPin && !teacher) { pin.ApplyTo(shownMine.Xyz, pinShown.Xyz); CopyExtras(shownMine, pinShown); }
             if (myAvatar != null) { if (mineRec) myAvatar.ShowRecorded(showPin && !teacher ? pinShown : shownMine); else myAvatar.EndRecorded(); }
             PoseFrame mine = mineRec ? shownMine : myAvatar != null ? myAvatar.Current : null;
@@ -656,7 +744,18 @@ namespace Touching.View
             }
             Compare(student, teach, pin != null && pinBase != null ? pin : null);
             if (FullDiffMask != 0 && playing && pos >= loopFrom) dirtyThisLoop = true;
-            if (playing && pos >= loopFrom) CountAttempt();
+            if (playing && pos >= loopFrom && !review) CountAttempt();
+        }
+
+        // 복습: 구간의 자리(pos) → 그 시도를 춘 때의 수업 시각
+        float ReviewTime(float p)
+        {
+            float x = Mathf.Max(0f, (p - reviewFrom) / AttemptStep);
+            int i = Mathf.Min(Mathf.FloorToInt(x), reviewTimes.Length - 1);
+            float frac = Mathf.Clamp01(x - i);
+            while (i > 0 && reviewTimes[i] < 0f) { i--; frac = 1f; }
+            while (i < reviewTimes.Length - 1 && reviewTimes[i] < 0f) { i++; frac = 0f; }
+            return reviewTimes[i] + frac * AttemptStep;
         }
 
         // 따라 추기 (수정안 5): 강사 캐릭터 = 녹화, 수강생 캐릭터 = 지금 추는 춤. 수강생 실시간을 강사 녹화와 비교한다
@@ -685,12 +784,17 @@ namespace Touching.View
         void CountAttempt()
         {
             attemptFrames++;
+            if (IsRecording)
+            {
+                int ti = Mathf.FloorToInt((pos - loopFrom) / AttemptStep);
+                if (ti >= 0 && ti < 6000) { while (attemptTimes.Count <= ti) attemptTimes.Add(-1f); attemptTimes[ti] = LessonSeconds; }
+            }
             for (int k = 0; k < PoseCompare.Bones; k++) if ((FullDiffMask & (1 << k)) != 0) boneFrames[k]++;
         }
 
         void ResetAttemptCount()
         {
-            attemptFrames = 0; attemptRecorded = false;
+            attemptFrames = 0; attemptRecorded = false; attemptTimes.Clear();
             Array.Clear(boneFrames, 0, boneFrames.Length);
         }
 
@@ -699,8 +803,8 @@ namespace Touching.View
         {
             if (attemptRecorded || viewing == null) return;
             attemptRecorded = true;
-            if (attemptFrames < 10) return;
-            var a = new AttemptResult { Number = viewing.Number, Attempt = Attempt, Frames = attemptFrames, BoneFrames = (int[])boneFrames.Clone() };
+            if (review || attemptFrames < 10) return;   // 복습은 시도가 아니다
+            var a = new AttemptResult { Number = viewing.Number, Attempt = Attempt, Frames = attemptFrames, BoneFrames = (int[])boneFrames.Clone(), From = loopFrom, Times = attemptTimes.ToArray() };
             attempts.Add(a);
             if (!dirtyThisLoop) cleanLoops++;
             if (!solo) SaveCheckpoints();
@@ -762,7 +866,7 @@ namespace Touching.View
         // ── 체크포인트 목록 저장 (기록 폴더의 checkpoints.json). 서버에 올릴 때도 이 내용을 쓴다 ──
         [Serializable] class PinDto { public float atSec; public int[] joints; public float[] xyz; }
         [Serializable] class CheckpointDto { public int number; public float startSec, endSec, musicStart; public PinDto[] pins; }
-        [Serializable] class AttemptDto { public int number, attempt, frames; public int[] boneFrames; }
+        [Serializable] class AttemptDto { public int number, attempt, frames; public int[] boneFrames; public float from; public float[] times; }
         [Serializable] class FileDto
         {
             public string format = "touching-checkpoints-1";
@@ -779,7 +883,7 @@ namespace Touching.View
             {
                 var f = new FileDto { teacherTrack = teacher ? MyFile : PeerFile, checkpoints = new CheckpointDto[checkpoints.Count], attempts = new AttemptDto[attempts.Count] };
                 for (int i = 0; i < attempts.Count; i++)
-                    f.attempts[i] = new AttemptDto { number = attempts[i].Number, attempt = attempts[i].Attempt, frames = attempts[i].Frames, boneFrames = attempts[i].BoneFrames };
+                    f.attempts[i] = new AttemptDto { number = attempts[i].Number, attempt = attempts[i].Attempt, frames = attempts[i].Frames, boneFrames = attempts[i].BoneFrames, from = attempts[i].From, times = attempts[i].Times };
                 for (int i = 0; i < checkpoints.Count; i++)
                 {
                     var c = checkpoints[i];

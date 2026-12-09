@@ -16,6 +16,10 @@
   python tools/webcam_send.py --webcam 1=kiyo1:1 --webcam 0=kiyo2:3 --exposure -7      # Windows: 노출 고정 (어두워져도 60fps 유지)
   .venv/bin/python tools/webcam_send.py --webcam 1=kiyo1:1 --dry                            # 보내지 않고 모델만 (속도 · 인식 확인)
 
+영상통화용 영상 (결정 0009 · 0019): 카메라 1번(정면) 웹캠은 이미 읽은 장을 작은 JPEG로 줄여 TCP 9871로도 보낸다
+(폰 VideoSender와 같은 형식). 같은 웹캠을 다른 프로그램이 또 열면 60 → 30fps로 떨어져서(12/9 측정) 이 길로 넘긴다.
+인식과 다른 스레드에서 돌고, 인사 승인 뒤에만 보낸다. --video 0 = 끔, --video-fps · --video-width로 조절
+
 필요: .venv에 opencv · numpy · coremltools · pillow, 모델 data/models/rtmw-l-384/rtmw-l-384x288-img.mlpackage (ml/coreml/README.md)
 """
 import argparse
@@ -37,6 +41,7 @@ MODEL = os.path.join(ROOT, "data", "models", "rtmw-l-384", "rtmw-l-384x288-img.m
 
 # ── 형식: Core/Capture/Frame2DCodec.cs · ClockSync.cs · Hello.cs (tools/fake_phone.py와 같음. 바뀌면 같이 고친다)
 PORT, KP = 9870, 133
+VIDEO_PORT = 9871                         # Engine/Sources/PhoneVideoReceiver.cs: [길이 4][찍은 시각 8][카메라 번호 1][JPEG]
 F_HEAD = struct.Struct("<BBBBHIdHHHH4fH")   # 44바이트
 PING = struct.Struct("<BBBBd")
 PONG = struct.Struct("<BBBBddd")
@@ -255,6 +260,74 @@ class Link:
         return True
 
 
+class VideoSender(threading.Thread):
+    """정면 웹캠 장을 영상통화용 작은 JPEG로 보낸다 (TCP 9871). 인식 스레드와 따로 돌고, 이미 읽은 장만 쓴다 (웹캠을 또 열지 않음).
+    밀리면 버린다: 보낼 차례에 가장 최근 장 하나만 줄여서 보낸다. 노트북이 없거나 끊기면 1초마다 다시 붙는다"""
+
+    def __init__(self, worker, host, fps, width, quality):
+        super().__init__(daemon=True)
+        self.w, self.dst, self.period, self.width, self.q = worker, (host, VIDEO_PORT), 1.0 / fps, width, quality
+        self.run_flag, self.sock, self.sent, self.status, self.ms = True, None, 0, "영상 기다리는 중", 0.0
+
+    def run(self):
+        last_n, next_t = 0, now()
+        while self.run_flag:
+            t = now()
+            if t < next_t:
+                time.sleep(min(0.01, next_t - t))
+                continue
+            next_t = max(next_t + self.period, t)
+            link, g = self.w.link, self.w.grab
+            if link is None or not link.joined:
+                self.status = "영상: 인사 기다리는 중"
+                continue
+            with g.cond:
+                img, t_arr, n = g.img, g.t, g.n
+            if img is None or n == last_n:
+                continue
+            last_n = n
+            if self.sock is None and not self.connect():
+                next_t = now() + 1.0
+                continue
+            t0 = now()
+            h = round(img.shape[0] * self.width / img.shape[1]) & ~1
+            small = cv2.resize(img, (self.width, h), interpolation=cv2.INTER_AREA)
+            ok, jpg = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, self.q])
+            self.ms = 0.9 * self.ms + 0.1 * (now() - t0) * 1000 if self.sent else (now() - t0) * 1000
+            if not ok:
+                continue
+            with link.lock:
+                off = min(link.samples)[1] if link.samples else 0.0
+            shot = t_arr - self.w.lat + off                          # 노트북 시계 (Frame2D.Time과 같은 시계)
+            data = jpg.tobytes()
+            try:
+                self.sock.sendall(struct.pack("<IdB", 9 + len(data), shot, self.w.cam) + data)
+                self.sent += 1
+                self.status = f"영상 {self.width}×{h} · {self.ms:.1f}ms"
+            except OSError:
+                self.close("영상: 끊김, 다시 붙는 중")
+        self.close("영상 끔")
+
+    def connect(self):
+        try:
+            s = socket.create_connection(self.dst, timeout=0.5)
+            s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            s.settimeout(0.5)                                        # 노트북이 안 읽으면 기다리지 않고 끊는다
+            self.sock = s
+            return True
+        except OSError:
+            self.status = "영상: 노트북 앱(TCP 9871)을 찾는 중"
+            return False
+
+    def close(self, why):
+        if self.sock is not None:
+            try:
+                self.sock.close()
+            except OSError:
+                pass
+        self.sock, self.status = None, why
+
+
 def load_cal(label):
     p = os.path.join(CAL, f"webcam_{label}.intrinsics.json")
     if not os.path.exists(p):
@@ -312,6 +385,7 @@ class Worker(threading.Thread):
         self.a, self.run_flag = a, True
         self.view, self.stats = None, {"n": 0, "found": 0, "ms": [], "fps": 0.0}
         self.log = None                                             # main()이 넣는다: (파일, 잠금) — 1초마다 한 줄
+        self.video = None                                           # main()이 넣는다: 이 웹캠이 영상통화용 영상도 보내면
 
     def run(self):
         self.grab.start()
@@ -371,7 +445,8 @@ class Worker(threading.Thread):
         ms = np.array(st["ms"][-120:]) if st["ms"] else np.array([0.0])
         link = "보내지 않음(--dry)" if not self.link else self.link.status + (f" · 시계 ±{min(self.link.samples)[0] * 500:.1f}ms" if self.link.samples else " · 시계 맞추는 중")
         return (f"  카메라 {self.cam} ({self.label}, 웹캠 {self.index}번): {st['fps']:.1f}fps · 모델 {np.median(ms):.1f}ms (p90 {np.percentile(ms, 90):.1f})"
-                f" · 사람 {100 * st['found'] / max(1, st['n']):.0f}% · {link}")
+                f" · 사람 {100 * st['found'] / max(1, st['n']):.0f}% · {link}"
+                + (f" · {self.video.status} ({self.video.sent}장)" if self.video else ""))
 
 
 def main():
@@ -384,6 +459,10 @@ def main():
     ap.add_argument("--exposure", type=float, help="노출 고정 (자동 노출 끔, Windows만). 2의 지수 초: -7 = 1/128초 (60fps 유지 추천), -6 = 1/64초. 어두우면 --gain을 올리거나 조명")
     ap.add_argument("--gain", type=float, help="밝기 증폭 고정 (Windows만, 웹캠마다 범위가 다름 — 보통 0~255)")
     ap.add_argument("--latency", type=float, help="늦음(ms)을 직접 줄 때. 기본: webcam_<label>.latency.json, 없으면 50")
+    ap.add_argument("--video", type=int, default=1, help="영상통화용 영상을 보낼 카메라 번호 (기본 1 = 정면, 0 = 보내지 않음)")
+    ap.add_argument("--video-fps", type=float, default=20, help="영상통화용 영상 fps (기본 20)")
+    ap.add_argument("--video-width", type=int, default=640, help="영상통화용 영상 너비 (기본 640 → 640×360)")
+    ap.add_argument("--video-quality", type=int, default=70, help="JPEG 품질 (기본 70)")
     ap.add_argument("--show", action="store_true", help="뼈대를 그린 웹캠 화면")
     ap.add_argument("--dry", action="store_true", help="보내지 않고 모델만 돌린다")
     ap.add_argument("--seconds", type=float, default=0, help="이 시간 뒤 끝냄 (0 = 계속)")
@@ -402,6 +481,14 @@ def main():
         print(f"[웹캠 보내기] 웹캠 {w.index}번 → 카메라 {w.cam} ({w.label}) · fx {w.K[0, 0]:.0f} · 늦음 {w.lat * 1000:.1f}ms"
               + ("" if a.dry else f" → {a.host}:{PORT}"))
         w.start()
+    video = None
+    if a.video and not a.dry:
+        vw = next((w for w in workers if w.cam == a.video), None)
+        if vw is not None:
+            video = VideoSender(vw, a.host, a.video_fps, a.video_width, a.video_quality)
+            vw.video = video
+            video.start()
+            print(f"[웹캠 보내기] 영상통화용 영상: 카메라 {vw.cam} → {a.host}:{VIDEO_PORT} · {a.video_width}px · {a.video_fps:g}fps")
     start, next_print = now(), now() + 2
     try:
         while a.seconds <= 0 or now() - start < a.seconds:
@@ -421,6 +508,8 @@ def main():
         pass
     for w in workers:
         w.run_flag = False; w.grab.run_flag = False
+    if video:
+        video.run_flag = False
     print("끝")
     for w in workers:
         print(w.line())

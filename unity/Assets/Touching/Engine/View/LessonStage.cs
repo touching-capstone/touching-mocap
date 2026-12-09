@@ -38,7 +38,7 @@ namespace Touching.View
     public class LessonStage : MonoBehaviour
     {
         public enum Source { None, Mocap, Dance }
-        public enum View { Overlay, SideBySide, MineOnly }
+        public enum View { Overlay, SideBySide, MineOnly, PeerOnly }
 
         [Header("캐릭터")]
         [Tooltip("내 캐릭터. 이 캐릭터의 자세를 상대에게 보낸다")]
@@ -72,6 +72,9 @@ namespace Touching.View
         public Color studentColor = new Color32(0xC9, 0xE3, 0x8A, 0xFF);   // 라임
         public Color teacherColor = new Color32(0xF2, 0x6C, 0xB4, 0xFF);   // 핑크
         public Color peerColor = new Color(0.62f, 0.62f, 0.62f, 0.5f);     // 회색 반투명
+        [Tooltip("상대 캐릭터를 회색 대신 상대 역할의 색(강사 핑크 · 수강생 라임)으로 칠한다")]
+        public bool roleColors = true;
+        [Range(0.2f, 1f)] public float peerAlpha = 0.8f;
         [Tooltip("상대 캐릭터에 씌우는 반투명 재질 (메뉴가 만들어 넣는다)")]
         public Material ghostMaterial;
 
@@ -89,10 +92,30 @@ namespace Touching.View
             if (i < 0 || i >= characters.Length || characters[i] == null || i == CharacterIndex) return false;
             if (myAvatar != null) myAvatar.SetCharacter(characters[i]);
             if (peerAvatar != null) peerAvatar.SetCharacter(characters[i]);
-            CharacterIndex = i;
+            CharacterIndex = i; PeerCharacterIndex = i;
             myHips = Hips(myAvatar); peerHips = Hips(peerAvatar);
             myBones = Bones(myAvatar); peerBones = Bones(peerAvatar);
-            myRenderers = Renderers(myAvatar); peerRenderers = Renderers(peerAvatar);
+            myRenderers = Renderers(myAvatar); peerRenderers = Renderers(peerAvatar); myShown = true;
+            ApplyColors();
+            bool show = peerShown; peerShown = !show; ShowPeer(show);
+            SetView(view);
+            return true;
+        }
+
+        /// <summary>상대 캐릭터 번호 (characters 안)</summary>
+        public int PeerCharacterIndex { get; private set; }
+
+        /// <summary>나와 상대 캐릭터를 따로 바꾼다 (성별에 따라 남 · 여 모델). 같으면 아무 일도 하지 않는다</summary>
+        public bool SetCharacters(int mine, int peer)
+        {
+            bool okMine = mine >= 0 && mine < characters.Length && characters[mine] != null && mine != CharacterIndex;
+            bool okPeer = peer >= 0 && peer < characters.Length && characters[peer] != null && peer != PeerCharacterIndex;
+            if (!okMine && !okPeer) return false;
+            if (okMine && myAvatar != null) { myAvatar.SetCharacter(characters[mine]); CharacterIndex = mine; }
+            if (okPeer && peerAvatar != null) { peerAvatar.SetCharacter(characters[peer]); PeerCharacterIndex = peer; }
+            myHips = Hips(myAvatar); peerHips = Hips(peerAvatar);
+            myBones = Bones(myAvatar); peerBones = Bones(peerAvatar);
+            myRenderers = Renderers(myAvatar); peerRenderers = Renderers(peerAvatar); myShown = true;
             ApplyColors();
             bool show = peerShown; peerShown = !show; ShowPeer(show);
             SetView(view);
@@ -442,7 +465,7 @@ namespace Touching.View
                 if (r.IsCountingDown) return $"{Mathf.CeilToInt(r.CountdownLeft)} · 체크포인트 {r.MarkingNumber} 녹화 준비";
                 if (r.IsMarking) return $"● 체크포인트 {r.MarkingNumber} 녹화 중 {r.MarkingSeconds:0.0}초";
                 if (!r.IsViewing) return r.Solo ? "혼자 연습 · 체크포인트를 골라 주세요" : "";
-                string head = (r.Solo ? "혼자 연습 · " : "") + $"체크포인트 {r.Viewing.Number} · 시도 {r.Attempt}";
+                string head = (r.Review ? "복습 · " : r.Solo ? "혼자 연습 · " : "") + $"체크포인트 {r.Viewing.Number} · 시도 {r.Attempt}";
                 if (r.AttemptDone) return head + " 끝 · " + r.FrequentLine(r.Viewing.Number) + " · 다시 하려면 재생(Space)";
                 if (r.InPreRoll && r.Playing) return head + " · 준비…";
                 return head + (r.Playing ? (r.DiffCount > 0 ? $" · 다른 곳 {r.DiffCount}곳" : " · 잘 맞아요") : " · 멈춤");
@@ -461,6 +484,15 @@ namespace Touching.View
         }
 
         public void StopSolo() { if (record != null) record.EndSolo(); }
+
+        /// <summary>복습: 예전 수업의 구간 목록을 읽는다 (강사 시범 + 그때의 내 동작, 둘 다 녹화). 보기는 ViewCheckpoint(번호), 끝내기는 StopSolo()</summary>
+        public bool StartReview(string folder = null)
+        {
+            var r = Record;
+            if (!r.BeginReview(folder)) { status = r.status; return false; }
+            if (!IsLive) GoLive();
+            return r.Checkpoints.Count > 0;
+        }
 
         /// <summary>체크포인트를 보는 중인가 (그 구간을 되풀이)</summary>
         public bool InCheckpoint => record != null && record.IsViewing;
@@ -721,7 +753,9 @@ namespace Touching.View
         {
             if (!tint) return;
             Paint(myRenderers, teacher ? teacherColor : studentColor, null);
-            Paint(peerRenderers, peerColor, ghostMaterial);
+            // 상대 = 상대 역할의 색 (강사 핑크 · 수강생 라임). 겹쳐 볼 때 비치게 조금 투명하다 (12/10 현수)
+            var other = teacher ? studentColor : teacherColor;
+            Paint(peerRenderers, roleColors ? new Color(other.r, other.g, other.b, peerAlpha) : peerColor, ghostMaterial);
         }
 
         // 재질마다 원래 밝기 차이(몸 · 관절)는 남기고 색만 바꾼다. swap이 있으면 재질 자체를 그걸로 바꾼다(반투명)
@@ -753,6 +787,15 @@ namespace Touching.View
             }
         }
 
+        bool myShown = true;
+        // 상대만 보기(PeerOnly)일 때 내 캐릭터를 숨긴다
+        void ShowMine(bool show)
+        {
+            if (myShown == show) return;
+            myShown = show;
+            foreach (var r in myRenderers) r.enabled = show;
+        }
+
         void ShowPeer(bool show)
         {
             if (peerShown == show) return;
@@ -764,6 +807,7 @@ namespace Touching.View
         {
             Vector3 mine = myHips != null ? myHips.position : transform.position + Vector3.up;
             if (view == View.SideBySide && peerShown && peerHips != null) return (mine + peerHips.position) * 0.5f;
+            if (view == View.PeerOnly && peerShown && peerHips != null) return peerHips.position;
             return mine;
         }
 
@@ -861,6 +905,7 @@ namespace Touching.View
         {
             // 돌려 보는 중에는 상대가 끊겨도 기록에 있는 자세를 계속 보여 준다
             ShowPeer(view != View.MineOnly && peerAvatar != null && (peerAvatar.IsConnected || peerAvatar.IsRecorded || (!peerAvatar.IsLive && peerAvatar.HistorySeconds > 0f)));
+            ShowMine(view != View.PeerOnly || !peerShown);   // 상대가 없으면 나라도 보인다
             if (devKeys)
             {
                 var kb = Keyboard.current;

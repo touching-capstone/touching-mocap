@@ -21,6 +21,7 @@ using Touching.Core;
 using Touching.Remote;
 using Touching.View;
 using UnityEngine;
+using Touching.Sources;
 using RoomOptions = LiveKit.RoomOptions;
 
 namespace Touching.App.Lesson
@@ -47,6 +48,20 @@ namespace Touching.App.Lesson
         const string PoseTopic = "pose";
         const string LessonTopic = "lesson";
         const string ChatTopic = "chat";
+        const string InfoTopic = "info";   // 2바이트: [종류, 값]. 1 = 내 캐릭터 번호(성별) · 2 = 강사가 레슨을 끝냄
+        public const byte InfoCharacter = 1, InfoEnded = 2;
+        /// <summary>상대가 알려 준 캐릭터 번호 (아직 모르면 -1)</summary>
+        public int PeerCharacter { get; private set; } = -1;
+        /// <summary>상대(강사)가 레슨을 끝냈다고 알렸다</summary>
+        public bool PeerEnded { get; private set; }
+
+        /// <summary>작은 알림을 상대에게 보낸다 (확실히 도착하는 전송)</summary>
+        public bool SendInfo(byte kind, byte value)
+        {
+            if (!_connected || _lost) return false;
+            _room.LocalParticipant.PublishData(new[] { kind, value }, reliable: true, topic: InfoTopic);
+            return true;
+        }
         /// <summary>채팅 한 줄 최대 글자 수</summary>
         public const int ChatMaxChars = 200;
 
@@ -75,7 +90,8 @@ namespace Touching.App.Lesson
             }
         }
         /// <summary>내 웹캠 (안 켜졌으면 null)</summary>
-        public Texture LocalVideo => _webCam != null && _webCam.isPlaying ? _webCam : null;
+        public Texture LocalVideo => _frontSource != null && FrontVideo.Instance != null && FrontVideo.Instance.Texture != null ? FrontVideo.Instance.Texture
+                                   : _webCam != null && _webCam.isPlaying ? _webCam : null;
         /// <summary>상대 영상 (아직 없으면 null)</summary>
         public Texture RemoteVideo
         {
@@ -89,7 +105,14 @@ namespace Touching.App.Lesson
         /// <summary>내 마이크 · 영상이 지금 상대에게 가는 중인가</summary>
         public bool MicOn => _micTrack != null && !_micMuted;
         public bool CamOn => _camTrack != null && !_camMuted;
-        bool _micMuted, _camMuted;
+        bool _micMuted, _camMuted, _camPublishing;
+
+        IEnumerator PublishCameraOnce()
+        {
+            _camPublishing = true;
+            yield return PublishCamera();
+            _camPublishing = false;
+        }
 
         public void SetMicOn(bool on)
         {
@@ -100,7 +123,12 @@ namespace Touching.App.Lesson
 
         public void SetCamOn(bool on)
         {
-            if (_camTrack == null) return;
+            // 영상 없이 들어온 방(설정이 '끔'이었음)에서 켜면 그때 올린다
+            if (_camTrack == null)
+            {
+                if (on && _connected && !_camPublishing) StartCoroutine(PublishCameraOnce());
+                return;
+            }
             _camMuted = !on;
             try { ((ILocalTrack)_camTrack).SetMute(!on); } catch (Exception e) { Debug.LogWarning("[레슨 룸] 영상 끄기 실패: " + e.Message); }
         }
@@ -126,6 +154,7 @@ namespace Touching.App.Lesson
 
         WebCamTexture _webCam;
         WebCameraSource _camSource;
+        TextureVideoSource _frontSource;   // 정면 카메라(폰 · 웹캠 프로그램)가 TCP 9871로 보낸 영상 (FrontVideo)
         LocalVideoTrack _camTrack;
         MicrophoneSource _micSource;
         LocalAudioTrack _micTrack;
@@ -164,6 +193,7 @@ namespace Touching.App.Lesson
         public void Join(string serverUrl, string token)
         {
             if (_room != null) return;
+            PeerCharacter = -1; PeerEnded = false;
             StartCoroutine(Connect(serverUrl, token));
         }
 
@@ -213,6 +243,31 @@ namespace Touching.App.Lesson
 
         IEnumerator PublishCamera()
         {
+            // 정면 카메라 영상이 오면 그것을 올린다 (결정 0009). 동작 인식용 웹캠은 Python 프로그램이 이미 열고 있어서
+            // Unity가 또 열면 인식이 60 → 30fps로 떨어진다 (12/9 측정) → 그 프로그램이 보내 주는 장을 쓴다
+            var front = FrontVideo.Ensure();
+            float wait = 0f;
+            while (!front.Live && wait < 3f) { wait += Time.unscaledDeltaTime; yield return null; }
+            if (front.Live)
+            {
+                _frontSource = new TextureVideoSource(front.Texture);
+                _camTrack = LocalVideoTrack.CreateVideoTrack("camera", _frontSource, _room);
+                var frontOptions = new TrackPublishOptions
+                {
+                    VideoCodec = VideoCodec.Vp8,
+                    VideoEncoding = new VideoEncoding { MaxBitrate = 512_000, MaxFramerate = cameraFps },
+                    Simulcast = false,
+                    Source = TrackSource.SourceCamera,
+                };
+                var frontPublish = _room.LocalParticipant.PublishTrack(_camTrack, frontOptions);
+                yield return frontPublish;
+                if (frontPublish.IsError) { Debug.Log("[레슨 룸] 정면 영상 올리기 실패"); yield break; }
+                _frontSource.Start();
+                StartCoroutine(_frontSource.Update());
+                Debug.Log($"[레슨 룸] 영상통화 = 정면 카메라 영상 ({front.Texture.width}×{front.Texture.height}, {front.Fps:0}fps)");
+                yield break;
+            }
+
             if (WebCamTexture.devices.Length == 0) { Debug.Log("[레슨 룸] 웹캠이 없습니다"); yield break; }
             var device = WebCamTexture.devices[0].name;
             _webCam = new WebCamTexture(device, cameraWidth, cameraHeight, cameraFps);
@@ -389,6 +444,13 @@ namespace Touching.App.Lesson
                 }
                 return;
             }
+            if (topic == InfoTopic)
+            {
+                if (data == null || data.Length < 2) return;
+                if (data[0] == InfoCharacter) PeerCharacter = data[1];
+                else if (data[0] == InfoEnded) PeerEnded = true;
+                return;
+            }
             if (topic == LessonTopic)
             {
                 if (data == null || data.Length == 0) return;
@@ -408,6 +470,7 @@ namespace Touching.App.Lesson
         {
             StopAllCoroutines();
             if (_camSource != null) { _camSource.Stop(); _camSource.Dispose(); _camSource = null; }
+            if (_frontSource != null) { _frontSource.Stop(); _frontSource.Dispose(); _frontSource = null; }
             if (_webCam != null) { _webCam.Stop(); _webCam = null; }
             if (_micSource != null) { _micSource.Stop(); _micSource.Dispose(); _micSource = null; }
             if (_micObject != null) { Destroy(_micObject); _micObject = null; }
