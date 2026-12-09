@@ -12,6 +12,7 @@ using System.Collections.Generic;
 using Touching.App.Connect;
 using Touching.App.Server;
 using Touching.Core;
+using Touching.Sources;
 using Touching.Triangulate;
 using Touching.View;
 using UnityEngine;
@@ -552,8 +553,44 @@ namespace Touching.App.UI
 
         void OnCodeChanged(string code) { if (_code != null) _code.text = code; }
 
+        // ───────────────────────── 웹캠 자동 켜기 (#241) ─────────────────────────
+        // 카메라가 필요한 화면(연결 · 위치 맞추기 · 입장 · 레슨 룸)에 있으면 웹캠 보내기 프로그램을 켜고, 나가면 끈다.
+        // "폰 없이 들어가기"를 골랐으면 입장 · 레슨 룸에서는 켜지 않는다. 설정 = data/webcam.json (WebcamLauncher 머리말)
+
+        /// <summary>지금 카메라가 필요한 화면인가</summary>
+        public bool NeedsCameras => Current == "connect" || Current == "calib" || ((Current == "preview" || Current == "lesson") && !WithoutPhones);
+        /// <summary>화면에 보여 줄 웹캠 상태 한 줄 (디자인이 붙을 때 쓴다)</summary>
+        public string WebcamLine
+        {
+            get
+            {
+                var w = WebcamLauncher.Instance;
+                return w.State switch
+                {
+                    WebcamLauncher.Status.Off => "웹캠 꺼짐",
+                    WebcamLauncher.Status.Disabled => "웹캠 자동 켜기 꺼짐",
+                    WebcamLauncher.Status.Starting => "웹캠 켜는 중…",
+                    WebcamLauncher.Status.Running => "웹캠 켜짐",
+                    _ => "웹캠 문제: " + w.Message,
+                };
+            }
+        }
+        WebcamLauncher.Status _webcamShown = WebcamLauncher.Status.Off;
+
+        void UpdateWebcams()
+        {
+            var w = WebcamLauncher.Instance;
+            string code = connect != null && connect.RequireHello ? connect.ConfirmCode : "";
+            w.Want(NeedsCameras, code);
+            if (w.State == _webcamShown) return;
+            _webcamShown = w.State;
+            if (w.State == WebcamLauncher.Status.Starting) Toast("웹캠을 켜는 중이에요 (몇 초 걸려요)");
+            else if (w.State == WebcamLauncher.Status.Failed) Toast("웹캠을 켜지 못했어요 · " + w.Message);
+        }
+
         void Update()
         {
+            UpdateWebcams();
             if (_toast != null && _toastUntil > 0f && Time.unscaledTime > _toastUntil) { _toastUntil = 0f; _toast.EnableInClassList("toast--on", false); }
             if (Current == "calib") RefreshCalib();
             else if (Time.unscaledTime >= _calibNextRead + 1f) { _calibNextRead = 0f; RefreshCalib(); }   // 다른 화면에서도 가끔 (입장 화면의 "위치 맞춤" 표시)
