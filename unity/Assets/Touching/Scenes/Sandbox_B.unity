@@ -406,6 +406,57 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 50, y: -30, z: 0}
+--- !u!1 &1039912919
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1039912921}
+  - component: {fileID: 1039912920}
+  m_Layer: 0
+  m_Name: "\uC2DC\uB098\uB9AC\uC624 \uB9AC\uD5C8\uC124 (Play \u2192 \uAC15\uC0AC
+    \xB7 \uC218\uAC15\uC0DD \uD654\uBA74)"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1039912920
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1039912919}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 39e3a002c168a404c8b17b753a1dd002, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Touching.Engine::Touching.View.ScenarioRehearsal
+  stagePrefab: {fileID: 3561107931327033737, guid: 2e52ac6cb2d76458ca269949911b6ade, type: 3}
+  teacherMover: 0
+  studentMover: 0
+  startCharacter: 0
+  fakeStudentLag: 0.5
+  showHelp: 1
+--- !u!4 &1039912921
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1039912919}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1625865119
 GameObject:
   m_ObjectHideFlags: 0
@@ -441,6 +492,9 @@ MonoBehaviour:
   dropRate: 0.05
   lateRate: 0.03
   heldRate: 0.05
+  hands: 1
+  handPeriod: 4
+  timeOffset: 0
   sent: 0
 --- !u!4 &1625865121
 Transform:
@@ -465,3 +519,4 @@ SceneRoots:
   - {fileID: 1030793663}
   - {fileID: 435297755}
   - {fileID: 1625865121}
+  - {fileID: 1039912921}
