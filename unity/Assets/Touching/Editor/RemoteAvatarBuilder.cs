@@ -11,7 +11,7 @@ namespace Touching.EditorTools
     public static class RemoteAvatarBuilder
     {
         const string PrefabPath = "Assets/Touching/Engine/Remote/RemoteAvatar.prefab";
-        const string CharacterPath = "Assets/Touching/Engine/TestAssets/Test_Ybot.fbx";   // 시험용. D 캐릭터가 오면 바꾼다
+        const string CharacterPath = "Assets/Touching/Engine/TestAssets/Human_Men.fbx";   // 12/9: 디자이너 최종 남자 모델 (예전 시험용 Test_Ybot은 목록에서 뺐다 — 전시 빌드에 넣지 않는다)
         const string SandboxB = "Assets/Touching/Scenes/Sandbox_B.unity";
 
         [MenuItem("Touching/엔진/리모트 캐릭터 프리팹 다시 만들기", priority = 100)]
@@ -29,7 +29,7 @@ namespace Touching.EditorTools
                 else
                 {
                     var ch = (GameObject)PrefabUtility.InstantiatePrefab(model, root.transform);
-                    ch.name = "Test_Ybot";
+                    ch.name = model.name;
                     var anim = ch.GetComponent<Animator>();
                     if (anim == null || anim.avatar == null || !anim.avatar.isHuman)
                         Debug.LogError($"[Touching] {CharacterPath}이 Humanoid가 아닙니다. Import Settings → Rig → Humanoid.");
@@ -164,7 +164,7 @@ namespace Touching.EditorTools
             finally { Object.DestroyImmediate(root); }
         }
 
-        // 고를 수 있는 캐릭터: 0번 = 프리팹 기본(Ybot), 그 뒤 = TestAssets/Human_*.fbx (CharacterImport가 Humanoid로 가져온 것)
+        // 고를 수 있는 캐릭터: 0번 = 프리팹 기본(Human_Men), 그 뒤 = 나머지 TestAssets/Human_*.fbx (CharacterImport가 Humanoid로 가져온 것)
         static GameObject[] StageCharacters()
         {
             var list = new System.Collections.Generic.List<GameObject>();
@@ -173,7 +173,7 @@ namespace Touching.EditorTools
             foreach (var guid in AssetDatabase.FindAssets("t:Model " + CharacterImport.Prefix, new[] { CharacterImport.Dir.TrimEnd('/') }))
             {
                 var path = AssetDatabase.GUIDToAssetPath(guid);
-                if (!System.IO.Path.GetFileName(path).StartsWith(CharacterImport.Prefix)) continue;
+                if (!System.IO.Path.GetFileName(path).StartsWith(CharacterImport.Prefix) || path == CharacterPath) continue;
                 var go = AssetDatabase.LoadAssetAtPath<GameObject>(path);
                 var anim = go != null ? go.GetComponent<Animator>() : null;
                 if (anim == null || anim.avatar == null || !anim.avatar.isHuman) { Debug.LogWarning($"[Touching] {path}이 Humanoid가 아니라 캐릭터 목록에서 뺍니다"); continue; }
