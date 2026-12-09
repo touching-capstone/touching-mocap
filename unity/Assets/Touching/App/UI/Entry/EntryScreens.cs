@@ -322,7 +322,8 @@ namespace Touching.App.UI
             if (_back != null) _back.style.display = name == "login" ? DisplayStyle.None : DisplayStyle.Flex;
             if (_brand != null) _brand.style.display = name == "login" || name == "calib" ? DisplayStyle.None : DisplayStyle.Flex;
             if (name == "calib" && (_calib == null || !_calib.Busy)) { _calibMeasured = false; _calibNoteText = ""; }
-            if (name == "code") { RefreshCode(); _roomCode?.schedule.Execute(() => _roomCode.Focus()).ExecuteLater(50); }
+            // 초대 코드 화면: 항상 빈 칸에서 시작한다 (지난번 코드 6자리가 남아 있으면 칸이 꽉 차서 더 못 친다, 12/10)
+            if (name == "code") { if (_roomCode != null && _roomCode.enabledSelf) _roomCode.value = ""; RefreshCode(); _roomCode?.schedule.Execute(() => _roomCode.Focus()).ExecuteLater(50); }
             if (name == "preview") EnterLessonRequested?.Invoke();
             ScreenShown?.Invoke(Current);
         }
@@ -748,6 +749,12 @@ namespace Touching.App.UI
             UpdateWebcams();
             ApplyGender();
             if (_toast != null && _toastUntil > 0f && Time.unscaledTime > _toastUntil) { _toastUntil = 0f; _toast.EnableInClassList("toast--on", false); }
+            // 초대 코드 화면에서는 글 칸이 늘 눌려 있게 (다른 곳을 눌러 빠져도 바로 칠 수 있게)
+            if (Current == "code" && _roomCode != null && _roomCode.enabledSelf && _root.panel != null)
+            {
+                var f = _root.panel.focusController?.focusedElement as VisualElement;
+                if (f != _roomCode && (f == null || f.GetFirstAncestorOfType<TextField>() != _roomCode)) _roomCode.Focus();
+            }
             if (Current == "calib") RefreshCalib();
             else if (Time.unscaledTime >= _calibNextRead + 1f) { _calibNextRead = 0f; RefreshCalib(); }   // 다른 화면에서도 가끔 (지난번 위치 읽기)
             if (connect == null) return;
