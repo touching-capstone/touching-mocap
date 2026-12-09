@@ -37,7 +37,7 @@ namespace Touching.App.UI
         [SerializeField] string room = "";
 
         const string KeyDance = "Touching.App.Lesson.Dance";
-        const string KeyCamera = "Touching.App.Lesson.Camera";
+        const string KeyCamera = "Touching.App.Lesson.Camera2";   // #218: 이름을 바꿔 예전 "켬" 저장값을 버림 (기본 끔)
         const string KeyMic = "Touching.App.Lesson.Mic";
         const string KeyCode6 = "Touching.App.Lesson.RoomCode";
         const string KeyDisplay = "Touching.App.Lesson.DisplayName";
@@ -60,7 +60,7 @@ namespace Touching.App.UI
         ScrollView _takeList, _chatList;
         Image _peerImage, _myImage;
 
-        bool _teacher, _dance, _busy, _mirror, _mic, _cam = true, _rec = true, _serverSave = true, _lock = true;
+        bool _teacher, _dance, _busy, _mirror, _mic, _cam, _rec = true, _serverSave = true, _lock = true;
         bool _chatBig;
         Button _chatBigBtn;
         bool _videoBig, _diffLive, _typing, _sendPending, _wasConnected, _wasInRoom;
@@ -942,7 +942,7 @@ namespace Touching.App.UI
         {
             _teacher = PlayerPrefs.GetInt(KeyTeacher, 0) == 1;
             _dance = PlayerPrefs.GetInt(KeyDance, 0) == 1;
-            _cam = PlayerPrefs.GetInt(KeyCamera, 1) == 1;
+            _cam = PlayerPrefs.GetInt(KeyCamera, 0) == 1;
             _mic = PlayerPrefs.GetInt(KeyMic, 0) == 1;
             _rec = PlayerPrefs.GetInt(KeyRec, 1) == 1;
             _serverSave = PlayerPrefs.GetInt(KeyServerSave, 1) == 1;

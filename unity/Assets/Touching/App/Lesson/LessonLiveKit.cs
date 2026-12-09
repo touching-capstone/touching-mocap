@@ -37,7 +37,10 @@ namespace Touching.App.Lesson
         public LessonStage stage;
 
         [Header("내 장치")]
-        public bool publishCamera = true;
+        [Tooltip("영상통화에 내 웹캠을 올린다. 화면의 카메라 단추가 방에 들어갈 때 이 값을 정한다 (기본 끔, #218)")]
+        public bool publishCamera = false;
+        [Tooltip("영상통화에 쓸 웹캠 이름 (일부만 맞아도 됨). 비우면 동작 인식용 웹캠(Kiyo 등)을 뺀 첫 웹캠")]
+        public string cameraDevice = "";
         [Tooltip("두 노트북이 가까이 있으면 끈다 (하울링)")]
         public bool publishMicrophone = false;
         public int cameraWidth = 640;
@@ -211,10 +214,35 @@ namespace Touching.App.Lesson
             }
         }
 
+        /// <summary>동작 인식용 웹캠(결정 0025: Kiyo X 2대, Python 프로그램이 연다)으로 짐작되는 이름.
+        /// Windows에서 Kiyo X는 "USB 비디오 장치"로만 보인다</summary>
+        static readonly string[] MocapCameraNames = { "kiyo", "razer", "usb 비디오 장치", "usb video device" };
+
+        /// <summary>영상통화에 쓸 웹캠 이름. <paramref name="preferred"/>가 있으면 그 이름을 포함하는 웹캠만,
+        /// 없으면 동작 인식용 웹캠을 뺀 첫 웹캠. 쓸 웹캠이 없으면 null (#218)</summary>
+        public static string PickCallCamera(string preferred)
+        {
+            var devices = WebCamTexture.devices;
+            if (!string.IsNullOrWhiteSpace(preferred))
+            {
+                foreach (var d in devices)
+                    if (d.name.IndexOf(preferred.Trim(), StringComparison.OrdinalIgnoreCase) >= 0) return d.name;
+                return null;
+            }
+            foreach (var d in devices)
+            {
+                bool mocap = false;
+                foreach (var n in MocapCameraNames)
+                    if (d.name.IndexOf(n, StringComparison.OrdinalIgnoreCase) >= 0) { mocap = true; break; }
+                if (!mocap) return d.name;
+            }
+            return null;
+        }
+
         IEnumerator PublishCamera()
         {
-            if (WebCamTexture.devices.Length == 0) { Debug.Log("[레슨 룸] 웹캠이 없습니다"); yield break; }
-            var device = WebCamTexture.devices[0].name;
+            var device = PickCallCamera(cameraDevice);
+            if (device == null) { Debug.Log("[레슨 룸] 영상통화에 쓸 웹캠이 없어 영상 없이 계속 (동작 인식용 웹캠은 쓰지 않음)"); yield break; }
             _webCam = new WebCamTexture(device, cameraWidth, cameraHeight, cameraFps);
             _webCam.Play();
             float t = 0f;   // 실제로 켜질 때까지 최대 3초 (다른 프로그램이 쓰면 안 켜진다)
