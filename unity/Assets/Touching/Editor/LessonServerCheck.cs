@@ -129,7 +129,7 @@ namespace Touching.EditorTools
             teacher.Record.OnPinPacket += b => pinPackets.Add(b);
 
             await Task.Delay(1500);
-            teacher.Record.StartCheckpoint();
+            teacher.Record.StartCheckpoint(0, false);
             await Task.Delay(3500);
             var cp = teacher.Record.StopCheckpoint();
             await Task.Delay(1000);

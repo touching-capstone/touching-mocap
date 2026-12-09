@@ -2,7 +2,7 @@
 // 사건이 아니라 **지금 상태**를 보낸다 → 한두 개 잃어버려도 다음 것이 오면 맞춰진다. 바뀔 때 바로 + 주기적으로 다시 보낸다.
 // 자세(PoseCodec, 첫 바이트 'T')와 섞여도 구분된다: 첫 바이트가 'S'.
 //
-// 형식 (리틀 엔디언, 총 32바이트. Version 2 = 체크포인트 추가, 결정 0023)
+// 형식 (리틀 엔디언, 총 32바이트. Version 2 = 체크포인트 추가, 결정 0023. Version 3 = 시도 번호 · 음악 자리 · 준비 1초(음수 자리), 수정안 5)
 //   [0]      'S' (0x53)     레슨 신호 표시
 //   [1]      Version        형식 버전 — 바꾸면 양쪽 앱을 같이 업데이트
 //   [2..3]   Seq   ushort   보내는 쪽에서 1씩 증가. 받는 쪽은 순서가 뒤집힌 것을 버린다
@@ -14,8 +14,9 @@
 //   [8..11]  Speed float    재생 속도 (1 = 그대로, 0.5 = 느리게)
 //   [12..15] Behind float   가장 새 기록에서 몇 초 앞을 보고 있는가 (돌려 보는 중일 때)
 //   [16..17] CheckpointNo ushort   남기는 중이면 그 번호, 보는 중이면 보는 번호 (1부터)
-//   [18..19] 0
-//   [20..23] CheckpointPos float   보는 중: 체크포인트 시작부터 몇 초 자리인가
+//   [18..19] Attempt ushort        보는 중: 시도 번호 (1부터, 끝까지 추고 다시 재생할 때마다 1씩)
+//   [20..23] CheckpointPos float   보는 중: 체크포인트 시작부터 몇 초 자리인가 (재생 전 준비 시간이면 음수, -5까지)
+//                                  남기는 중: 음악이 몇 초 자리에서 시작했나 (MusicStart)
 //   [24..27] LoopFrom float        보는 중: 되풀이하는 구간의 시작 (초)
 //   [28..31] LoopTo float          보는 중: 되풀이하는 구간의 끝 (0 = 체크포인트 끝까지)
 // 체크포인트를 보는 중에는 bit0(돌려 보는 중)은 0이고, bit1(재생 중) · Speed를 같이 쓴다
@@ -43,6 +44,10 @@ namespace Touching.Core
         public int CheckpointNo;
         /// <summary>체크포인트 시작부터 몇 초 자리인가</summary>
         public float CheckpointPos;
+        /// <summary>보는 중: 시도 번호 (1부터)</summary>
+        public int Attempt;
+        /// <summary>남기는 중: 음악이 몇 초 자리에서 시작했나</summary>
+        public float MusicStart;
         /// <summary>되풀이하는 구간 (초). LoopTo가 0이면 체크포인트 끝까지</summary>
         public float LoopFrom, LoopTo;
 
@@ -51,6 +56,7 @@ namespace Touching.Core
             Seq = o.Seq; Review = o.Review; Playing = o.Playing; Speed = o.Speed; Behind = o.Behind;
             Pointing = o.Pointing; PointAtReceiver = o.PointAtReceiver; PointJoint = o.PointJoint;
             Marking = o.Marking; InCheckpoint = o.InCheckpoint; CheckpointNo = o.CheckpointNo; CheckpointPos = o.CheckpointPos;
+            Attempt = o.Attempt; MusicStart = o.MusicStart;
             LoopFrom = o.LoopFrom; LoopTo = o.LoopTo;
         }
 
@@ -61,6 +67,8 @@ namespace Touching.Core
             if (Pointing && (PointAtReceiver != o.PointAtReceiver || PointJoint != o.PointJoint)) return false;
             if (Marking != o.Marking || InCheckpoint != o.InCheckpoint) return false;
             if ((Marking || InCheckpoint) && CheckpointNo != o.CheckpointNo) return false;
+            if (Marking && System.Math.Abs(MusicStart - o.MusicStart) > 0.01f) return false;
+            if (InCheckpoint && Attempt != o.Attempt) return false;
             if (InCheckpoint)
             {
                 if (Playing != o.Playing || System.Math.Abs(Speed - o.Speed) > 0.001f) return false;
@@ -76,7 +84,7 @@ namespace Touching.Core
     public static class LessonSignalCodec
     {
         public const byte Magic = 0x53;
-        public const byte Version = 2;
+        public const byte Version = 3;
         public const int Size = 32;
 
         public static byte[] Encode(LessonSignal s)
@@ -100,8 +108,10 @@ namespace Touching.Core
             PutF(b, 8, s.Speed);
             PutF(b, 12, s.Behind < 0f ? 0f : s.Behind);
             int no = s.Marking || cp ? s.CheckpointNo : 0;
-            b[16] = (byte)no; b[17] = (byte)(no >> 8); b[18] = 0; b[19] = 0;
-            PutF(b, 20, cp && s.CheckpointPos > 0f ? s.CheckpointPos : 0f);
+            int at = cp ? System.Math.Max(0, System.Math.Min(65535, s.Attempt)) : 0;
+            b[16] = (byte)no; b[17] = (byte)(no >> 8); b[18] = (byte)at; b[19] = (byte)(at >> 8);
+            float pos = cp ? System.Math.Max(-5f, s.CheckpointPos) : s.Marking ? System.Math.Max(0f, s.MusicStart) : 0f;
+            PutF(b, 20, pos);
             PutF(b, 24, cp && s.LoopFrom > 0f ? s.LoopFrom : 0f);
             PutF(b, 28, cp && s.LoopTo > 0f ? s.LoopTo : 0f);
         }
@@ -114,14 +124,16 @@ namespace Touching.Core
             float speed = GetF(b, 8), behind = GetF(b, 12);
             if (float.IsNaN(speed) || float.IsNaN(behind) || speed <= 0f || speed > 16f || behind < 0f || behind > 3600f) return false;
             float pos = GetF(b, 20), from = GetF(b, 24), to = GetF(b, 28);
-            if (float.IsNaN(pos) || float.IsNaN(from) || float.IsNaN(to) || pos < 0f || pos > 3600f || from < 0f || to < 0f || to > 3600f) return false;
+            if (float.IsNaN(pos) || float.IsNaN(from) || float.IsNaN(to) || pos < -5f || pos > 36000f || from < 0f || to < 0f || to > 3600f) return false;
             if ((b[4] & 1) != 0 && (b[4] & 16) != 0) return false;           // 돌려 보기와 체크포인트 보기는 같이 못 한다
             into.Seq = (ushort)(b[2] | (b[3] << 8));
             into.Review = (b[4] & 1) != 0;
             into.InCheckpoint = (b[4] & 16) != 0;
             into.Marking = (b[4] & 8) != 0;
             into.CheckpointNo = b[16] | (b[17] << 8);
-            into.CheckpointPos = pos; into.LoopFrom = from; into.LoopTo = to;
+            into.CheckpointPos = into.InCheckpoint ? pos : 0f; into.LoopFrom = from; into.LoopTo = to;
+            into.MusicStart = into.Marking && !into.InCheckpoint ? pos : 0f;
+            into.Attempt = into.InCheckpoint ? b[18] | (b[19] << 8) : 0;
             into.Playing = (into.Review || into.InCheckpoint) && (b[4] & 2) != 0;
             into.Pointing = (b[4] & 4) != 0;
             into.PointAtReceiver = b[5] == 1;

@@ -1,7 +1,7 @@
 // 상대(원격) 캐릭터: PoseFrame을 넣으면 움직인다. (B → C, #66)
 //
 // 사용법 (C)
-//   1) RemoteAvatar.prefab을 씬에 놓는다 (안에 시험용 캐릭터 Test_Ybot이 들어 있음)
+//   1) RemoteAvatar.prefab을 씬에 놓는다 (안에 캐릭터 Human_Men이 들어 있음, 12/9)
 //   2) LiveKit 데이터를 받으면
 //        avatar.TryPush(bytes, length);   // PoseCodec 280바이트 그대로 (터칭 패킷이 아니면 false, 무시됨)
 //      또는 이미 풀어 둔 PoseFrame이면
@@ -14,7 +14,7 @@
 //     멈춰 둔 동안은 기록이 흐르지 않는다 (오래 멈춰 두어도 그 앞 장면이 남는다). 재생 중에는 다시 쌓인다 → 1배로 재생하면 그만큼 늦은 화면이 이어진다
 //     돌려 보는 동안에도 Current(보낼 자세)와 IsConnected는 실시간 그대로다. 화면에 보이는 자세는 Shown
 // - character(Humanoid 리타게터)가 없으면 막대 인형으로 그린다
-// - 캐릭터 교체: Test_Ybot 자리에 다른 Humanoid 캐릭터 + BodycheckRetargeter를 넣고 character에 연결
+// - 캐릭터 교체: Human_Men 자리에 다른 Humanoid 캐릭터 + BodycheckRetargeter를 넣고 character에 연결
 using Touching.Core;
 using Touching.Retarget;
 using UnityEngine;

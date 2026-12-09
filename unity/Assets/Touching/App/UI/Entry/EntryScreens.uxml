@@ -298,7 +298,7 @@
                             <ui:VisualElement class="seg">
                                 <ui:Button name="angle-front" text="정면" class="seg__item" />
                                 <ui:Button name="angle-side" text="옆" class="seg__item" />
-                                <ui:Button name="angle-top" text="위" class="seg__item" />
+                                <ui:Button name="angle-top" text="뒤" class="seg__item" />
                             </ui:VisualElement>
                             <!-- 거울 모드: 내 화면만 좌우를 뒤집는다 (상대에게 가는 자세는 그대로) -->
                             <ui:Button name="mirror" text="⇋ 거울 모드 꺼짐" class="mirror" />

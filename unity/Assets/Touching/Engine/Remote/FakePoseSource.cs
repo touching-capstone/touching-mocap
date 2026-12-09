@@ -29,6 +29,8 @@ namespace Touching.Remote
         public bool hands = true;
         [Tooltip("손 동작 한 번에 걸리는 시간(초)")]
         public float handPeriod = 4f;
+        [Tooltip("동작 시각을 이만큼 앞당겨 시작 (가짜 2개가 서로 어긋나게 — 시나리오 리허설의 가짜 수강생)")]
+        public float timeOffset = 0f;
 
         [Header("상태 (보기용)")]
         [SerializeField] int sent;
@@ -45,6 +47,8 @@ namespace Touching.Remote
         bool hasOld;
         ushort seq;
         float acc, t;
+
+        void Start() { t = timeOffset; }
 
         void Update()
         {
