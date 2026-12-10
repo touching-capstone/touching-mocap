@@ -744,10 +744,36 @@ namespace Touching.App.UI
             else if (w.State == WebcamLauncher.Status.Failed) Toast("웹캠을 켜지 못했어요 · " + w.Message);
         }
 
+        // 위치 맞추기가 지금도 맞는지 (PhoneMocap.LiveGrade): 미리보기에서는 늘, 레슨룸에서는 나쁠 때만 보인다
+        Label _qualityPre, _qualityLive;
+        float _qualityAt;
+        void UpdateQuality()
+        {
+            if (Time.unscaledTime < _qualityAt || _root == null) return;
+            _qualityAt = Time.unscaledTime + 0.5f;
+            if (_qualityPre == null) _qualityPre = _root.Q<Label>("quality-pre");
+            if (_qualityLive == null) _qualityLive = _root.Q<Label>("quality-live");
+            if (_stage == null) _stage = FindFirstObjectByType<LessonStage>();
+            var m = _stage != null ? _stage.Mocap : null;
+            int g = m != null && m.isActiveAndEnabled ? m.LiveGrade : 0;
+            string t = g > 0 ? m.LiveQualityText : "";
+            SetQuality(_qualityPre, t, g, g == 0);
+            SetQuality(_qualityLive, g == 3 ? "카메라 위치가 틀어졌어요 · 다시 맞추기 권장" : "", g, g != 3);
+        }
+        static void SetQuality(Label l, string text, int grade, bool hide)
+        {
+            if (l == null) return;
+            l.text = text;
+            l.EnableInClassList("quality--none", hide);
+            l.EnableInClassList("quality--mid", grade == 2);
+            l.EnableInClassList("quality--bad", grade == 3);
+        }
+
         void Update()
         {
             UpdateWebcams();
             ApplyGender();
+            UpdateQuality();
             if (_toast != null && _toastUntil > 0f && Time.unscaledTime > _toastUntil) { _toastUntil = 0f; _toast.EnableInClassList("toast--on", false); }
             // 초대 코드 화면에서는 글 칸이 늘 눌려 있게 (다른 곳을 눌러 빠져도 바로 칠 수 있게)
             if (Current == "code" && _roomCode != null && _roomCode.enabledSelf && _root.panel != null)

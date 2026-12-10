@@ -192,6 +192,7 @@
                     <ui:Label name="char-hint" text="" class="preview-3d__hint" picking-mode="Ignore" />
                     <ui:Label name="pre-wait" text="카메라 없이 들어가요&#10;내 3D는 보내지 않고 상대 화면만 봐요" class="waitbox" picking-mode="Ignore" />
                     <ui:Label name="calib-chip" text="" class="hidden" />
+                    <ui:Label name="quality-pre" text="" class="quality-chip quality--none" picking-mode="Ignore" />
                 </ui:VisualElement>
                 <ui:VisualElement class="preview-side">
                     <ui:VisualElement name="pv-1" class="tile tile--lilac preview-cam">
@@ -230,6 +231,7 @@
                     </ui:VisualElement>
                     <ui:Label name="stage-status" text="" class="stage-status status--none" picking-mode="Ignore" />
                     <ui:Label name="stage-badge" text="" class="stage-badge" picking-mode="Ignore" />
+                    <ui:Label name="quality-live" text="" class="quality-chip quality-chip--room quality--none" picking-mode="Ignore" />
                 </ui:VisualElement>
                 <!-- 내 영상 -->
                 <ui:VisualElement name="my-video" class="tile tile--lilac room-tile room-tile--me">

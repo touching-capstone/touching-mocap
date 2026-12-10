@@ -52,6 +52,8 @@ namespace Touching.View
         public float sideGap = 1.8f;
         [Tooltip("나란히 보기로 바꿀 때 카메라가 물러나는 비율 (두 캐릭터가 팔을 벌려도 칸에 들어오게)")]
         public float sideZoomOut = 1.35f;
+        [Tooltip("나란히 보기: 칸을 왼쪽(나) · 오른쪽(상대)으로 나눠 따로 돌려 · 확대해 본다 (12/10). 끄면 예전처럼 한 화면에 둘")]
+        public bool splitSideBySide = true;
         [Tooltip("겹쳐 · 나란히 보기에서 두 캐릭터를 제자리에 둔다 (걸어서 움직인 만큼은 반영하지 않음). 나와 상대의 좌표 원점이 달라도 자세를 겹쳐 비교할 수 있다. 내 동작만 보기는 실제 이동을 그대로 보여 준다")]
         public bool keepInPlace = true;
         public Camera viewCamera;
@@ -246,7 +248,13 @@ namespace Touching.View
         {
             onPeer = false; joint = -1;
             if (viewCamera == null) return false;
-            Rect vp = orbit != null ? orbit.viewport : new Rect(0f, 0f, 1f, 1f);
+            Camera pickCam = CameraAt(screenPos, out Rect vp);
+            if (split)   // 칸마다 한 명만 보인다: 왼쪽 = 나, 오른쪽 = 상대
+            {
+                bool right = pickCam == peerCamera;
+                if ((right && mineOnly) || (!right && peerOnly)) return false;
+                if (right) peerOnly = true; else mineOnly = true;
+            }
             float pw = vp.width * Screen.width, ph = vp.height * Screen.height;
             if (pw <= 0f || ph <= 0f) return false;
             Vector2 p = new Vector2(screenPos.x - vp.x * Screen.width, screenPos.y - vp.y * Screen.height);   // 칸 안의 픽셀
@@ -259,7 +267,7 @@ namespace Touching.View
                 for (int j = 0; j < Joints17.Count; j++)
                 {
                     if (!JointPosition(who == 1, j, out Vector3 w)) continue;
-                    Vector3 v = viewCamera.WorldToViewportPoint(w);
+                    Vector3 v = pickCam.WorldToViewportPoint(w);
                     if (v.z <= 0f) continue;
                     float d = (new Vector2(v.x * pw, v.y * ph) - p).sqrMagnitude;
                     if (d < best) { best = d; onPeer = who == 1; joint = j; }
@@ -313,11 +321,11 @@ namespace Touching.View
             int parent = Joints17.Parent[pinJoint];
             bool sp = StudentIsPeer;
             if (!JointPosition(sp, parent, out Vector3 p) || !JointPosition(sp, pinJoint, out Vector3 j)) return;
-            Rect vp = orbit != null ? orbit.viewport : new Rect(0f, 0f, 1f, 1f);
+            Camera pinCam = CameraFor(sp, out Rect vp);
             float pw = vp.width * Screen.width, ph = vp.height * Screen.height;
             if (pw <= 0f || ph <= 0f) return;
-            var ray = viewCamera.ViewportPointToRay(new Vector3((screenPos.x - vp.x * Screen.width) / pw, (screenPos.y - vp.y * Screen.height) / ph, 0f));
-            var plane = new Plane(-viewCamera.transform.forward, j);
+            var ray = pinCam.ViewportPointToRay(new Vector3((screenPos.x - vp.x * Screen.width) / pw, (screenPos.y - vp.y * Screen.height) / ph, 0f));
+            var plane = new Plane(-pinCam.transform.forward, j);
             if (!plane.Raycast(ray, out float t)) return;
             Vector3 target = ray.GetPoint(t);
 
@@ -610,6 +618,14 @@ namespace Touching.View
         MaterialPropertyBlock block;
         bool peerShown = true;
         bool started, zoomedForSide;
+        // 나란히 보기의 오른쪽 칸 (상대 캐릭터만 보는 두 번째 카메라)
+        Camera peerCamera;
+        OrbitView peerOrbit;
+        Transform peerFocus;
+        bool split;
+        Rect stageViewport = new Rect(0f, 0f, 1f, 1f);
+        public bool IsSplit => split;
+        public OrbitView PeerOrbit => peerOrbit;
 
         void Awake()
         {
@@ -648,6 +664,7 @@ namespace Touching.View
                 orbit.Recenter();
             }
             started = true;
+            ApplySplit();
             SyncZoom();
             if (startWith == Source.Mocap) UseMocap();
             else if (startWith == Source.Dance) UseDance();
@@ -680,12 +697,14 @@ namespace Touching.View
             textureHeight = Mathf.Clamp(height, 16, 4096);
             if (texture != null && texture.width == textureWidth && texture.height == textureHeight) return;
             if (viewCamera != null) viewCamera.targetTexture = null;
+            if (peerCamera != null) peerCamera.targetTexture = null;
             Release();
             texture = new RenderTexture(textureWidth, textureHeight, 24, RenderTextureFormat.ARGB32) { name = "LessonStage 3D 칸", antiAliasing = 4 };
             if (viewCamera == null) return;
             viewCamera.targetTexture = texture;
             viewCamera.clearFlags = CameraClearFlags.SolidColor;
             viewCamera.backgroundColor = background;
+            if (peerCamera != null) { peerCamera.targetTexture = texture; peerCamera.backgroundColor = background; }
         }
 
         void Release()
@@ -699,7 +718,114 @@ namespace Touching.View
         /// <summary>3D 칸의 화면 위치 (화면 비율 0~1, 왼쪽 아래가 (0,0)). 그 칸 안에서 시작한 드래그·휠만 받는다</summary>
         public void SetViewport(Rect rect)
         {
-            if (orbit != null) orbit.viewport = rect;
+            stageViewport = rect;
+            ApplySplit();
+        }
+
+        // 나란히 보기 = 칸을 반으로: 왼쪽 카메라는 나만, 오른쪽 카메라는 상대만 그린다 (캐릭터는 지금처럼 좌우로 벌려 둔다).
+        // 칸마다 OrbitView가 따로 있어 따로 돌리고 확대한다
+        void ApplySplit()
+        {
+            split = splitSideBySide && started && view == View.SideBySide && viewCamera != null && texture != null;
+            if (split && peerCamera == null) MakePeerCamera();
+            Rect vp = stageViewport;
+            if (viewCamera != null) viewCamera.rect = split ? new Rect(0f, 0f, 0.5f, 1f) : new Rect(0f, 0f, 1f, 1f);
+            if (orbit != null) orbit.viewport = split ? new Rect(vp.x, vp.y, vp.width * 0.5f, vp.height) : vp;
+            if (peerCamera != null)
+            {
+                peerCamera.enabled = split;
+                peerCamera.rect = new Rect(0.5f, 0f, 0.5f, 1f);
+                peerOrbit.viewport = new Rect(vp.x + vp.width * 0.5f, vp.y, vp.width * 0.5f, vp.height);
+                peerOrbit.enabled = split;
+            }
+        }
+
+        void MakePeerCamera()
+        {
+            peerFocus = new GameObject("보는 점 (상대)").transform;
+            peerFocus.SetParent(transform, false);
+            peerFocus.position = peerHips != null ? peerHips.position : transform.position + Vector3.up;
+            var go = new GameObject("오른쪽 칸 카메라 (상대)");
+            go.transform.SetParent(viewCamera.transform.parent, false);
+            peerCamera = go.AddComponent<Camera>();
+            peerCamera.CopyFrom(viewCamera);
+            peerCamera.targetTexture = texture;
+            peerCamera.depth = viewCamera.depth + 1f;
+            Vector3 f = peerFocus.position;
+            go.transform.SetPositionAndRotation(new Vector3(f.x, 1.2f, f.z - startDistance), Quaternion.Euler(5f, 0f, 0f));
+            peerOrbit = go.AddComponent<OrbitView>();
+            peerOrbit.target = peerFocus;
+            if (orbit != null)
+            {
+                peerOrbit.heightOffset = orbit.heightOffset; peerOrbit.rotateSpeed = orbit.rotateSpeed; peerOrbit.zoomStep = orbit.zoomStep;
+                peerOrbit.minDistance = orbit.minDistance; peerOrbit.maxDistance = orbit.maxDistance; peerOrbit.maxPan = orbit.maxPan;
+                peerOrbit.minPitch = orbit.minPitch; peerOrbit.maxPitch = orbit.maxPitch;
+                peerOrbit.followSpeed = orbit.followSpeed; peerOrbit.smoothSpeed = orbit.smoothSpeed;
+            }
+            peerOrbit.Recenter();
+        }
+
+        void OnEnable()
+        {
+            UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += BeforeCamera;
+            UnityEngine.Rendering.RenderPipelineManager.endCameraRendering += AfterCamera;
+        }
+
+        void OnDisable()
+        {
+            UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= BeforeCamera;
+            UnityEngine.Rendering.RenderPipelineManager.endCameraRendering -= AfterCamera;
+        }
+
+        readonly System.Collections.Generic.List<Renderer> hiddenForCamera = new System.Collections.Generic.List<Renderer>();
+
+        // 왼쪽 칸을 그릴 때는 상대 것을, 오른쪽 칸을 그릴 때는 내 것을 잠깐 끈다 (돌려 보다가 뒤에 선 다른 캐릭터가 비치지 않게)
+        void BeforeCamera(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera cam)
+        {
+            if (!split || (cam != viewCamera && cam != peerCamera)) return;
+            bool hidePeer = cam == viewCamera;
+            foreach (var r in hidePeer ? peerRenderers : myRenderers) HideForCamera(r);
+            bool studentIsPeer = record != null && record.teacher;
+            if (studentIsPeer == hidePeer)
+            {
+                foreach (var r in bars) HideForCamera(r);
+                foreach (var r in dots) HideForCamera(r);
+            }
+            if (markerRenderer != null && pointOnPeer == hidePeer) HideForCamera(markerRenderer);
+        }
+
+        void HideForCamera(Renderer r)
+        {
+            if (r == null || !r.enabled) return;
+            r.enabled = false;
+            hiddenForCamera.Add(r);
+        }
+
+        void AfterCamera(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera cam)
+        {
+            if (hiddenForCamera.Count == 0) return;
+            foreach (var r in hiddenForCamera) if (r != null) r.enabled = true;
+            hiddenForCamera.Clear();
+        }
+
+        // 이 화면 자리(픽셀)를 그리는 카메라와 그 칸. 나란히 보기에서는 왼쪽 · 오른쪽이 다르다
+        Camera CameraAt(Vector2 screenPos, out Rect vp)
+        {
+            vp = orbit != null ? orbit.viewport : stageViewport;
+            if (split && peerCamera != null && screenPos.x / Mathf.Max(Screen.width, 1) >= stageViewport.x + stageViewport.width * 0.5f)
+            {
+                vp = peerOrbit.viewport;
+                return peerCamera;
+            }
+            return viewCamera;
+        }
+
+        // 이 캐릭터를 그리는 카메라와 그 칸
+        Camera CameraFor(bool onPeer, out Rect vp)
+        {
+            vp = orbit != null ? orbit.viewport : stageViewport;
+            if (split && onPeer && peerCamera != null) { vp = peerOrbit.viewport; return peerCamera; }
+            return viewCamera;
         }
 
         // ───────────────────────── 보기 · 색 ─────────────────────────
@@ -712,6 +838,7 @@ namespace Touching.View
             bool move = !(keepInPlace && v != View.MineOnly);
             Place(myAvatar, -half, move);
             Place(peerAvatar, half, move);
+            ApplySplit();
             SyncZoom();
         }
 
@@ -719,7 +846,7 @@ namespace Touching.View
         void SyncZoom()
         {
             if (!started || orbit == null) return;
-            bool side = view == View.SideBySide;
+            bool side = view == View.SideBySide && !splitSideBySide;   // 칸을 나누면 칸마다 한 명이라 물러날 필요가 없다
             if (side == zoomedForSide) return;
             zoomedForSide = side;
             orbit.ScaleDistance(side ? sideZoomOut : 1f / Mathf.Max(sideZoomOut, 0.01f));
@@ -806,7 +933,7 @@ namespace Touching.View
         Vector3 FocusPoint()
         {
             Vector3 mine = myHips != null ? myHips.position : transform.position + Vector3.up;
-            if (view == View.SideBySide && peerShown && peerHips != null) return (mine + peerHips.position) * 0.5f;
+            if (view == View.SideBySide && !split && peerShown && peerHips != null) return (mine + peerHips.position) * 0.5f;
             if (view == View.PeerOnly && peerShown && peerHips != null) return peerHips.position;
             return mine;
         }
@@ -947,6 +1074,9 @@ namespace Touching.View
             if (orbit == null) return;
             orbit.ResetView();
             if (Mathf.Abs(yawDeg) > 0.01f) orbit.Rotate(yawDeg / Mathf.Max(0.0001f, orbit.rotateSpeed), 0f);
+            if (peerOrbit == null) return;
+            peerOrbit.ResetView();
+            if (Mathf.Abs(yawDeg) > 0.01f) peerOrbit.Rotate(yawDeg / Mathf.Max(0.0001f, peerOrbit.rotateSpeed), 0f);
         }
 
         // 화면에 보여 줄 짧은 상태 (12/4): 보정 파일 이름 · fps 같은 개발용 값은 statusDetail에만
@@ -962,6 +1092,8 @@ namespace Touching.View
         void LateUpdate()
         {
             if (focus != null) focus.position = FocusPoint();
+            if (peerFocus != null && peerHips != null) peerFocus.position = peerHips.position;
+            if (peerOrbit != null && orbit != null) peerOrbit.inputEnabled = orbit.inputEnabled;
             UpdateMarker();
             UpdateBodyMarks();
         }
@@ -1032,7 +1164,8 @@ namespace Touching.View
         Vector3 TowardCamera(Vector3 p, float dist)
         {
             if (viewCamera == null || dist <= 0f) return p;
-            Vector3 d = viewCamera.transform.position - p;
+            Camera c = CameraFor(record != null && record.teacher, out _);
+            Vector3 d = c.transform.position - p;
             float m = d.magnitude;
             return m > dist * 2f ? p + d / m * dist : p;
         }
@@ -1118,6 +1251,7 @@ namespace Touching.View
         void OnDestroy()
         {
             if (viewCamera != null) viewCamera.targetTexture = null;
+            if (peerCamera != null) peerCamera.targetTexture = null;
             Release();
         }
     }

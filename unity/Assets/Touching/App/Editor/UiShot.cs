@@ -120,7 +120,8 @@ namespace Touching.App.Editor
                 case 23: Save("ui_22_teacher_count"); TeacherLook(3); break;
                 case 24: Save("ui_23_teacher_rec"); TeacherLook(4); break;
                 case 25: Save("ui_24_teacher_saved"); TeacherLook(5); break;
-                case 26: Save("ui_25_teacher_take"); Finish(0); return;
+                case 26: Save("ui_25_teacher_take"); TeacherLook(0); Click("view-side"); Root()?.Q("screen-lesson")?.EnableInClassList("lesson--split", true); break;   // 화면 코드를 꺼 둔 채 찍으므로 선은 직접 켠다
+                case 27: Save("ui_26_live_side"); Finish(0); return;   // 실시간 나란히 = 가운데 선 + 두 칸
             }
             Next(t);
         }

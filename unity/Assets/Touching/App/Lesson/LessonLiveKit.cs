@@ -247,7 +247,16 @@ namespace Touching.App.Lesson
             // Unity가 또 열면 인식이 60 → 30fps로 떨어진다 (12/9 측정) → 그 프로그램이 보내 주는 장을 쓴다
             var front = FrontVideo.Ensure();
             float wait = 0f;
-            while (!front.Live && wait < 3f) { wait += Time.unscaledDeltaTime; yield return null; }
+            // 웹캠 프로그램이 도는 중이면 웹캠을 직접 열지 않는다: Unity가 같은 웹캠을 640×480으로 열면 그 프로그램이
+            // 정면 장을 전부 버려서(화면 크기가 바뀜) 정면 카메라가 0fps가 된다 (12/10). 프로그램이 막 켜지는 중일 수 있어 더 기다린다
+            var launcher = WebcamLauncher.Instance;
+            bool SenderOn() => launcher != null && (launcher.IsRunning || launcher.State == WebcamLauncher.Status.Starting || launcher.State == WebcamLauncher.Status.Running);
+            while (!front.Live && (wait < 3f || (SenderOn() && wait < 60f))) { wait += Time.unscaledDeltaTime; yield return null; }
+            if (!front.Live && SenderOn())
+            {
+                Debug.LogWarning("[레슨 룸] 정면 영상이 오지 않아 영상 없이 계속합니다 (웹캠은 동작 인식 프로그램이 쓰는 중이라 직접 열지 않음). 카메라 단추를 다시 누르면 다시 시도해요");
+                yield break;
+            }
             if (front.Live)
             {
                 _frontSource = new TextureVideoSource(front.Texture);

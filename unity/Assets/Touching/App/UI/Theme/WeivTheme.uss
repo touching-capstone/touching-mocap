@@ -523,3 +523,13 @@ TextField { margin: 0; }
 .pop--hidden, .hidden, .lesson--take .cp-pop, .lesson--take .rec-chip { display: none; }
 .role-student .only-teacher { display: none; }
 .lesson--take .only-live { display: none; }
+
+/* 위치 정확도 (12/10): 미리보기 = 늘 보임, 레슨룸 = 나쁠 때만 */
+.quality-chip { position: absolute; right: 22px; top: 18px; height: 36px; padding: 0 16px; border-radius: 18px; font-size: 13px; -unity-text-align: middle-center; -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); background-color: #E9F4F0; color: #25644F; }
+.quality-chip--room { left: 14px; right: auto; top: 12px; height: 30px; border-radius: 15px; }
+.quality--mid { background-color: #FFF3D6; color: #8A5A00; }
+.quality--bad { background-color: #FBE3E4; color: #B4232A; }
+.quality--none { display: none; }
+
+/* 나란히 보기 = 가운데 선으로 나눈 두 칸 (실시간 포함, 12/10) */
+.lesson--split .room-tile--stage .stage-divider { display: flex; background-color: rgba(150, 165, 185, 0.9); }

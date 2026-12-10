@@ -716,8 +716,8 @@ namespace Touching.View
                 }
             }
             float at = viewing.StartSec + Mathf.Max(pos, loopFrom);
-            if ((followLive || solo) && !review) { StepFollow(at); return; }
-            bool teacher = this.teacher && !review;   // 복습에서는 언제나 "상대 = 강사 녹화, 나 = 수강생 녹화"
+            if (review) { StepReview(at); return; }
+            if (followLive || solo) { StepFollow(at); return; }
             if (peerTrack == null || !peerTrack.Sample(at, shownPeer)) return;
             var pin = ActivePin;
             // 멈춰 있고 핀이 있으면 "잡아 준 자세"를 수강생 캐릭터에 보인다 (리타게팅으로 팔 · 다리가 그 자리로 간다)
@@ -745,6 +745,21 @@ namespace Touching.View
             Compare(student, teach, pin != null && pinBase != null ? pin : null);
             if (FullDiffMask != 0 && playing && pos >= loopFrom) dirtyThisLoop = true;
             if (playing && pos >= loopFrom && !review) CountAttempt();
+        }
+
+        // 복습: 강사 녹화(peerTrack) + 수강생 녹화(myTrack)를 같이 튼다. 캐릭터는 역할을 따른다:
+        // 내가 수강생이면 강사 = 상대 캐릭터 · 수강생 = 내 캐릭터, 내가 강사면 그 반대 (색이 역할과 맞게, 12/10)
+        void StepReview(float at)
+        {
+            var tAv = teacher ? myAvatar : peerAvatar;
+            var sAv = teacher ? peerAvatar : myAvatar;
+            float sAt = reviewTimes != null ? ReviewTime(Mathf.Max(pos, loopFrom)) : at;
+            bool tOk = peerTrack != null && peerTrack.Sample(at, shownPeer);
+            bool sOk = myTrack != null && myTrack.Sample(sAt, shownMine);
+            if (tAv != null) { if (tOk) tAv.ShowRecorded(shownPeer); else tAv.EndRecorded(); }
+            if (sAv != null) { if (sOk) sAv.ShowRecorded(shownMine); else sAv.EndRecorded(); }
+            if (tOk && sOk) Compare(shownMine, shownPeer, null);
+            else { DiffMask = 0; FullDiffMask = 0; DiffCount = 0; }
         }
 
         // 복습: 구간의 자리(pos) → 그 시도를 춘 때의 수업 시각

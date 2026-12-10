@@ -925,6 +925,7 @@ namespace Touching.App.UI
             if (_cpOpen != null) _cpOpen.style.display = marking || counting || IsSavedOpen ? DisplayStyle.None : StyleKeyword.Null;
             if (take && (_cpPopOpen || IsSavedOpen)) { SetCpPop(false); CloseSaved(); }
             _lesson.EnableInClassList("lesson--wide", take && _lessonView == LessonStage.View.SideBySide);
+            _lesson.EnableInClassList("lesson--split", stage != null && stage.IsSplit);   // 나란히 = 가운데 선 (실시간에서도, 12/10)
             if (_cpText != null) _cpText.text = take ? $"안무 파트 {Circled(r.Viewing.Number)}" : (r.IsMarking ? r.MarkingNumber : r.Checkpoints.Count).ToString("00");
             _pbClear?.SetEnabled(can && stage.IsPointing);
 
@@ -1106,13 +1107,7 @@ namespace Touching.App.UI
         void SetAngle(int which)
         {
             _angle = which;
-            var orbit = stage != null ? stage.Orbit : null;
-            if (orbit != null)
-            {
-                orbit.ResetView();
-                if (which == 1 && orbit.rotateSpeed > 0f) orbit.Rotate(90f / orbit.rotateSpeed, 0f);
-                if (which == 2 && orbit.rotateSpeed > 0f) orbit.Rotate(180f / orbit.rotateSpeed, 0f);   // 뒤에서 보기 (수정안 5: 정면 · 옆 · 뒤)
-            }
+            if (stage != null) stage.ViewFrom(which == 1 ? 90f : which == 2 ? 180f : 0f);   // 정면 · 옆 · 뒤 (나란히 보기의 두 칸 모두)
             RefreshButtons();
         }
 

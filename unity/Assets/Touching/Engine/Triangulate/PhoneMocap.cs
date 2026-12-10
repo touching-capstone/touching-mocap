@@ -84,6 +84,21 @@ namespace Touching.Triangulate
         public int bodyPoints;
         [Tooltip("다시 비춘 오차 평균 (px)")]
         public float errorPx;
+        // 위치 맞추기가 지금도 맞는지 보는 숫자 (12/10): 최근 약 1초의 다시 비춘 오차 · 3대가 다 쓰인 점의 비율.
+        // 카메라가 밀리거나 측정이 나빴으면 오차가 커지고, 맞지 않는 카메라가 빠져 3대 비율이 떨어진다
+        public float LiveErrorPx { get; private set; } = -1f;
+        public float LiveAllCams { get; private set; } = -1f;
+        /// <summary>0 = 아직 모름, 1 = 좋음, 2 = 보통, 3 = 다시 맞추기 권장. 기준은 시작값 (파일 오차 6px = 정상, 20px = 허리가 꺾여 보임)</summary>
+        public int LiveGrade => LiveErrorPx < 0f ? 0 : LiveErrorPx < 12f && LiveAllCams > 0.6f ? 1 : LiveErrorPx < 20f && LiveAllCams > 0.3f ? 2 : 3;
+        public string LiveQualityText
+        {
+            get
+            {
+                int g = LiveGrade;
+                if (g == 0) return "";
+                return string.Format("위치 정확도 {0} · 오차 {1:0}px · 3대로 본 점 {2:0}%", g == 1 ? "좋음" : g == 2 ? "보통" : "나쁨 — 다시 맞춰 주세요", LiveErrorPx, LiveAllCams * 100f);
+            }
+        }
         [Tooltip("한 카메라 + 뼈 길이로 채운 몸 관절 수 (17개 중)")]
         public int filledJoints;
         [Tooltip("못 잡아 이전 값을 유지 중인 관절 수 (17개 중)")]
@@ -307,7 +322,7 @@ namespace Touching.Triangulate
 
         void Solve(double time)
         {
-            int body = 0, solved = 0;
+            int body = 0, solved = 0, solved3 = 0;
             double errSum = 0;
             blend.Tau = switchBlendSec;
             if (lastTime > 0 && time - lastTime > 0.5) fill.ForgetPose();   // 오래 끊겼으면 직전 자세로 고르지 않는다
@@ -333,6 +348,7 @@ namespace Touching.Triangulate
                 {
                     xyz[k * 3] = (float)x; xyz[k * 3 + 1] = (float)y; xyz[k * 3 + 2] = (float)z;
                     solved++; errSum += e;
+                    if (used >= 3) solved3++;
                     if (k < CocoBody.Length) body++;
                 }
                 else xyz[k * 3] = xyz[k * 3 + 1] = xyz[k * 3 + 2] = float.NaN;
@@ -340,6 +356,12 @@ namespace Touching.Triangulate
             bodyPoints = body;
             filledJoints = singleViewFill ? fill.Fill(xyz) : 0;
             errorPx = solved > 0 ? (float)(errSum / solved) : 0f;
+            if (solved >= 20 && rig.Count >= 3)
+            {
+                float all = (float)solved3 / solved;
+                if (LiveErrorPx < 0f) { LiveErrorPx = errorPx; LiveAllCams = all; }
+                else { LiveErrorPx += (errorPx - LiveErrorPx) * 0.03f; LiveAllCams += (all - LiveAllCams) * 0.03f; }
+            }
 
             if (!MocapJoints.To17(layout, xyz, hasPrev ? prev : null, cur, held)) return;   // 아직 어깨·골반이 안 잡힘
             straightLegs = 0;
