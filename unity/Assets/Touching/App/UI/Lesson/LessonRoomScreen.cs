@@ -147,6 +147,8 @@ namespace Touching.App.UI
             _makeGo?.SetEnabled(false);
             Hook("cp-open", () => SetCpPop(!_cpPopOpen));
             Hook("rec-btn", ToggleMark);
+            Hook("rec-cancel", CancelMark);
+            _recCancel = _root.Q<Button>("rec-cancel");
             Hook("saved-open", () => { CloseSaved(); SetCpPop(true); });
             Hook("saved-play", () => { int n = _savedNumber; CloseSaved(); OpenTake(n); });
             Hook("make-gen", OnMakeGen);
@@ -814,6 +816,15 @@ namespace Touching.App.UI
             else entry?.Toast("이 체크포인트에는 상대 동작이 없어요 · 상대가 방에 있을 때 남긴 것만 같이 볼 수 있어요");
         }
 
+        Button _recCancel;
+
+        // 녹화 중 취소: 남기지 않고 버린다 (12/11 안무가)
+        void CancelMark()
+        {
+            if (!_teacher || stage == null) return;
+            if (stage.Record.CancelCheckpoint()) entry?.Toast("녹화를 취소했어요 · 남기지 않았어요");
+        }
+
         void ToggleMark()
         {
             if (!_teacher || stage == null) return;
@@ -916,6 +927,7 @@ namespace Touching.App.UI
             _lesson.EnableInClassList("lesson--count", counting && !take);
             _recChip?.EnableInClassList("hidden", !marking);
             _recPill?.EnableInClassList("hidden", !marking);
+            _recCancel?.EnableInClassList("hidden", !marking || take);
             _countRing?.EnableInClassList("hidden", !counting || take);
             if (_recTime != null && marking) _recTime.text = Clock(r.MarkingSeconds);
             if (_countNum != null && counting) _countNum.text = Mathf.CeilToInt(r.CountdownLeft).ToString();

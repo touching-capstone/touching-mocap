@@ -532,7 +532,7 @@ namespace Touching.App.UI
                 if (_calibPhase != null) _calibPhase.text = ready ? "곧 시작해요 · 가운데에 서 주세요" : computing ? "카메라 위치 계산 중…" : $"{goal:0}초 측정 중";
                 _ringFrac = computing ? 1f : ready ? 0f : Mathf.Clamp01(1f - left / goal);
                 _calibRing?.MarkDirtyRepaint();
-                _calibMsg.text = ready ? "준비…" : computing ? "카메라 위치 계산 중…" : "구석구석 걸어 주세요";
+                _calibMsg.text = ready ? "준비…" : computing ? "카메라 위치 계산 중…" : "작은 원을 그리며 걷고 · 팔을 크게 움직여 주세요";
                 _calibFill.style.width = Length.Percent((computing ? 1f : Mathf.Clamp01(_calib.SeenAllSeconds / goal)) * 100f);
                 if (_calibSeen != null) _calibSeen.text = $"{_calib.SeenAllSeconds:0}초 / {goal:0}초";
                 if (_calibCover != null) _calibCover.text = $"평균 인식 범위 {_calib.Coverage * 100f:0}%";

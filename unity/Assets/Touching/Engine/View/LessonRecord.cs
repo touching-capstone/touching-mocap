@@ -179,6 +179,15 @@ namespace Touching.View
             return true;
         }
 
+        /// <summary>남기는 중인 체크포인트를 버린다 (목록에 남기지 않음). 3·2·1 중이면 그것도 취소. 버린 게 있으면 true</summary>
+        public bool CancelCheckpoint()
+        {
+            if (IsCountingDown) { countdownLeft = -1f; return true; }
+            if (!IsMarking) return false;
+            marking = null;
+            return true;
+        }
+
         /// <summary>체크포인트 정지 → 목록에 남는다. 너무 짧으면 남기지 않고 null</summary>
         public Checkpoint StopCheckpoint()
         {
@@ -258,15 +267,27 @@ namespace Touching.View
             return true;
         }
 
-        static PoseTrack Load(string path, Checkpoint c) => LoadRange(path, c.StartSec, c.EndSec);
+        // 앞뒤 0.5초를 더 읽어서 다듬을 때 구간 끝도 자연스럽게
+        PoseTrack Load(string path, Checkpoint c) => LoadRange(path, c.StartSec - 0.5f, c.EndSec + 0.5f);
 
-        static PoseTrack LoadRange(string path, float from, float to)
+        [Tooltip("체크포인트를 볼 때 녹화된 동작을 앞뒤 프레임까지 보고 다듬는다: 튐 · 못 본 관절 메우기, 떨림 줄이기, 뼈 길이 고정 (12/11)")]
+        public bool smoothRecorded = true;
+
+        PoseTrack LoadRange(string path, float from, float to)
         {
             if (path == null || !File.Exists(path)) return null;
             try
             {
+                PoseTrack tr;
                 using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                    return PoseLogReader.Read(fs, Mathf.Max(0f, from), to);
+                    tr = PoseLogReader.Read(fs, Mathf.Max(0f, from), to);
+                if (smoothRecorded && tr != null)
+                {
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    PoseTrackSmoother.Smooth(tr);
+                    Debug.Log($"[수업 기록] 녹화 다듬기 {tr.Count}칸 · {sw.ElapsedMilliseconds}ms");
+                }
+                return tr;
             }
             catch (Exception e) { Debug.LogWarning("[수업 기록] 읽지 못했습니다: " + e.Message); return null; }
         }

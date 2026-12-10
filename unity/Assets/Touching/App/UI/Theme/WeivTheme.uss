@@ -533,3 +533,8 @@ TextField { margin: 0; }
 
 /* 나란히 보기 = 가운데 선으로 나눈 두 칸 (실시간 포함, 12/10) */
 .lesson--split .room-tile--stage .stage-divider { display: flex; background-color: rgba(150, 165, 185, 0.9); }
+
+/* 녹화 취소 (12/11): 녹화 중에만, 구간 기록 단추 왼쪽 */
+.rec-cancel { position: absolute; right: 356px; bottom: 45px; height: 59px; padding: 0 24px; border-radius: 30px; border-width: 1px; border-color: rgba(203, 213, 226, 0.86); background-color: #FFFFFF; color: #29353D; font-size: 16px; -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); }
+.rec-cancel:hover { background-color: #F1F3F6; }
+.calib-guide { margin-top: 8px; white-space: normal; color: #B4232A; }

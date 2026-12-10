@@ -55,7 +55,17 @@ namespace Touching.View
         [Tooltip("나란히 보기: 칸을 왼쪽(나) · 오른쪽(상대)으로 나눠 따로 돌려 · 확대해 본다 (12/10). 끄면 예전처럼 한 화면에 둘")]
         public bool splitSideBySide = true;
         [Tooltip("겹쳐 · 나란히 보기에서 두 캐릭터를 제자리에 둔다 (걸어서 움직인 만큼은 반영하지 않음). 나와 상대의 좌표 원점이 달라도 자세를 겹쳐 비교할 수 있다. 내 동작만 보기는 실제 이동을 그대로 보여 준다")]
-        public bool keepInPlace = true;
+        public bool keepInPlace = false;   // 12/11 안무가: 앞뒤로 걸어도 제자리라 안 보인다 → 기본 끔 (카메라는 제자리를 본다, 아래 fixedCamera)
+        [Tooltip("카메라가 캐릭터 골반이 아니라 제자리를 본다 → 앞뒤 · 좌우로 걷거나 굴신으로 낮아지는 게 화면에서 보인다 (12/11). 제자리에서 이만큼(m) 넘게 벗어나면 그만큼만 따라간다")]
+        public bool fixedCamera = true;
+        public float cameraFollowBeyond = 0.9f;
+        [Tooltip("바닥 표시: 제자리 십자 + 발밑 그림자 (12/11 안무가: 공중에 떠 있는 느낌, 앞뒤 이동이 안 보임)")]
+        public bool floorMarks = true;
+        public Color shadowColor = new Color(0.10f, 0.12f, 0.18f, 0.35f);
+        public Color crossColor = new Color(0.20f, 0.24f, 0.32f, 0.55f);
+        public float shadowSize = 0.75f, crossSize = 0.5f;
+        [Tooltip("바닥 표시 재질 (셰이더 Touching/FloorMark). 빌드에 셰이더가 들어가도록 프리팹이 이걸 가리킨다")]
+        public Material floorMaterial;
         public Camera viewCamera;
         [Tooltip("카메라가 따라가는 점 (자동으로 움직인다)")]
         public Transform focus;
@@ -646,6 +656,8 @@ namespace Touching.View
             peerBones = Bones(peerAvatar);
             myRenderers = Renderers(myAvatar);
             peerRenderers = Renderers(peerAvatar);
+            peerOriginal = new Material[peerRenderers.Length][];
+            for (int i = 0; i < peerRenderers.Length; i++) peerOriginal[i] = peerRenderers[i].sharedMaterials;
             Resize(textureWidth, textureHeight);
         }
 
@@ -792,6 +804,7 @@ namespace Touching.View
                 foreach (var r in dots) HideForCamera(r);
             }
             if (markerRenderer != null && pointOnPeer == hidePeer) HideForCamera(markerRenderer);
+            foreach (var r in hidePeer ? peerFloor : myFloor) HideForCamera(r);
         }
 
         void HideForCamera(Renderer r)
@@ -838,6 +851,7 @@ namespace Touching.View
             bool move = !(keepInPlace && v != View.MineOnly);
             Place(myAvatar, -half, move);
             Place(peerAvatar, half, move);
+            if (started) ApplyColors();
             ApplySplit();
             SyncZoom();
         }
@@ -876,13 +890,20 @@ namespace Touching.View
             ApplyColors();
         }
 
+        Material[][] peerOriginal;
+        [Tooltip("상대 캐릭터를 겹쳐 보기에서만 반투명으로 (나란히 · 상대만 보기는 불투명). 12/11 안무가: 투명하면 앞인지 뒤인지 안 보인다")]
+        public bool ghostOnlyInOverlay = true;
+
         void ApplyColors()
         {
             if (!tint) return;
             Paint(myRenderers, teacher ? teacherColor : studentColor, null);
-            // 상대 = 상대 역할의 색 (강사 핑크 · 수강생 라임). 겹쳐 볼 때 비치게 조금 투명하다 (12/10 현수)
+            // 상대 = 상대 역할의 색 (강사 핑크 · 수강생 라임). 겹쳐 볼 때만 비치게 조금 투명하다
             var other = teacher ? studentColor : teacherColor;
-            Paint(peerRenderers, roleColors ? new Color(other.r, other.g, other.b, peerAlpha) : peerColor, ghostMaterial);
+            bool ghost = !ghostOnlyInOverlay || view == View.Overlay;
+            if (peerOriginal != null)
+                for (int i = 0; i < peerRenderers.Length; i++) if (peerRenderers[i] != null) peerRenderers[i].sharedMaterials = peerOriginal[i];
+            Paint(peerRenderers, roleColors ? new Color(other.r, other.g, other.b, ghost ? peerAlpha : 1f) : peerColor, ghost ? ghostMaterial : null);
         }
 
         // 재질마다 원래 밝기 차이(몸 · 관절)는 남기고 색만 바꾼다. swap이 있으면 재질 자체를 그걸로 바꾼다(반투명)
@@ -930,11 +951,24 @@ namespace Touching.View
             foreach (var r in peerRenderers) r.enabled = show;
         }
 
+        // 카메라가 볼 점: fixedCamera면 캐릭터의 제자리 (높이도 서 있을 때 골반 높이 고정 → 굴신으로 낮아지는 게 보인다).
+        // 제자리에서 cameraFollowBeyond 넘게 벗어나면 넘은 만큼만 따라가서 화면 밖으로 나가지 않게
+        Vector3 Anchor(RemoteAvatar a, Transform hips)
+        {
+            Vector3 h = hips != null ? hips.position : transform.position + Vector3.up;
+            if (!fixedCamera || a == null || a.character == null || !a.character.HasHome) return h;
+            Vector3 home = a.character.Home;
+            Vector3 d = new Vector3(h.x - home.x, 0f, h.z - home.z);
+            float m = d.magnitude;
+            if (m > cameraFollowBeyond) home += d * ((m - cameraFollowBeyond) / m);
+            return home;
+        }
+
         Vector3 FocusPoint()
         {
-            Vector3 mine = myHips != null ? myHips.position : transform.position + Vector3.up;
-            if (view == View.SideBySide && !split && peerShown && peerHips != null) return (mine + peerHips.position) * 0.5f;
-            if (view == View.PeerOnly && peerShown && peerHips != null) return peerHips.position;
+            Vector3 mine = Anchor(myAvatar, myHips);
+            if (view == View.SideBySide && !split && peerShown && peerHips != null) return (mine + Anchor(peerAvatar, peerHips)) * 0.5f;
+            if (view == View.PeerOnly && peerShown && peerHips != null) return Anchor(peerAvatar, peerHips);
             return mine;
         }
 
@@ -1092,7 +1126,8 @@ namespace Touching.View
         void LateUpdate()
         {
             if (focus != null) focus.position = FocusPoint();
-            if (peerFocus != null && peerHips != null) peerFocus.position = peerHips.position;
+            if (peerFocus != null && peerHips != null) peerFocus.position = Anchor(peerAvatar, peerHips);
+            UpdateFloorMarks();
             if (peerOrbit != null && orbit != null) peerOrbit.inputEnabled = orbit.inputEnabled;
             UpdateMarker();
             UpdateBodyMarks();
@@ -1246,6 +1281,65 @@ namespace Touching.View
             block.Clear();
             block.SetColor("_BaseColor", color);
             r.SetPropertyBlock(block);
+        }
+
+        // ───── 바닥 표시 (12/11): 제자리 십자 + 발밑 그림자. 앞뒤로 걸으면 그림자가 십자에서 멀어진다 ─────
+        Renderer[] myFloor = new Renderer[0], peerFloor = new Renderer[0];
+        Material shadowMat, crossMat;
+        float floorY = float.NaN;
+
+        void UpdateFloorMarks()
+        {
+            if (!floorMarks || !started) return;
+            if (shadowMat == null)
+            {
+                var sh = floorMaterial != null ? floorMaterial.shader : Shader.Find("Touching/FloorMark");
+                if (sh == null) { floorMarks = false; return; }
+                shadowMat = new Material(sh) { name = "바닥 그림자" };
+                shadowMat.SetColor("_BaseColor", shadowColor); shadowMat.SetFloat("_Mode", 0f);
+                crossMat = new Material(sh) { name = "제자리 십자" };
+                crossMat.SetColor("_BaseColor", crossColor); crossMat.SetFloat("_Mode", 1f);
+                myFloor = new[] { FloorQuad("내 그림자", shadowMat), FloorQuad("내 제자리", crossMat) };
+                peerFloor = new[] { FloorQuad("상대 그림자", shadowMat), FloorQuad("상대 제자리", crossMat) };
+            }
+            if (float.IsNaN(floorY)) floorY = FloorHeight();
+            PlaceFloor(myFloor, myAvatar, myHips, myShown);
+            PlaceFloor(peerFloor, peerAvatar, peerHips, peerShown && peerAvatar != null && peerAvatar.IsConnected);
+        }
+
+        Renderer FloorQuad(string name, Material m)
+        {
+            var g = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            g.name = name;
+            Destroy(g.GetComponent<Collider>());
+            g.transform.SetParent(transform, false);
+            g.transform.rotation = Quaternion.Euler(90f, 0f, 0f);   // 위를 본다
+            var r = g.GetComponent<Renderer>();
+            r.sharedMaterial = m;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            return r;
+        }
+
+        // 바닥 높이 = 서 있는 내 캐릭터 몸의 가장 낮은 곳 (처음 한 번)
+        float FloorHeight()
+        {
+            float y = float.PositiveInfinity;
+            foreach (var r in myRenderers) if (r != null && !(r is ParticleSystemRenderer)) y = Mathf.Min(y, r.bounds.min.y);
+            return float.IsInfinity(y) ? 0f : y;
+        }
+
+        void PlaceFloor(Renderer[] marks, RemoteAvatar a, Transform hips, bool show)
+        {
+            if (marks.Length < 2) return;
+            bool ok = show && a != null && a.character != null && a.character.HasHome && hips != null;
+            for (int i = 0; i < marks.Length; i++) if (marks[i].enabled != ok) marks[i].enabled = ok;
+            if (!ok) return;
+            Vector3 h = hips.position, home = a.character.Home;
+            marks[0].transform.position = new Vector3(h.x, floorY + 0.004f, h.z);
+            marks[0].transform.localScale = Vector3.one * shadowSize;
+            marks[1].transform.position = new Vector3(home.x, floorY + 0.002f, home.z);
+            marks[1].transform.localScale = Vector3.one * crossSize;
         }
 
         void OnDestroy()

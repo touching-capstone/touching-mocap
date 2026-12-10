@@ -179,6 +179,7 @@ namespace Touching.App.Editor
             r.Q("count-ring")?.EnableInClassList("hidden", which != 2);
             r.Q("rec-chip")?.EnableInClassList("hidden", which != 3);
             r.Q("rec-pill")?.EnableInClassList("hidden", which != 3);
+            r.Q("rec-cancel")?.EnableInClassList("hidden", which != 3);
             r.Q("saved-card")?.EnableInClassList("pop--hidden", which != 4);
             var open = r.Q("cp-open"); if (open != null) open.style.display = which >= 2 && which <= 4 ? DisplayStyle.None : StyleKeyword.Null;
             var title = r.Q<Label>("stage-title"); if (title != null) title.text = which == 2 ? "녹화 준비" : "라이브 레슨";

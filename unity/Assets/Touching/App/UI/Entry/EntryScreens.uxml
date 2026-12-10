@@ -138,6 +138,7 @@
                     <ui:VisualElement class="calib-head when-ready">
                         <ui:Label text="카메라 위치 확인" class="h2" />
                         <ui:Label text="세 카메라가 전신을 향하도록 놓고, 내 키를 확인해 주세요." class="muted" />
+                        <ui:Label text="측정하는 30초 동안: ① 카메라에 나 혼자만 ② 가운데에서 작은 원을 그리며 천천히 걷기 ③ 팔을 앞 · 옆 · 위로 크게 움직이기" class="muted small calib-guide" />
                     </ui:VisualElement>
                     <ui:VisualElement class="calib-head when-result"><ui:Label name="calib-error" text="" class="badge-dark" /></ui:VisualElement>
 
@@ -307,6 +308,7 @@
                     <ui:VisualElement class="rec-pill__line" />
                     <ui:VisualElement class="ic ic-mic ic--white ic--20" />
                 </ui:VisualElement>
+                <ui:Button name="rec-cancel" text="녹화 취소" class="rec-cancel hidden" />
                 <ui:VisualElement name="count-ring" class="count-ring hidden" picking-mode="Ignore"><ui:Label name="count-num" text="3" class="count-ring__num" /></ui:VisualElement>
 
                 <!-- 강사: 체크포인트 목록 (빨간 단추) -->
