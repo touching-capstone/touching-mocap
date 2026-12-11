@@ -216,7 +216,7 @@ class Link:
                         self.joined, self.samples = False, []
                         self.nonce = random.getrandbits(32) or 1
                         self.hello_start, self.status = t, "다시 인사 중"
-                    elif not self.joined and got_nonce == self.nonce:
+                    elif (not self.joined or self.session == 0) and got_nonce == self.nonce:
                         if result == 0:
                             self.joined, self.session, self.cam = True, got_session, got_cam
                             self.status = f"승인 · 세션 {got_session}"
@@ -237,6 +237,10 @@ class Link:
                 self.next_hello = t + 0.5
                 self.sock.sendto(HELLO.pack(H_MAGIC, H_VERSION, 0, self.cam, self.room, self.code or 0, self.nonce), self.dst)
             return
+        # 노트북 앱이 켜지는 순간에 인사하면 세션 번호가 아직 0이다 → 그대로 보내면 앱이 프레임을 다 버린다 (12/11). 번호를 받을 때까지 다시 묻는다
+        if self.code is not None and self.session == 0 and t >= self.next_hello:
+            self.next_hello = t + 1.0
+            self.sock.sendto(HELLO.pack(H_MAGIC, H_VERSION, 0, self.cam, self.room, self.code, self.nonce), self.dst)
         if t >= self.next_ping:
             self.next_ping = t + 0.25
             self.sock.sendto(PING.pack(C_MAGIC, VERSION, 0, self.cam, now()), self.dst)
@@ -493,9 +497,16 @@ def main():
     try:
         while a.seconds <= 0 or now() - start < a.seconds:
             if a.show:
-                for w in workers:
+                for n, w in enumerate(workers):
                     if w.view is not None:
-                        cv2.imshow(f"cam{w.cam}", cv2.resize(w.view, (640, 360)))
+                        title = f"{w.label}  cam{w.cam} " + {1: "FRONT", 2: "LEFT-BACK", 3: "RIGHT-BACK"}.get(w.cam, "")
+                        v = cv2.resize(w.view, (640, 360))
+                        cv2.rectangle(v, (0, 0), (640, 36), (0, 0, 0), -1)
+                        cv2.putText(v, title, (12, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
+                        cv2.imshow(title, v)
+                        if not getattr(w, "placed", False):
+                            cv2.moveWindow(title, 40 + n * 660, 80)
+                            w.placed = True
                 if cv2.waitKey(15) & 0xFF == 27:
                     break
             else:

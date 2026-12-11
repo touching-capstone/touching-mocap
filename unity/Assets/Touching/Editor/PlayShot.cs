@@ -80,7 +80,7 @@ namespace Touching.EditorTools
             if (!started)
             {
                 started = true;
-                if (action == "stage" || action == "stage-dance") RemoteAvatarBuilder.PlayLessonStage();
+                if (action == "stage" || action == "stage-dance" || action == "practice") RemoteAvatarBuilder.PlayLessonStage();
                 else if (action == "dance") RemoteAvatarBuilder.PlayDanceClip();
                 else if (action == "e2e-replay") RemoteAvatarBuilder.AddEndToEndTest();
                 return;
@@ -117,6 +117,16 @@ namespace Touching.EditorTools
                     bool ok = stage.UseReplay(rf.Length > 0 ? rf : null);
                     Debug.Log("[PlayShot] 무대 녹화 재생: " + ok + " · 보정 " + (stage.Mocap != null ? stage.Mocap.LoadedCameras : "-"));
                 }
+            }
+            // 나만의 연습실: -shotFolder <수업 폴더> 의 강사 녹화 + 영상 춤(내 실시간 대신)
+            if (stage != null && action == "practice" && !stageStarted && Time.timeSinceLevelLoad > 0.3f)
+            {
+                stageStarted = true;
+                stage.Resize(1100, 1000);
+                stage.UseDance();
+                bool ok = stage.StartPractice(Path.GetFullPath(Path.Combine(Application.dataPath, "../..", Arg("-shotFolder", ""))));
+                if (ok) stage.Record.Play(1f);
+                Debug.Log("[PlayShot] 연습실: " + ok + " · 체크포인트 " + stage.Record.Checkpoints.Count + "개 · " + stage.status);
             }
             if (next >= times.Count) { Finish(errors.Count > 0 ? 1 : 0, "끝"); return; }
             if (Time.timeSinceLevelLoad < times[next]) return;

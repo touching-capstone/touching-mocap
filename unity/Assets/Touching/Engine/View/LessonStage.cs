@@ -259,11 +259,11 @@ namespace Touching.View
             onPeer = false; joint = -1;
             if (viewCamera == null) return false;
             Camera pickCam = CameraAt(screenPos, out Rect vp);
-            if (split)   // 칸마다 한 명만 보인다: 왼쪽 = 나, 오른쪽 = 상대
+            if (split)   // 칸마다 한 명만 보인다
             {
-                bool right = pickCam == peerCamera;
-                if ((right && mineOnly) || (!right && peerOnly)) return false;
-                if (right) peerOnly = true; else mineOnly = true;
+                bool peerSide = pickCam == peerCamera;
+                if ((peerSide && mineOnly) || (!peerSide && peerOnly)) return false;
+                if (peerSide) peerOnly = true; else mineOnly = true;
             }
             float pw = vp.width * Screen.width, ph = vp.height * Screen.height;
             if (pw <= 0f || ph <= 0f) return false;
@@ -501,7 +501,38 @@ namespace Touching.View
             return true;
         }
 
-        public void StopSolo() { if (record != null) record.EndSolo(); }
+        public void StopSolo()
+        {
+            if (record != null) record.EndSolo();
+            if (InPractice) { InPractice = false; peerOnLeft = false; SetView(view); }
+        }
+
+        /// <summary>나만의 연습실에 있는가</summary>
+        public bool InPractice { get; private set; }
+
+        /// <summary>
+        /// 나만의 연습실 (12/11, 전시 체험): 왼쪽 = 강사 녹화, 오른쪽 = 지금 추는 나(실시간). 나란히 보기로 첫 체크포인트를 열고 멈춰서 기다린다.
+        /// 혼자 모드(StartSolo)라 방 · 서버가 필요 없고, 녹화 폴더에는 아무것도 쓰지 않는다. 끝내기 = StopSolo()
+        /// </summary>
+        public bool StartPractice(string folder)
+        {
+            StopSolo();
+            SetRole(false);   // 연습하는 사람 = 수강생 (내 캐릭터가 나, 상대 캐릭터가 강사)
+            if (!StartSolo(folder)) { StopSolo(); return false; }
+            InPractice = true;
+            peerOnLeft = true;
+            if (myAvatar != null && myAvatar.character != null) myAvatar.character.Recenter();
+            if (peerAvatar != null && peerAvatar.character != null) peerAvatar.character.Recenter();
+            SetView(View.SideBySide);
+            return true;
+        }
+
+        /// <summary>사람이 바뀌었다 (전시: 다음 체험자). 앞사람의 몸 크기 기억을 지운다. 카메라 위치는 그대로</summary>
+        public void NewPerson()
+        {
+            if (Mocap != null) Mocap.ForgetPerson();
+            if (myAvatar != null && myAvatar.character != null) myAvatar.character.Recenter();
+        }
 
         /// <summary>복습: 예전 수업의 구간 목록을 읽는다 (강사 시범 + 그때의 내 동작, 둘 다 녹화). 보기는 ViewCheckpoint(번호), 끝내기는 StopSolo()</summary>
         public bool StartReview(string folder = null)
@@ -633,6 +664,9 @@ namespace Touching.View
         OrbitView peerOrbit;
         Transform peerFocus;
         bool split;
+        /// <summary>나란히 보기에서 상대(강사)가 왼쪽인가. 나만의 연습실에서 켜진다 (12/11). 보통 = 왼쪽 나 · 오른쪽 상대</summary>
+        public bool PeerOnLeft => peerOnLeft;
+        bool peerOnLeft;
         Rect stageViewport = new Rect(0f, 0f, 1f, 1f);
         public bool IsSplit => split;
         public OrbitView PeerOrbit => peerOrbit;
@@ -741,13 +775,15 @@ namespace Touching.View
             split = splitSideBySide && started && view == View.SideBySide && viewCamera != null && texture != null;
             if (split && peerCamera == null) MakePeerCamera();
             Rect vp = stageViewport;
-            if (viewCamera != null) viewCamera.rect = split ? new Rect(0f, 0f, 0.5f, 1f) : new Rect(0f, 0f, 1f, 1f);
-            if (orbit != null) orbit.viewport = split ? new Rect(vp.x, vp.y, vp.width * 0.5f, vp.height) : vp;
+            if (viewCamera != null) viewCamera.rect = split ? new Rect(peerOnLeft ? 0.5f : 0f, 0f, 0.5f, 1f) : new Rect(0f, 0f, 1f, 1f);
+            var left = new Rect(vp.x, vp.y, vp.width * 0.5f, vp.height);
+            var right = new Rect(vp.x + vp.width * 0.5f, vp.y, vp.width * 0.5f, vp.height);
+            if (orbit != null) orbit.viewport = split ? (peerOnLeft ? right : left) : vp;
             if (peerCamera != null)
             {
                 peerCamera.enabled = split;
-                peerCamera.rect = new Rect(0.5f, 0f, 0.5f, 1f);
-                peerOrbit.viewport = new Rect(vp.x + vp.width * 0.5f, vp.y, vp.width * 0.5f, vp.height);
+                peerCamera.rect = new Rect(peerOnLeft ? 0f : 0.5f, 0f, 0.5f, 1f);
+                peerOrbit.viewport = peerOnLeft ? left : right;
                 peerOrbit.enabled = split;
             }
         }
@@ -825,7 +861,8 @@ namespace Touching.View
         Camera CameraAt(Vector2 screenPos, out Rect vp)
         {
             vp = orbit != null ? orbit.viewport : stageViewport;
-            if (split && peerCamera != null && screenPos.x / Mathf.Max(Screen.width, 1) >= stageViewport.x + stageViewport.width * 0.5f)
+            bool rightHalf = screenPos.x / Mathf.Max(Screen.width, 1) >= stageViewport.x + stageViewport.width * 0.5f;
+            if (split && peerCamera != null && rightHalf != peerOnLeft)
             {
                 vp = peerOrbit.viewport;
                 return peerCamera;
@@ -847,7 +884,7 @@ namespace Touching.View
         public void SetView(View v)
         {
             view = v;
-            float half = v == View.SideBySide ? sideGap * 0.5f : 0f;
+            float half = v == View.SideBySide ? (peerOnLeft ? -sideGap : sideGap) * 0.5f : 0f;
             bool move = !(keepInPlace && v != View.MineOnly);
             Place(myAvatar, -half, move);
             Place(peerAvatar, half, move);
@@ -1304,7 +1341,7 @@ namespace Touching.View
             }
             if (float.IsNaN(floorY)) floorY = FloorHeight();
             PlaceFloor(myFloor, myAvatar, myHips, myShown);
-            PlaceFloor(peerFloor, peerAvatar, peerHips, peerShown && peerAvatar != null && peerAvatar.IsConnected);
+            PlaceFloor(peerFloor, peerAvatar, peerHips, peerShown && peerAvatar != null && (peerAvatar.IsConnected || peerAvatar.IsRecorded));
         }
 
         Renderer FloorQuad(string name, Material m)

@@ -421,6 +421,7 @@ namespace Touching.App.UI
 
         void OnEnterClicked()
         {
+            if (entry != null && entry.PracticeMode) { EnterPractice(); return; }
             if (link == null) { _message.text = "LiveKit 연결 부품(LessonLiveKit)이 없어요"; return; }
             if (InRoom) { entry?.ShowScreen("lesson"); return; }   // 이미 방 안 = 레슨 룸으로
             if (_busy) return;
@@ -464,6 +465,7 @@ namespace Touching.App.UI
             if (IsSavedOpen) { CloseSaved(); return; }
             if (_cpPopOpen) { SetCpPop(false); return; }
             if (entry.Current == "review") { EndReview(); entry.ShowScreen("home"); return; }
+            if (InPractice) { EndPractice(); ShowReviewList(); return; }   // 연습실의 뒤로 = 수업 목록
             if (InReview) { EndReview(); ShowReviewList(); return; }   // 복습 재생의 뒤로 = 날짜 목록
             if (entry.Current == "parts") { entry.ShowScreen("lesson"); return; }
             if (InTake)
@@ -482,6 +484,7 @@ namespace Touching.App.UI
         {
             if (entry == null || stage == null) return;
             if (InRoom) { entry.Toast("레슨 중에는 복습을 열 수 없어요"); entry.ShowScreen("lesson"); return; }
+            EndPractice();
             ShowReviewList();
         }
 
@@ -516,9 +519,65 @@ namespace Touching.App.UI
                 b.Add(cube); b.Add(badge); b.Add(date); b.Add(when); b.Add(play);
                 string folder = l.Folder;
                 b.clicked += () => OpenReview(folder);
+                // 카드 안의 단추: 강사 녹화를 보며 실시간으로 따라 춘다 (카드 자체를 누르면 복습)
+                var practice = new Button { focusable = false, text = "나만의 연습실" };
+                practice.AddToClassList("part__practice");
+                practice.clicked += () => GoPractice(folder);
+                b.Add(practice);
                 _reviewList.Add(b);
             }
             entry.ShowScreen("review");
+        }
+
+        // ───────────────────────── 나만의 연습실 (12/11, 전시 체험) ─────────────────────────
+        // 복습 영상 → 수업 카드의 "나만의 연습실" → 카메라 연결 → 측정 → 미리보기 → 연습실.
+        // 왼쪽 = 강사 녹화 · 오른쪽 = 지금 추는 나. 방(LiveKit)에 들어가지 않고, 녹화 폴더에는 아무것도 쓰지 않는다
+
+        string _practiceFolder = "";
+        bool _roleBefore;
+        bool InPractice => stage != null && stage.InPractice;
+
+        void GoPractice(string folder)
+        {
+            if (entry == null || stage == null || InRoom) return;
+            if (!entry.PracticeMode) _roleBefore = _teacher;
+            _practiceFolder = folder;
+            entry.PracticeMode = true;
+            SetRole(false);   // 미리보기부터 수강생 색
+            entry.ShowScreen("connect");
+        }
+
+        void EnterPractice()
+        {
+            if (stage == null || entry == null) return;
+            SetRole(false);          // 연습하는 사람 = 수강생
+            if (_dance) SetSource(false);
+            if (!stage.StartPractice(_practiceFolder)) { entry.Toast("이 수업으로는 연습할 수 없어요 · " + stage.Record.status); return; }
+            stage.NewPerson();
+            _lessonView = LessonStage.View.SideBySide;
+            _reviewKey = ""; _takesKey = "";
+            entry.ShowScreen("lesson");
+            RefreshButtons();
+            entry.Toast("연습실에 들어왔어요 · 재생(Space)을 누르면 시작해요");
+        }
+
+        // 다음 체험자 (N): 카메라 연결은 그대로 두고 처음부터
+        void NextPerson()
+        {
+            if (!InPractice) return;
+            EnterPractice();
+            entry?.Toast("처음부터 다시 · 재생(Space)을 누르면 시작해요");
+        }
+
+        void EndPractice()
+        {
+            if (entry == null || !entry.PracticeMode) return;
+            entry.PracticeMode = false;
+            _practiceFolder = "";
+            if (stage != null) { if (InTake) stage.CloseCheckpoint(); stage.StopSolo(); stage.Record.autoRepeat = false; }
+            _takesKey = ""; _reviewKey = "";
+            if (_teacher != _roleBefore) SetRole(_roleBefore);
+            RefreshAccount();
         }
 
         // 수업 하나를 복습으로 연다: 첫 안무 파트부터 (강사 동작 + 그때 내가 따라 춘 동작, 둘 다 녹화)
@@ -551,7 +610,7 @@ namespace Touching.App.UI
         }
 
         // 구간 재생 화면 왼쪽의 체크포인트 목록: 복습, 그리고 강사의 체크포인트 화면 (바뀐 때만 다시 만든다)
-        bool ListMode => stage != null && (stage.Record.Review || (InTake && _teacher));
+        bool ListMode => stage != null && (stage.Record.Review || InPractice || (InTake && _teacher));
 
         void RefreshReviewParts()
         {
@@ -793,7 +852,7 @@ namespace Touching.App.UI
 
         void GoLive()
         {
-            if (!CanControl) return;
+            if (!CanControl || InPractice) return;   // 연습실에는 "실시간 화면"이 따로 없다
             if (InTake) stage.CloseCheckpoint();
             if (!stage.IsLive) stage.GoLive();
         }
@@ -870,6 +929,8 @@ namespace Touching.App.UI
                 case KeyCode.F: SetAngle(0); break;
                 case KeyCode.S: SetAngle(1); break;
                 case KeyCode.B: SetAngle(2); break;
+                case KeyCode.N: NextPerson(); break;   // 나만의 연습실: 다음 체험자
+                case KeyCode.F10 when InPractice: break;
                 case KeyCode.F10:   // 혼자 연습 (전시 체험, 수정안 5): 강사가 남긴 가장 최근 체크포인트를 혼자 따라 춘다
                     if (stage == null || Connected) { entry?.Toast("방에 들어가 있을 때는 혼자 연습을 못 켜요"); break; }
                     if (stage.Record.Solo) { stage.StopSolo(); entry?.Toast("혼자 연습 끝"); }
@@ -994,7 +1055,7 @@ namespace Touching.App.UI
             if (_stageBadge != null && lessonLine.Length > 0) _stageBadge.text = lessonLine + (_mirror ? " · 거울" : "");
             else if (_stageBadge != null)
                 _stageBadge.text = (take ? $"체크포인트 {r.Viewing.Number} · {r.Loops + 1}번째 바퀴" + (r.Speed < 0.99f ? " · 0.5×" : "") + (r.Playing ? "" : " · 멈춤") : stage.status) + (_mirror ? " · 거울" : "");
-            bool follow = take && r.followLive && !r.Review;
+            bool follow = take && (r.followLive || r.Solo) && !r.Review;
             if (_legendPeerText != null)
                 _legendPeerText.text = follow ? (_teacher ? "수강생 (실시간)" : "강사 (녹화)") : pinShown && _teacher ? "수강생 · 잡아 준 자세" : (_teacher ? "수강생" : "강사") + (take ? " (녹화)" : "");
             if (_legendMeText != null) _legendMeText.text = follow ? (_teacher ? "나 (녹화)" : "나 (실시간)") : pinShown && !_teacher ? "나 · 잡아 준 자세" : take ? "나 (녹화)" : "나";
@@ -1087,6 +1148,7 @@ namespace Touching.App.UI
         void OnScreenShown(string screen)
         {
             if (screen == "lesson") _lesson.schedule.Execute(() => { if (!(_root.panel?.focusController?.focusedElement is TextField)) _lesson.Focus(); });
+            if (screen == "login" || screen == "home" || screen == "code" || screen == "make") EndPractice();   // 연습실 흐름을 벗어났다
             if (screen == "settings") RefreshAccount();
             if (stage == null) return;
             _active = screen == "lesson" ? _stageRender : screen == "preview" ? _charRender : null;
@@ -1178,7 +1240,7 @@ namespace Touching.App.UI
         {
             // 방 밖에서는 계정 역할(가입할 때 고름)을 따른다. 역할 없는 예전 계정은 지난번 그대로
             var acc = AppServerClient.LoggedIn ? AppServerClient.IsInstructor : null;
-            if (!InRoom && acc.HasValue && acc.Value != _teacher) SetRole(acc.Value);
+            if (!InRoom && !(entry != null && entry.PracticeMode) && acc.HasValue && acc.Value != _teacher) SetRole(acc.Value);
             string kind = acc == true ? "강사 계정이에요. " : acc == false ? "수강생 계정이에요. " : "";
             if (_setUser != null) _setUser.text = AppServerClient.LoggedIn ? $"아이디: {AppServerClient.Username}" : "로그인 안 함";
             if (_setRole != null) _setRole.text = kind + (InRoom ? $"지금은 {(_teacher ? "강사" : "수강생")}로 방에 들어와 있어요. " : "")
@@ -1347,7 +1409,7 @@ namespace Touching.App.UI
             _nextRefresh = Time.unscaledTime + 0.25f;
 
             // ③ 입장 칸
-            if (_enterText != null) _enterText.text = inRoom ? "레슨룸으로 돌아가기" : _busy ? "들어가는 중…" : "레슨룸 입장";
+            if (_enterText != null) _enterText.text = inRoom ? "레슨룸으로 돌아가기" : _busy ? "들어가는 중…" : entry != null && entry.PracticeMode ? "연습실 입장" : "레슨룸 입장";
             _enter?.SetEnabled(!_busy);
             _roomCode?.SetEnabled(!inRoom);
             _displayName?.SetEnabled(!inRoom);

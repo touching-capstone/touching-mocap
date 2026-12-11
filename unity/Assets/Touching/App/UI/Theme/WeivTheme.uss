@@ -538,3 +538,7 @@ TextField { margin: 0; }
 .rec-cancel { position: absolute; right: 356px; bottom: 45px; height: 59px; padding: 0 24px; border-radius: 30px; border-width: 1px; border-color: rgba(203, 213, 226, 0.86); background-color: #FFFFFF; color: #29353D; font-size: 16px; -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); }
 .rec-cancel:hover { background-color: #F1F3F6; }
 .calib-guide { margin-top: 8px; white-space: normal; color: #B4232A; }
+
+/* 나만의 연습실 (12/11): 복습 카드 안의 단추 */
+.part__practice { position: absolute; left: 22px; right: 22px; bottom: 104px; height: 52px; margin: 0; padding: 0; border-radius: 26px; border-width: 0; background-color: #F56CB0; color: #FFFFFF; font-size: 17px; -unity-text-align: middle-center; -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); }
+.part__practice:hover { background-color: #E85AA0; }

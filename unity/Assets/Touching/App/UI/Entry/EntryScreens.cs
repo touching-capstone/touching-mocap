@@ -48,6 +48,8 @@ namespace Touching.App.UI
         public bool AllowWithoutPhones => allowWithoutPhones;
         /// <summary>복습 중인가 (레슨룸이 정한다). 복습은 카메라를 쓰지 않는다</summary>
         public bool ReviewMode { get; set; }
+        /// <summary>나만의 연습실로 가는 중이거나 안에 있는가 (레슨룸이 정한다). 연결 → 측정 → 미리보기는 레슨과 같고, 마지막에 방 대신 연습실로 간다</summary>
+        public bool PracticeMode { get; set; }
 
         const string KeyGender = "Touching.App.Gender";
         Label _homeNextText;
@@ -336,6 +338,7 @@ namespace Touching.App.UI
                 case "home": LogoutRequested?.Invoke(); break;   // 처음 화면의 뒤로 = 로그아웃하고 로그인 화면으로
                 case "code": ShowScreen("home"); break;
                 case "make": ShowScreen("home"); break;
+                case "connect" when PracticeMode: ReviewRequested?.Invoke(); break;   // 연습실로 가던 길 = 복습 목록으로
                 case "connect": ShowScreen(_teacher ? "make" : "code"); break;
                 case "check": ShowScreen("connect"); break;
                 case "calib":

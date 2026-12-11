@@ -237,6 +237,15 @@ namespace Touching.Triangulate
             return best;
         }
 
+        /// <summary>사람이 바뀌었다: 앞사람에게서 배운 뼈 길이 · 직전 자세를 잊는다. 카메라 위치는 그대로 (12/11 전시)</summary>
+        public void ForgetPerson()
+        {
+            fill.Reset();
+            hasPrev = false;
+            foreach (var l in legs) l.Forget();
+            foreach (var f in filters) f?.Reset();
+        }
+
         /// <summary>이 보정 파일을 읽는다 (camerasFile 설정은 그대로 둔다 → LoadCameras()를 부르면 원래 것으로 돌아간다). 묶기 · 떨림 거르기도 처음부터</summary>
         public bool LoadCamerasFrom(string path)
         {
@@ -502,6 +511,7 @@ namespace Touching.Triangulate
             { this.hip = hip; this.knee = knee; this.ankle = ankle; cKnee = cocoKnee; cAnkle = cocoAnkle; }
 
             public void Reset() { w = 0f; lastSeen = lastTime = -1; }
+            public void Forget() { Reset(); thigh = shin = 0f; }
 
             public bool Apply(float[] j, bool[] seen2, double time, bool on, float after, float sec)
             {
