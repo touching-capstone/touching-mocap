@@ -50,6 +50,19 @@ namespace Touching.Phone.Net
         [Serializable] public class CheckpointInfo { public int number; public float startSec; public float endSec; }
         [Serializable] public class LessonDetail { public LessonInfo lesson; public RecordingInfo[] recordings; public CheckpointInfo[] checkpoints; }
         [Serializable] class LessonList { public LessonInfo[] items; }
+        [Serializable] class ErrorBody { public string message; }
+
+        /// <summary>서버가 실패 답에 넣어 준 한국어 이유(JSON "message"). 없거나 JSON이 아니면 fallback</summary>
+        static string ServerMessage(string text, string fallback)
+        {
+            try
+            {
+                var e = JsonUtility.FromJson<ErrorBody>(text);
+                if (e != null && !string.IsNullOrWhiteSpace(e.message)) return e.message.Trim();
+            }
+            catch (Exception) { }
+            return fallback;
+        }
 
         /// <summary>서버가 거절하면 (출입증이 낡았으면 Unauthorized = true)</summary>
         public class ServerError : Exception
@@ -75,14 +88,31 @@ namespace Touching.Phone.Net
                 string text = await res.Content.ReadAsStringAsync();
                 if (res.StatusCode == HttpStatusCode.NotFound || res.StatusCode == HttpStatusCode.MethodNotAllowed)
                     return "서버가 아직 소셜 로그인을 받지 않아요 (서버 준비 중)";
+                // 401·400·503은 서버(C, #238)가 message에 한국어 이유를 넣어 준다 → 그대로 보여 준다
                 if (res.StatusCode == HttpStatusCode.Unauthorized || res.StatusCode == HttpStatusCode.BadRequest)
-                    return "로그인을 확인하지 못했어요. 다시 해 주세요";
-                if (!res.IsSuccessStatusCode) return $"서버가 답하지 않아요 ({(int)res.StatusCode})";
+                    return ServerMessage(text, "로그인을 확인하지 못했어요. 다시 해 주세요");
+                if (!res.IsSuccessStatusCode) return ServerMessage(text, $"서버가 답하지 않아요 ({(int)res.StatusCode})");
                 var r = JsonUtility.FromJson<LoginResponse>(text);
                 if (r == null || string.IsNullOrEmpty(r.token)) return "서버 답을 읽지 못했어요";
                 PlayerPrefs.SetString(TokenPref, r.token);
                 PlayerPrefs.SetString(UserPref, string.IsNullOrEmpty(r.username) ? provider : r.username);
                 PlayerPrefs.Save();
+                return null;
+            }
+            catch (Exception e) { return Offline(e); }
+        }
+
+        /// <summary>회원가입: POST /api/auth/signup {"username","password","role"} (201). 성공하면 null, 아니면 사용자에게 보일 문구. 로그인은 따로</summary>
+        public static async Task<string> Signup(string username, string password, string role)
+        {
+            if (string.IsNullOrWhiteSpace(username) || string.IsNullOrEmpty(password)) return "아이디와 비밀번호를 넣어 주세요";
+            try
+            {
+                string body = "{\"username\":" + Json(username.Trim()) + ",\"password\":" + Json(password) + ",\"role\":" + Json(role ?? "student") + "}";
+                using var res = await Http.PostAsync(Server + "/api/auth/signup", new StringContent(body, Encoding.UTF8, "application/json"));
+                if (res.StatusCode == HttpStatusCode.Conflict) return "이미 있는 아이디예요";
+                if (res.StatusCode == HttpStatusCode.BadRequest) return "아이디는 영문 소문자·숫자·_ 3~20자예요. 비밀번호 길이도 확인해 주세요";
+                if (!res.IsSuccessStatusCode) return $"서버가 답하지 않아요 ({(int)res.StatusCode})";
                 return null;
             }
             catch (Exception e) { return Offline(e); }

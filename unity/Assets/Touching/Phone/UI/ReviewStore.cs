@@ -97,8 +97,10 @@ namespace Touching.Phone.UI
                 Set(State.Loading, "틀린 곳을 계산하는 중…");
                 var parts = await Task.Run(() => Build(cps, tPath, sPath));
                 if (gen != _gen) return;
+                // 12/10 범관: 동작 기록이 하나도 없으면 빈 카드(프로필 그림)를 늘어놓지 않고 안내만 (목록 화면이 "새로 고침"을 붙임)
+                if (tPath == null && sPath == null) { Parts = new List<Part>(); Set(State.Ready, "노트북이 아직 수업 기록을 올리지 않았어요\n강사 노트북에서 '수업 끝'을 누르면 올라가요"); return; }
                 Parts = parts;
-                Set(State.Ready, tPath == null ? "노트북이 아직 수업 기록을 올리지 않았어요" : "");
+                Set(State.Ready, tPath == null ? "노트북이 아직 강사 동작 기록을 올리지 않았어요" : "");
             }
             catch (LessonClient.ServerError e)
             {

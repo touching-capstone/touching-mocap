@@ -13,31 +13,90 @@ namespace Touching.Phone.UI
     // 화면 이름은 PhoneScreens.Go("Login") 등. 좌표·색은 Figma 그대로 (WeivScreen.Put의 붙는 쪽만 정함)
 
     /// <summary>
-    /// 로그인 (Figma 903:1535). 카카오 · 구글 · 애플 = 진짜 로그인 (12/9, Net/SocialLogin) → 성공하면 고르기 화면.
-    /// 출입증은 복습 영상(서버의 수업 기록)에 쓴다 → 복습에서 다시 로그인하지 않는다. 수강생/강사는 이 폰에 저장(처음 만드는 계정의 역할).
-    /// 실패하면 이유 + "로그인 없이 계속"(카메라는 로그인 없이 됨) · "아이디로 로그인"(노트북 앱 계정, 서버가 소셜 로그인을 받기 전까지)
+    /// 시작 화면 (Figma 1194:2126 "스플래시 / 모바일/안내 깜빡", 12/10): 가운데 로고 + 아래 "화면을 터치해 시작하세요"(깜빡임).
+    /// 아무 곳이나 누르면 로그인(출입증이 있으면 고르기) 화면으로
+    /// </summary>
+    public class WeivSplash : WeivScreen
+    {
+        readonly Label _hint;
+
+        public WeivSplash(Action next)
+        {
+            Background();
+            Put(Logo(212), 90.5f, 352.62f, 212, 146.77f, 'C', 'M');
+            _hint = Put(Text("화면을 터치해 시작하세요", 13, C(0x68746F), "m", TextAnchor.MiddleCenter), 0, 762, 393, 24, 'C', 'B');
+            Root.pickingMode = PickingMode.Position;
+            Click(Root, next);
+        }
+
+        // Figma 글자 불투명도 25% → 25~60% 사이로 천천히 깜빡
+        public override void Tick() => _hint.style.opacity = 0.25f + 0.35f * (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 3f));
+    }
+
+    /// <summary>
+    /// 로그인 (Figma 903:1535, 12/10 판): 로고 · 아이디/이메일 · 비밀번호(비밀번호 찾기) · 로그인 상태 유지 · 수강생/강사 · 카카오 · 구글 · 애플 · 회원가입.
+    /// 아이디 로그인 = 앱 서버 /api/auth/login (노트북 앱과 같은 계정). Figma에 로그인 단추가 없어서 비밀번호 칸에서 키보드 "완료"(또는 칸을 벗어나면) 로그인.
+    /// 카카오 · 구글 · 애플 = 진짜 로그인 (12/9, Net/SocialLogin). 회원가입 = /api/auth/signup.
+    /// 로그인 상태 유지를 끄면 앱을 다시 켤 때 출입증을 지운다 (PhoneScreens.StartScreen). 실패하면 이유 + "로그인 없이 계속"(카메라는 로그인 없이 됨)
     /// </summary>
     public class WeivLogin : WeivScreen
     {
-        readonly VisualElement _pill, _links;
+        public const string KeepPref = "weiv.keeplogin";
+        const float Up = 24f;                 // 전체를 올리는 양
+        // 칸 안 글자 줄: Figma는 48 칸 맨 위 24에 글자, 맨 아래에 밑줄이라 글자가 줄에서 떠 보임 (12/10 범관) → 글자를 밑줄 바로 위(16~46)로
+        const float TextY = 16f, TextH = 30f;
+        static readonly Color Muted = C(0x68746F), InkText = C(0x29353D);
+
+        readonly VisualElement _pill, _links, _check, _checkMark;
         readonly Label _student, _teacher, _toast;
+        readonly TextField _id, _pw;
         readonly Action<string> _go;
+        string _tried = "";
+        bool _busy;
 
         public WeivLogin(Action<string> go, Action oldFlow)
         {
             _go = go;
             Background();
-            var logo = Put(Logo(212), 90.5f, 257.03f, 212, 146.77f, 'C', 'M');
+            // 12/10 범관: Figma보다 전체를 Up만큼 올린다 (회원가입이 화면 맨 아래 홈 막대에 붙어 누르기 불편)
+            var logo = Put(Logo(212), 90.5f, 257.03f - Up, 212, 146.77f, 'C', 'M');
             // 예전 01~07 화면 (11월 Figma)은 로고를 3초 눌러서 (시험용으로 남겨 둠)
             logo.pickingMode = PickingMode.Position;
             float downAt = -1;
             logo.RegisterCallback<PointerDownEvent>(_ => downAt = Time.unscaledTime);
             logo.RegisterCallback<PointerUpEvent>(_ => { if (downAt > 0 && Time.unscaledTime - downAt > 3f) oldFlow?.Invoke(); downAt = -1; });
 
+            // 계정 로그인 (Figma 1166:151): 297 × 144, 줄 간격 12
+            var form = Put(new VisualElement { pickingMode = PickingMode.Ignore }, 48, 454 - Up, 297, 144, 'C', 'B');
+            _id = Field(form, 0, "아이디 / 이메일", false);
+            _pw = Field(form, 60, "비밀번호", true);
+            var find = Text("비밀번호 찾기", 11, InkText, "m", TextAnchor.MiddleRight);
+            Pos(find, 297 - 90, 120, 90, 24);          // 12/10 범관: "로그인 상태 유지"와 같은 줄 오른쪽 (Figma는 비밀번호 줄)
+            find.pickingMode = PickingMode.Position;
+            Click(find, () => Flash("비밀번호 찾기는 준비 중이에요\n노트북 앱 계정을 만든 사람에게 물어봐 주세요"));
+            form.Add(find);
+            _id.RegisterCallback<KeyDownEvent>(e => { if (IsEnter(e)) _pw.Focus(); }, TrickleDown.TrickleDown);
+            _pw.RegisterCallback<KeyDownEvent>(e => { if (IsEnter(e)) IdLogin(); }, TrickleDown.TrickleDown);
+            _pw.RegisterCallback<FocusOutEvent>(_ => IdLogin());
+
+            // 로그인 상태 유지 (Figma 1166:162): 체크 16 + 글자 12
+            var keep = new VisualElement { pickingMode = PickingMode.Position };
+            Pos(keep, 0, 120, 160, 24);
+            form.Add(keep);
+            _check = Box(Color.white, 4, 1, Muted); Pos(_check, 0, 4, 16, 16); keep.Add(_check);
+            _checkMark = new VisualElement { pickingMode = PickingMode.Ignore };      // ✓ 글꼴이 없어 두 막대로 그림
+            Pos(_checkMark, 3.5f, 2.5f, 8, 6);
+            var m1 = Box(Color.white, 1); Pos(m1, 0, 2, 2, 4.5f); m1.style.rotate = new Rotate(-45); _checkMark.Add(m1);
+            var m2 = Box(Color.white, 1); Pos(m2, 4, -1, 2, 8.5f); m2.style.rotate = new Rotate(45); _checkMark.Add(m2);
+            _check.Add(_checkMark);
+            var kt = Text("로그인 상태 유지", 12, Muted, "r", TextAnchor.MiddleLeft); Pos(kt, 24, 0, 130, 24); keep.Add(kt);
+            Click(keep, () => SetKeep(PlayerPrefs.GetInt(KeepPref, 0) == 0));
+            SetKeep(PlayerPrefs.GetInt(KeepPref, 0) == 1);
+
             // 수강생 / 강사 (Figma "계정 역할" 926:1061)
-            var role = Put(Box(C(0xEEF2F7), 20), 112.5f, 635, 168, 40, 'C', 'B');
+            var role = Put(Box(Color.white, 20), 112.5f, 635 - Up, 168, 40, 'C', 'B');
             role.pickingMode = PickingMode.Position;
-            _pill = Box(C(0x1E1F22), 16, 1, C(0x434A54, 0.9f));
+            _pill = Box(C(0x1E1F22), 16);
             Pos(_pill, 4, 4, 80, 32);
             role.Add(_pill);
             _student = RoleLabel(role, "수강생", 4);
@@ -48,30 +107,78 @@ namespace Touching.Phone.UI
             Click(hitT, () => SetRole("teacher"));
             SetRole(PlayerPrefs.GetString(PhoneScreens.RolePref, "student"));
 
-            // 간편 로그인 (Figma 910:5935): 카카오 · Google · Apple
-            var bar = Put(Box(C(0x282D36), 41.5f, 1, C(0x424A57)), 69.5f, 687, 254, 83, 'C', 'B');
+            // 간편 로그인 (Figma 910:5935): 반투명 흰 바탕 위 카카오 · Google · Apple
+            var bar = Put(Box(new Color(1, 1, 1, 0x94 / 255f), 41.5f), 69.5f, 687 - Up, 254, 83, 'C', 'B');
             bar.pickingMode = PickingMode.Position;
-            Social(bar, 11.83f, C(0xFFE03C), false, "kakao", 15, () => SignIn(SocialLogin.Provider.Kakao));
-            Social(bar, 96.5f, new Color(1, 1, 1, 0.95f), true, "google", 14, () => SignIn(SocialLogin.Provider.Google));
-            Social(bar, 181.17f, new Color(1, 1, 1, 0.95f), true, "apple", 14, () => SignIn(SocialLogin.Provider.Apple));
+            Social(bar, 12.83f, C(0xFFE03C), false, "kakao", 15, () => SignIn(SocialLogin.Provider.Kakao));
+            Social(bar, 97.5f, new Color(1, 1, 1, 0.95f), true, "google", 14, () => SignIn(SocialLogin.Provider.Google));
+            Social(bar, 182.17f, new Color(1, 1, 1, 0.95f), true, "apple", 14, () => SignIn(SocialLogin.Provider.Apple));
 
-            // 알림 (역할 고르기 위): 로그인 중 · 실패 이유
+            // 회원가입 안내 (Figma 1166:165)
+            var join = Put(new VisualElement { pickingMode = PickingMode.Ignore }, 0, 780 - Up, 393, 20, 'C', 'B');
+            join.style.flexDirection = FlexDirection.Row; join.style.justifyContent = Justify.Center; join.style.alignItems = Align.Center;
+            var q = Text("아직 계정이 없으신가요?", 11, Muted, "r"); q.style.position = Position.Relative; join.Add(q);
+            var sign = Text("<u>회원가입</u>", 11, InkText, "m"); sign.style.position = Position.Relative; sign.style.marginLeft = 6;
+            sign.pickingMode = PickingMode.Position;
+            Click(sign, () => LoginSheet.Open(Root, Done, signup: true, role: RoleForServer()));
+            join.Add(sign);
+
+            // 알림 (로고 위): 로그인 중 · 실패 이유. 실패하면 로고 아래에 "로그인 없이 계속"
             _toast = Toast();
-            Move((VisualElement)_toast.userData, 29, 524, 336, 64, 'C', 'B');
-            // 실패했을 때만: 로그인 없이 계속 · 아이디로 로그인
-            _links = Put(new VisualElement { pickingMode = PickingMode.Ignore }, 0, 594, 393, 30, 'C', 'B');
+            Move((VisualElement)_toast.userData, 29, 170 - Up, 336, 64, 'C', 'M');
+            Click((VisualElement)_toast.userData, () => { if (!_busy && !SocialLogin.Busy) SetToast(_toast, ""); });   // 눌러서 닫기
+            _links = Put(new VisualElement { pickingMode = PickingMode.Ignore }, 0, 412 - Up, 393, 30, 'C', 'M');
             _links.style.flexDirection = FlexDirection.Row; _links.style.justifyContent = Justify.Center;
             _links.Add(Link("로그인 없이 계속", () => go("Choose")));
-            _links.Add(Link("아이디로 로그인", () => LoginSheet.Open(Root, () => go("Choose"))));
             _links.style.display = DisplayStyle.None;
+        }
+
+        static bool IsEnter(KeyDownEvent e) => e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter || e.character == '\n';
+
+        static TextField Field(VisualElement form, float y, string hint, bool password)
+        {
+            var f = new TextField { isPasswordField = password, hideMobileInput = true };   // iOS 키보드 위 입력 띠가 칸을 가려서 숨김 (12/10 폰)
+            // 아이디: iOS 기본 키보드는 첫 글자를 대문자로 바꿈 → 이메일 키보드(대문자 자동 없음, @ 있음) + 자동 고침 끔 (12/10 범관)
+            if (!password) f.keyboardType = TouchScreenKeyboardType.EmailAddress;
+            f.autoCorrection = false;
+            f.textEdition.placeholder = hint;
+            f.textEdition.hidePlaceholderOnFocus = true;
+            f.style.position = Position.Absolute;
+            f.style.left = 0; f.style.top = y + TextY; f.style.width = 297; f.style.height = TextH;
+            f.style.marginLeft = f.style.marginRight = f.style.marginTop = f.style.marginBottom = 0;
+            f.AddToClassList("f-noto-r");
+            f.AddToClassList("weiv-line-field");        // 안내 글자 색 = Figma muted (Scenario.uss)
+            var input = f.Q(TextField.textInputUssName);
+            if (input != null)
+            {
+                input.style.backgroundColor = Color.clear;
+                UiKit.Border(input, 0, Color.clear);
+                input.style.paddingLeft = input.style.paddingRight = input.style.paddingTop = input.style.paddingBottom = 0;
+                input.style.marginLeft = input.style.marginRight = 0;
+                input.style.unityTextAlign = TextAnchor.MiddleLeft;
+                input.style.height = TextH;
+                input.style.fontSize = 14;              // 글자 색은 USS (안내 글자 색이 인라인 색에 덮이지 않게)
+                input.AddToClassList("f-noto-r");
+            }
+            form.Add(f);
+            var line = Box(Muted); Pos(line, 0, y + 47, 297, 1); form.Add(line);          // 입력 밑줄
+            return f;
+        }
+
+        void SetKeep(bool on)
+        {
+            PlayerPrefs.SetInt(KeepPref, on ? 1 : 0);
+            PlayerPrefs.Save();
+            _check.style.backgroundColor = on ? C(0x1E1F22) : Color.white;
+            UiKit.Border(_check, 1, on ? C(0x1E1F22) : Muted);
+            _checkMark.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
         static Label Link(string s, Action a)
         {
             var l = Text(s, 13, C(0x2A3541), "m", TextAnchor.MiddleCenter);
             l.style.position = Position.Relative;
-            l.style.marginLeft = 10; l.style.marginRight = 10;
-            l.style.paddingLeft = 10; l.style.paddingRight = 10; l.style.paddingTop = 4; l.style.paddingBottom = 4;
+            l.style.paddingLeft = 14; l.style.paddingRight = 14; l.style.paddingTop = 4; l.style.paddingBottom = 4;
             l.style.backgroundColor = new Color(1, 1, 1, 0.7f);
             UiKit.Radius(l, 14);
             l.pickingMode = PickingMode.Position;
@@ -79,22 +186,48 @@ namespace Touching.Phone.UI
             return l;
         }
 
+        static string RoleForServer() => PlayerPrefs.GetString(PhoneScreens.RolePref, "student") == "teacher" ? "instructor" : "student";
+
+        void Done() { SetToast(_toast, ""); ReviewStore.Reset(); _go("Choose"); }
+
+        async void IdLogin()
+        {
+            string id = _id.value?.Trim() ?? "", pw = _pw.value ?? "";
+            if (_busy || id.Length == 0 || pw.Length == 0 || id + "\n" + pw == _tried) return;
+            _tried = id + "\n" + pw;
+            _busy = true;
+            _links.style.display = DisplayStyle.None;
+            SetToast(_toast, "로그인하는 중…"); _toastUntil = -1f;
+            string err = await LessonClient.Login(id, pw);
+            _busy = false;
+            if (err == null) { Done(); return; }
+            Flash(err);
+            _links.style.display = DisplayStyle.Flex;
+        }
+
+        /// <summary>안내·오류는 잠깐만 (12/10 범관: 한 번 뜨면 안 없어짐). "로그인하는 중…"은 끝날 때까지</summary>
+        void Flash(string s) { SetToast(_toast, s); _toastUntil = Time.unscaledTime + 4f; }
+        float _toastUntil = -1f;
+
         void SignIn(SocialLogin.Provider p)
         {
-            if (SocialLogin.Busy) return;
+            if (SocialLogin.Busy || _busy) return;
             _links.style.display = DisplayStyle.None;
-            SetToast(_toast, SocialLogin.Name(p) + "로 로그인하는 중…");
-            string role = PlayerPrefs.GetString(PhoneScreens.RolePref, "student") == "teacher" ? "instructor" : "student";
-            SocialLogin.Start(p, role, err =>
+            SetToast(_toast, SocialLogin.Name(p) + "로 로그인하는 중…"); _toastUntil = -1f;
+            SocialLogin.Start(p, RoleForServer(), err =>
             {
-                if (err == null) { SetToast(_toast, ""); ReviewStore.Reset(); _go("Choose"); return; }
+                if (err == null) { Done(); return; }
                 if (err.Length == 0) { SetToast(_toast, ""); return; }          // 사용자가 창을 닫음
-                SetToast(_toast, err);
+                Flash(err);
                 _links.style.display = DisplayStyle.Flex;
             });
         }
 
-        public override void Tick() => SocialLogin.Poll();
+        public override void Tick()
+        {
+            SocialLogin.Poll();
+            if (_toastUntil > 0 && Time.unscaledTime > _toastUntil && !_busy && !SocialLogin.Busy) { _toastUntil = -1f; SetToast(_toast, ""); }
+        }
 
         static Label RoleLabel(VisualElement p, string s, float x)
         {
@@ -117,31 +250,34 @@ namespace Touching.Phone.UI
         static void Social(VisualElement bar, float x, Color bg, bool line, string icon, float io, Action a)
         {
             var b = Button(bg, 29.5f, a, line ? 1 : 0, LineC);
-            Pos(b, x, 11, 59, 59);
+            Pos(b, x, 12, 59, 59);
             PicIn(b, icon, io - (line ? 1 : 0), io - (line ? 1 : 0), 29, 29);
             bar.Add(b);
         }
     }
 
-    /// <summary>카메라 · 복습 영상 고르기 (Figma 1039:1287)</summary>
+    /// <summary>카메라 · 복습 영상 고르기 (Figma 1039:1287, 12/10 판): "오늘은 무엇을 할까요?" + 레슨 입장 · 복습 영상</summary>
     public class WeivChoose : WeivScreen
     {
         public WeivChoose(Action<string> go)
         {
             Background();
-            Put(Logo(85), 154, 153, 85, 58.85f, 'C', 'M');
-            Put(RoundIcon(44, "arrow_left", 19, () => go("Login"), 0.8f, false), 18, 18, 44, 44);
-            Card(280, C(0xF4F9F1, 0.94f), "video", "카메라", () => go("QrGuide"));
-            Card(400, C(0xF9F6FC, 0.94f), "list_video_white", "복습 영상", () => go("ReviewList"));
+            Back(() => go("Login"));
+            Brand();
+            // 줄 간격 47 (Figma): UI Toolkit에 줄 높이 설정이 없어 두 줄을 따로 놓는다
+            foreach (var (line, y) in new[] { ("오늘은", 222f), ("무엇을 할까요?", 269f) })
+                Put(Text(line, 36, C(0x1F2024), "b", TextAnchor.MiddleLeft), 32, y, 340, 47, 'L', 'M').style.letterSpacing = -1.08f;
+            Row(466, C(0xBCD77A), "video", "레슨 입장", () => go("QrGuide"));
+            Row(557, C(0xF46AAC), "list_video_white", "복습 영상", () => go("ReviewList"));
         }
 
-        void Card(float y, Color bg, string icon, string title, Action a)
+        void Row(float y, Color iconBg, string icon, string title, Action a)
         {
-            var card = Put(Button(bg, 24, a, 1, new Color(1, 1, 1, 0.91f)), 32, y, 329, 104, 'C', 'M');
-            var ic = Box(C(0x1E1F22), 23); Pos(ic, 19 - 1, 28 - 1, 46, 46); card.Add(ic);
+            var row = Put(Button(new Color(1, 1, 1, 0xA8 / 255f), 32, a), 29, y, 335, 64, 'C', 'M');
+            var ic = Box(iconBg, 23); Pos(ic, 14, 9, 46, 46); row.Add(ic);
             PicIn(ic, icon, 12, 12, 22, 22);
-            var t = Text(title, 20, Text1); Pos(t, 81 - 1, 39 - 1 - 3); card.Add(t);
-            PicIn(card, "chev_right", 287 - 1, 42 - 1, 18, 18);
+            var t = Text(title, 20, Text1); Pos(t, 92, 20 - 3); row.Add(t);
+            PicIn(row, "chev31", 294, 16.5f, 31, 31);
         }
     }
 
@@ -155,10 +291,10 @@ namespace Touching.Phone.UI
         {
             _sender = sender;
             Background();
-            Put(Logo(52), 170.5f, 22, 52, 36, 'C', 'T');
-            Put(RoundIcon(44, "arrow_left", 19, () => go("Choose"), 0.8f, false), 18, 18, 44, 44);
+            Back(() => go("Choose"));
+            Brand();
 
-            var card = Put(Box(C(0xFBFBF7, 0.9f), 28, 1, new Color(1, 1, 1, 0.9f)), 32, 189, 329, 304, 'C', 'M');
+            var card = Put(Box(new Color(1, 1, 1, 0.9f), 28, 1, new Color(1, 1, 1, 0.9f)), 32, 189, 329, 304, 'C', 'M');
             PicIn(card, "laptop", 73.5f - 1, 31 - 1, 180, 120);
             PicIn(card, "qr_code", 142.5f - 1, 67 - 1, 42, 42);
             var t = Text("노트북에서 방 QR을 열어주세요", 20, C(0x1F2022), "m", TextAnchor.UpperCenter);
@@ -189,7 +325,7 @@ namespace Touching.Phone.UI
 
     /// <summary>
     /// QR 스캔 (Figma 903:1538, 12/9 새 디자인): 가운데 네모 칸만 카메라가 그대로 보이고 바깥은 밝게 가린다(Figma "차광").
-    /// 위 = 닫기(×) · "QR코드 스캔" · 안내, 아래 = 방 코드 직접 입력(키보드) · 손전등. QR을 읽으면 바로 후면 카메라 화면으로.
+    /// 위 = 닫기(×) · "QR코드 스캔" · 안내, 아래 = 연결 코드 직접 입력(키보드, 노트북 QR 아래 4자리) · 손전등. QR을 읽으면 바로 후면 카메라 화면으로.
     /// 실제 카메라는 어두워서 Figma의 5% 차광으로는 글자가 안 읽힌다 → 바깥을 Figma 대기 화면 색으로 82% 덮는다
     /// </summary>
     public class WeivQrScan : WeivScreen
@@ -227,13 +363,13 @@ namespace Touching.Phone.UI
             // 스캔 칸: 흰 4px 테두리. 눌러도 다시 찾기
             _scan = Put(Button(new Color(1, 1, 1, 0.01f), 0, () => _sender?.ScanQr(true), 4, new Color(254 / 255f, 1, 253 / 255f, 0.95f)), BoxX, BoxY, BoxS, BoxS, 'C', 'M');
 
-            var close = Put(Button(new Color(1, 1, 1, 0.01f), 22, () => go("QrGuide")), 16, 27, 44, 44, 'L', 'T');
-            PicIn(close, "close", 11, 11, 22, 22);
+            Back(() => go("QrGuide"), 44, 24, 1f);         // Figma 1048:1400 "스캔 닫기" (12/10: × → ←, 흰 바탕)
+            Brand();
 
             _title = Put(Text("QR코드 스캔", 25, Ink, "b", TextAnchor.UpperCenter), 0, 120, 393, 36, 'C', 'M');
             _desc = Put(Text("노트북 화면의 방 QR을 사각형에 맞춰주세요", 13, C(0x4C514C), "r", TextAnchor.UpperCenter), 0, 162, 393, 20, 'C', 'M');
 
-            _keyboard = Put(Button(new Color(1, 1, 1, 0.94f), 41, () => go("RoomCode"), 1, new Color(1, 1, 1, 0.92f)), 96.5f, 554, 82, 82, 'C', 'M');
+            _keyboard = Put(Button(new Color(1, 1, 1, 0.94f), 41, () => go("ConnectCode"), 1, new Color(1, 1, 1, 0.92f)), 96.5f, 554, 82, 82, 'C', 'M');
             PicIn(_keyboard, "keyboard", 24, 24, 30, 30);
             _torch = Put(Button(new Color(1, 1, 1, 0.94f), 41, ToggleTorch, 1, new Color(1, 1, 1, 0.92f)), 214.5f, 554, 82, 82, 'C', 'M');
             _torchIcon = PicIn(_torch, "torch", 24.5f, 24.5f, 29, 29);
@@ -322,16 +458,18 @@ namespace Touching.Phone.UI
     }
 
     /// <summary>
-    /// 방 코드 직접 입력 (Figma 1060:1359, 12/9): QR이 안 읽힐 때 노트북 화면의 방 코드 6자리를 넣는다.
-    /// 어두운 카드의 6칸 + 숫자 패드(1~9 · 지우기 · 0 · 연결). 코드 칸을 누르면 패드가 아래에서 부드럽게 올라오고(0.3초), 6자리를 다 넣으면 바로 연결.
-    /// 연결 = 같은 와이파이의 노트북을 방 번호로 찾기 (PoseSender.ConnectFromRoom)
+    /// 연결 코드 직접 입력 (Figma 1060:1359 "방 코드 입력" 화면, 12/10 범관: 방 코드가 아니라 노트북 연결 코드 4자리).
+    /// QR이 안 읽힐 때 노트북 QR 화면의 "연결 코드"(= 확인 번호, QR의 k=)를 넣는다.
+    /// 어두운 카드의 4칸 + 숫자 패드(1~9 · 지우기 · 0 · 연결). 코드 칸을 누르면 패드가 아래에서 부드럽게 올라오고(0.3초), 4자리를 다 넣으면 바로 연결.
+    /// 연결 = 같은 와이파이의 노트북을 이 번호로 찾기 (PoseSender.ConnectFromCode)
     /// </summary>
-    public class WeivRoomCode : WeivScreen
+    public class WeivConnectCode : WeivScreen
     {
         readonly PoseSender _sender;
         readonly Action<string> _go;
-        readonly Label[] _digits = new Label[6];
-        readonly VisualElement[] _cells = new VisualElement[6];
+        const int Len = 4;
+        readonly Label[] _digits = new Label[Len];
+        readonly VisualElement[] _cells = new VisualElement[Len];
         readonly VisualElement _pad, _card;
         VisualElement _connectKey;
         readonly Label _hint;
@@ -340,33 +478,36 @@ namespace Touching.Phone.UI
         bool _padOpen;
 
         static readonly Color CellLine = C(0xCBD5E2, 0.86f);
+        const string Guide = "노트북 QR 아래에 보이는 4자리 숫자예요";
 
-        public WeivRoomCode(Action<string> go, PoseSender sender)
+        public WeivConnectCode(Action<string> go, PoseSender sender)
         {
             _go = go; _sender = sender;
             Background();
-            Put(Logo(52f), 170.5f, 22, 52, 36, 'C', 'T');
-            Put(RoundIcon(44, "arrow_left", 19, () => go("QrScan"), 0.8f, false), 18, 18, 44, 44, 'L', 'T');
+            Back(() => go("QrScan"));
+            Brand();
 
             // 어두운 카드 (354 × 136, 위 → 아래 #303641 → #21262E)
             _card = Put(Button(C(0x2A2F38), 24, OpenPad, 0.63f, C(0x424A57)), 19.5f, 170, 354, 136, 'C', 'T');
-            var cap = Text("방 코드 입력", 13.9f, Color.white, "b", TextAnchor.UpperCenter);
+            var cap = Text("연결 코드 입력", 13.9f, Color.white, "b", TextAnchor.UpperCenter);
             UiKit.Pos(cap, 0, 16.4f, 354, 20);
             _card.Add(cap);
-            for (int k = 0; k < 6; k++)
+            // Figma는 6칸(44 네모)이지만 연결 코드는 4자리 → 4칸을 조금 크게(52), 카드 가운데로
+            const float cs = 52f, gap = 12f, x0 = (354f - (Len * cs + (Len - 1) * gap)) / 2f;
+            for (int k = 0; k < Len; k++)
             {
-                var c = Box(new Color(1, 1, 1, 0.95f), 11.4f, 0.63f, CellLine);
-                UiKit.Pos(c, 24.65f + k * 51.84f, 51.84f, 44.25f, 44.25f);
+                var c = Box(new Color(1, 1, 1, 0.95f), 12f, 0.63f, CellLine);
+                UiKit.Pos(c, x0 + k * (cs + gap), 48f, cs, cs);
                 c.pickingMode = PickingMode.Ignore;
-                var d = Text("", 19.6f, Ink, "b", TextAnchor.MiddleCenter);
-                UiKit.Pos(d, 0, 0, 44.25f, 44.25f);
+                var d = Text("", 22f, Ink, "b", TextAnchor.MiddleCenter);
+                UiKit.Pos(d, 0, 0, cs, cs);
                 c.Add(d);
                 _card.Add(c);
                 _cells[k] = c; _digits[k] = d;
             }
 
             // 카드 아래 안내 (Figma에는 없음: 어디서 코드를 보는지 · 찾는 중 · 실패 이유)
-            _hint = Put(Text("노트북 레슨 화면에 보이는 6자리 숫자예요", 13, Text2, "r", TextAnchor.UpperCenter), 0, 322, 393, 40, 'C', 'T');
+            _hint = Put(Text(Guide, 13, Text2, "r", TextAnchor.UpperCenter), 0, 322, 393, 40, 'C', 'T');
 
             // 숫자 패드 (393 × 302, 아래에서 올라옴)
             _pad = Box(C(0xE7E6EA), 0);
@@ -408,16 +549,16 @@ namespace Touching.Phone.UI
         {
             if (k == 9) { if (_code.Length > 0) _code = _code.Substring(0, _code.Length - 1); }
             else if (k == 11) { Connect(); return; }
-            else if (_code.Length < 6) _code += k == 10 ? "0" : (k + 1).ToString();
+            else if (_code.Length < Len) _code += k == 10 ? "0" : (k + 1).ToString();
             ShowCode();
-            if (_code.Length == 6) Connect();
+            if (_code.Length == Len) Connect();
         }
 
         void ShowCode()
         {
-            // 6자리를 다 넣기 전에는 "연결"을 흐리게 (누르면 안내만)
-            if (_connectKey != null) _connectKey.style.opacity = _code.Length == 6 ? 1f : 0.35f;
-            for (int k = 0; k < 6; k++)
+            // 4자리를 다 넣기 전에는 "연결"을 흐리게 (누르면 안내만)
+            if (_connectKey != null) _connectKey.style.opacity = _code.Length == Len ? 1f : 0.35f;
+            for (int k = 0; k < Len; k++)
             {
                 _digits[k].text = k < _code.Length ? _code[k].ToString() : "";
                 // 다음에 넣을 칸 = 초록 테두리
@@ -430,10 +571,10 @@ namespace Touching.Phone.UI
 
         void Connect()
         {
-            if (_code.Length != 6) { _hint.text = "방 코드 6자리를 다 넣어 주세요"; _hint.style.color = Wrong; return; }
+            if (_code.Length != Len) { _hint.text = "연결 코드 4자리를 다 넣어 주세요"; _hint.style.color = Wrong; return; }
             if (_sender == null) { _hint.text = "카메라 연결 기능을 찾지 못했어요"; _hint.style.color = Wrong; return; }
-            if (!_sender.ConnectFromRoom(_code)) { _hint.text = _sender.LastError; _hint.style.color = Wrong; return; }
-            PlayerPrefs.SetString("weiv.roomcode", _code);
+            if (!_sender.ConnectFromCode(_code)) { _hint.text = _sender.LastError; _hint.style.color = Wrong; return; }
+            PlayerPrefs.SetString("weiv.connectcode", _code);
             // QrConnects가 늘었으니 바로 후면 카메라 화면으로 (거기 칩이 "찾는 중 → 연결됨"을 보여 준다)
             _go("Camera");
         }
@@ -452,7 +593,7 @@ namespace Touching.Phone.UI
         {
             _connects = _sender != null ? _sender.QrConnects : 0;
             _code = "";
-            _hint.text = "노트북 레슨 화면에 보이는 6자리 숫자예요"; _hint.style.color = Text2;
+            _hint.text = Guide; _hint.style.color = Text2;
             _padOpen = false;     // 민지 코멘트(12/9): 코드 칸을 누르면 그때 패드가 아래에서 올라온다
             Arrange();
         }
@@ -464,7 +605,7 @@ namespace Touching.Phone.UI
     /// </summary>
     public class WeivCamera : WeivScreen
     {
-        const float IdleToMount = 30f;
+        const float IdleToMount = 15f;      // 12/10 범관: 노트북에 연결돼 보내기 시작한 뒤(또는 마지막으로 만진 뒤) 15초면 거치 모드 (발열)
         readonly PoseSender _sender;
         readonly Action<string> _go;
         readonly Action _mount;
@@ -485,9 +626,11 @@ namespace Touching.Phone.UI
             _frame = Box(null, 26, 1, new Color(1, 1, 1, 0.95f));
             Root.Add(_frame);
             Brand(onCamera: true);
+            // 뒤로 (Figma 1283:35103, 12/10): 멈춤과 같음 = 연결돼 있으면 두 번 눌러야 끊고 QR 안내로
+            Back(Stop, 44, 24, 1f, C(0xD9E0D7));
 
             // 연결 상태 칩 (Figma 910:10054): 폰 그림 + 점. 점 색 = 초록 보내는 중 · 노랑 연결 중 · 빨강 못 찾음
-            var chip = Put(new VisualElement { pickingMode = PickingMode.Position }, 277, 22, 94, 43, 'R', 'T');
+            var chip = Put(new VisualElement { pickingMode = PickingMode.Position }, 190, 24.5f, 94, 43, 'R', 'T');
             PicIn(chip, "link_chip_nodot", -8, -6, 110, 59);
             _dot = Box(Live, 6); Pos(_dot, 61, 15, 12, 12); chip.Add(_dot);
             Click(chip, () => CamSheet.Open(Root, _sender, null));
@@ -540,8 +683,8 @@ namespace Touching.Phone.UI
             else if (RtmwCoreMLRunner.CameraOff) msg = "카메라가 꺼져 있어요";
             else if (!_sender.Running) msg = "노트북에 연결하지 않았어요\n가운데 버튼을 눌러 QR부터 다시 해 주세요";
             else if (link == PoseSender.LinkState.Rejected) msg = "노트북이 거절했어요\n" + _sender.RejectMessage;
-            else if (_sender.RoomSearching && link == PoseSender.LinkState.NotFound) msg = $"방 코드 {_sender.RoomCode}의 노트북을 못 찾았어요\n같은 와이파이인지, 코드가 맞는지 봐 주세요";
-            else if (_sender.RoomSearching) msg = $"방 코드 {_sender.RoomCode}의 노트북을 찾는 중\n{cam}";
+            else if (_sender.CodeSearching && link == PoseSender.LinkState.NotFound) msg = $"연결 코드 {_sender.SearchCode}인 노트북을 못 찾았어요\n같은 와이파이인지, 코드가 맞는지 봐 주세요";
+            else if (_sender.CodeSearching) msg = $"연결 코드 {_sender.SearchCode}인 노트북을 찾는 중\n{cam}";
             else if (link == PoseSender.LinkState.NotFound) msg = "노트북을 찾는 중이에요\n같은 와이파이인지 확인해 주세요";
             else if (link == PoseSender.LinkState.Hello) msg = $"노트북에 인사하는 중 · {cam}";
             else if (!_sender.ClockSynced) msg = $"노트북과 시계를 맞추는 중 · {cam}";
@@ -550,7 +693,7 @@ namespace Touching.Phone.UI
             SetToast(_toast, msg);
 
             // 30초 동안 안 만지면 거치 모드 (보내는 중일 때만: 연결 문제는 화면에 보여야 함)
-            if (sending && now - _lastTouch > IdleToMount) { _lastTouch = now; _mount?.Invoke(); }
+            if (sending && now - Mathf.Max(_lastTouch, _joinedAt) > IdleToMount) { _lastTouch = now; _mount?.Invoke(); }
         }
     }
 

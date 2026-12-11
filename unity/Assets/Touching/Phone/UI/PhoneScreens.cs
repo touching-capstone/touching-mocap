@@ -84,6 +84,8 @@ namespace Touching.Phone.UI
 
         void Start()
         {
+            // 12/10 폰: iOS 키보드 위 입력 띠가 로그인 칸을 가림 → 띠를 숨기고 글자는 칸 안에서 보이게 (FollowKeyboard가 칸을 키보드 위로 올림)
+            TouchScreenKeyboard.hideInput = true;
             _host = _doc.rootVisualElement;
             _host.AddToClassList("weiv-host");             // 가로 배경을 화면 전체에 (Theme.uss .weiv-host)
             if (_theme != null) _host.styleSheets.Add(_theme);
@@ -311,11 +313,12 @@ namespace Touching.Phone.UI
             WeivScreen s;
             switch (name)
             {
+                case "Start": s = new WeivSplash(() => Go(Touching.Phone.Net.LessonClient.LoggedIn ? "Choose" : "Login")); break;
                 case "Login": s = new WeivLogin(n => Go(n), () => Show(0)); break;
                 case "Choose": s = new WeivChoose(n => Go(n)); break;
                 case "QrGuide": s = new WeivQrGuide(n => Go(n), Sender); break;
                 case "QrScan": s = new WeivQrScan(n => Go(n), Sender); break;
-                case "RoomCode": s = new WeivRoomCode(n => Go(n), Sender); break;
+                case "ConnectCode": s = new WeivConnectCode(n => Go(n), Sender); break;
                 case "Camera": s = new WeivCamera(n => Go(n), Sender, () => ShowMount(() => Go("Camera"))); break;
                 case "ReviewList":
                     if (_weivName != "ReviewPlay" && _weivName != "ReviewList" && _weivName.Length > 0) _reviewBack = _weivName;
@@ -349,8 +352,10 @@ namespace Touching.Phone.UI
             if (!string.IsNullOrEmpty(env)) return env;
             var args = System.Environment.GetCommandLineArgs();
             for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "-weivScreen") return args[i + 1];
-            // 이미 로그인했으면 (출입증이 있으면) 고르기 화면부터. 로그아웃은 복습 목록 아래 "계정 · 로그아웃"
-            return Touching.Phone.Net.LessonClient.LoggedIn ? "Choose" : "Login";
+            // 12/10 Figma: 시작 화면(터치해 시작) → 로그인. 출입증이 있으면 터치 뒤 고르기 화면으로. 로그아웃은 복습 목록 아래 "계정 · 로그아웃"
+            // 로그인 화면의 "로그인 상태 유지"를 안 켰으면 앱을 새로 켤 때 출입증을 지운다 (전시 폰을 여러 사람이 씀)
+            if (PlayerPrefs.GetInt(WeivLogin.KeepPref, 0) == 0) Touching.Phone.Net.LessonClient.Logout();
+            return "Start";
         }
 
         /// <summary>카메라를 안 쓰는 시나리오 화면은 세로로 고정, 촬영 화면은 폰을 따라 돌아감 (관절 계산은 화면 방향과 상관없이 ARKit 중력으로)</summary>

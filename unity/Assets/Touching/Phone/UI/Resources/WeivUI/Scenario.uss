@@ -6,6 +6,7 @@
 .i-sc-bookmark-white { background-image: url("../../Images/sc_bookmark_white.png"); }
 .i-sc-chev-left-off { background-image: url("../../Images/sc_chev_left_off.png"); }
 .i-sc-chev-right { background-image: url("../../Images/sc_chev_right.png"); }
+.i-sc-chev31 { background-image: url("../../Images/sc_chev31.png"); }
 .i-sc-chev-right-off { background-image: url("../../Images/sc_chev_right_off.png"); }
 .i-sc-chev-right-on { background-image: url("../../Images/sc_chev_right_on.png"); }
 .i-sc-circle-stop { background-image: url("../../Images/sc_circle_stop.png"); }
@@ -35,3 +36,7 @@
 .i-sc-torch { background-image: url("../../Images/sc_torch.png"); }
 .i-sc-torch-white { background-image: url("../../Images/sc_torch_white.png"); }
 .i-sc-keypad-down { background-image: url("../../Images/sc_keypad_down.png"); }
+
+/* 로그인 아이디 · 비밀번호 칸의 안내 글자 (Figma 1283:35040 muted #68746F, 12/10) */
+.weiv-line-field .unity-base-text-field__input, .weiv-line-field .unity-base-text-field__input TextElement { color: #29353D; }
+.weiv-line-field .unity-base-text-field__input--placeholder, .weiv-line-field .unity-base-text-field__input--placeholder TextElement { color: #68746F; }

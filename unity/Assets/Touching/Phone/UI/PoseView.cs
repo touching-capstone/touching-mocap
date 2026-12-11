@@ -39,6 +39,9 @@ namespace Touching.Phone.UI
         public bool Interactive = true;
         /// <summary>돌린 각도가 바뀌면 (나란히 보기 두 칸을 같이 돌리기)</summary>
         public event Action<float> YawChanged;
+        /// <summary>칸에 다 들어가게 맞출 몸 크기 (골반 세로축에서 가장 먼 관절 거리 m, 바닥에서 가장 높은 관절 m). 0이면 예전 크기(키 1.9m)만.
+        /// 구간 재생은 구간 전체의 강사·나 최댓값을 두 칸에 같이 넣는다 → 어느 방향으로 돌려도 안 잘리고, 두 칸 배율이 같아 키 비교가 맞다 (12/10)</summary>
+        public float FitR, FitH;
 
         const float Pitch = 8f, TargetY = 0.88f, Dist = 3.4f;
         Vector3 _camPos, _camF, _camR, _camU;
@@ -62,7 +65,7 @@ namespace Touching.Phone.UI
             RegisterCallback<PointerMoveEvent>(e =>
             {
                 if (e.pointerId != _pointer) return;
-                SetYaw(Yaw + (e.position.x - _lastX) * 0.6f);
+                SetYaw(Yaw - (e.position.x - _lastX) * 0.6f);     // 12/10 범관: 오른쪽으로 끌면 몸 앞면이 오른쪽으로 (몸을 잡고 돌리듯)
                 _lastX = e.position.x;
             });
             RegisterCallback<PointerUpEvent>(e => { if (e.pointerId == _pointer) { _pointer = -1; this.ReleasePointer(e.pointerId); } });
@@ -83,6 +86,18 @@ namespace Touching.Phone.UI
         /// 거울은 x만 뒤집는다 (관절 이름은 그대로 → 왼팔의 빨간 표시는 거울 속 왼팔에)
         /// faceYaw = FaceYaw(그 사람의 처음 자세)
         /// </summary>
+        /// <summary>Prepare한 자세의 크기를 r(골반 세로축에서 가장 먼 거리)·h(가장 높은 곳)에 더한다 (최댓값)</summary>
+        public static void Extent(float[] p, ref float r, ref float h)
+        {
+            for (int j = 0; j < Joints17.Count; j++)
+            {
+                float x = p[j * 3], y = p[j * 3 + 1], z = p[j * 3 + 2], rj = Mathf.Sqrt(x * x + z * z);
+                // 사람 몸에서 나올 수 없는 점(골반 축에서 1m 넘게 · 바닥에서 2.4m 넘게)은 잘못 잡힌 점 → 크기 재기에서 뺀다 (12/10: 이것 때문에 뼈대가 5배 작아짐)
+                if (float.IsNaN(rj) || rj > 1.0f || y > 2.4f || y < -0.3f) continue;
+                r = Mathf.Max(r, rj); h = Mathf.Max(h, y);
+            }
+        }
+
         public static void Prepare(float[] xyz, float floorY, float faceYaw, bool mirror, float[] into)
         {
             float rx = xyz[Joints17.Root * 3], rz = xyz[Joints17.Root * 3 + 2];
@@ -116,6 +131,13 @@ namespace Touching.Phone.UI
             _camU = Vector3.Cross(_camR, _camF);
             // 키 1.9m가 칸 높이의 82%에 들어가게, 좁은 칸이면 너비 기준으로 줄임
             _focal = Mathf.Min(r.height * 0.82f * Dist / 1.9f, r.width * 1.6f * Dist / 1.9f);
+            // 몸 전체가 칸 안에: 가장 먼 관절이 카메라 쪽으로 와도(가까울수록 크게 보임) 칸 너비·윗부분의 94% 안
+            if (FitR > 0)
+            {
+                float near = Mathf.Max(0.5f, Dist - FitR);
+                _focal = Mathf.Min(_focal, r.width * 0.5f * 0.94f * near / FitR);
+                if (FitH > TargetY) _focal = Mathf.Min(_focal, r.height * 0.5f * 0.94f * near / (FitH - TargetY));
+            }
             _cx = r.x + r.width / 2f; _cy = r.y + r.height * 0.5f;
         }
 

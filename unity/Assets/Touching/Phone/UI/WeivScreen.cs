@@ -196,7 +196,16 @@ namespace Touching.Phone.UI
             var l = Logo(52f);
             UiKit.Pos(l, 7.5f, 10.5f, 52, 36);
             box.Add(l);
-            return Put(box, 19, 21, 67, 57);
+            return Put(box, 306, 18, 67, 57, 'R', 'T');      // 12/10 Figma: 로고는 오른쪽 위 (뒤로는 왼쪽 위)
+        }
+
+        /// <summary>왼쪽 위 뒤로 단추 (12/10 Figma: 모든 화면 왼쪽 위 20,24). size · 그림 크기 · 바탕 투명도 · 테두리 색은 화면마다 Figma 값</summary>
+        protected VisualElement Back(Action a, float size = 44, float icon = 19, float alpha = 0.8f, Color? line = null, float x = 20, float y = 24)
+        {
+            var b = Button(new Color(1, 1, 1, alpha), size / 2f, a, line.HasValue ? 1 : 0, line ?? Color.clear);
+            float o = (size - icon) / 2f - (line.HasValue ? 1 : 0);
+            PicIn(b, "arrow_left", o, o, icon, icon);
+            return Put(b, x, y, size, size, 'L', 'T');
         }
 
         /// <summary>글자 (Noto Sans KR). weight = r · m · b</summary>

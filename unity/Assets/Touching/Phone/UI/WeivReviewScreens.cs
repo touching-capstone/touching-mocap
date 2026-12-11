@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Touching.Core;
 using Touching.Phone.Net;
 using UnityEngine;
@@ -21,6 +22,7 @@ namespace Touching.Phone.UI
         readonly ScrollView _list;
         readonly VisualElement _lessonChip;
         readonly Label _lessonText;
+        VisualElement _older, _newer;
         readonly string _back;
 
         public WeivReviewList(Action<string, int> go, string back)
@@ -32,16 +34,21 @@ namespace Touching.Phone.UI
             _list.verticalScrollerVisibility = ScrollerVisibility.Hidden;
             Root.Add(_list);
             Brand();
-            _lessonChip = Button(new Color(1, 1, 1, 0.95f), 22.5f, PickLesson, 1, LineC);
+            // 수업 칩 (Figma에는 없음, 뒤로와 로고 사이): ‹ 이전 수업 · [가운데 = 수업 고르기] · 다음 수업 › (12/10 범관)
+            _lessonChip = Box(new Color(1, 1, 1, 0.95f), 22.5f, 1, LineC);
+            _lessonChip.style.flexDirection = FlexDirection.Row;
+            _older = StepBtn(true); _lessonChip.Add(_older);
+            var mid = Button(Color.clear, 0, PickLesson);
+            mid.style.flexGrow = 1; mid.style.justifyContent = Justify.Center;
             _lessonText = Text("", 13, C(0x1E1F22), "m", TextAnchor.MiddleCenter);
-            _lessonText.style.flexGrow = 1;
             _lessonText.style.overflow = Overflow.Hidden;
             _lessonText.style.textOverflow = TextOverflow.Ellipsis;
             _lessonText.style.whiteSpace = WhiteSpace.NoWrap;
-            _lessonChip.style.paddingLeft = 12; _lessonChip.style.paddingRight = 12;
-            _lessonChip.Add(_lessonText);
-            Put(_lessonChip, 96, 23, 222, 45, 'C', 'T');
-            Put(RoundIcon(45, "arrow_left", 19, () => go(_back, 0)), 328, 23, 45, 45, 'R', 'T');
+            mid.Add(_lessonText);
+            _lessonChip.Add(mid);
+            _newer = StepBtn(false); _lessonChip.Add(_newer);
+            Put(_lessonChip, 96.5f, 23.5f, 200, 45, 'C', 'T');
+            Back(() => go(_back, 0), 45, 19, 0.95f, LineC, 20, 23.5f);   // Figma 910:6185 (12/10: 왼쪽 위)
         }
 
         public override void Enter()
@@ -55,7 +62,8 @@ namespace Touching.Phone.UI
 
         protected override void Arrange()
         {
-            float top = Mathf.Max(SafeT, 0f);
+            // 12/10 범관: 카드 목록은 위 줄(뒤로 · 수업 칩 · 로고, 아래 끝 68.5) 밑에서 시작 → 안무 파트 ②③…을 내리며 볼 때 위 줄과 겹치지 않음
+            float top = At(0, 68.5f + 8f, 10, 10, 'L', 'T').y;
             Pos(_list, 0, top, W, H - top);
         }
 
@@ -66,6 +74,9 @@ namespace Touching.Phone.UI
             c.style.paddingTop = 10; c.style.paddingBottom = 40; c.style.alignItems = Align.Center;
             _lessonChip.style.display = ReviewStore.Lesson != null ? DisplayStyle.Flex : DisplayStyle.None;
             _lessonText.text = ReviewStore.LessonLabel(ReviewStore.Lesson);
+            int at = LessonIndex();
+            _older.style.opacity = at >= 0 && at < ReviewStore.Lessons.Count - 1 ? 1f : 0.25f;
+            _newer.style.opacity = at > 0 ? 1f : 0.25f;
 
             switch (ReviewStore.St)
             {
@@ -122,7 +133,7 @@ namespace Touching.Phone.UI
                 w.style.backgroundColor = new Color(1, 1, 1, 0.8f);
                 Radius(w, 13);
                 w.style.paddingLeft = 12; w.style.paddingRight = 12; w.style.height = 26;
-                w.style.position = Position.Absolute; w.style.top = 14; w.style.right = 14;
+                w.style.position = Position.Absolute; w.style.top = 311 - 26 - 10; w.style.left = 14;   // 12/10: 오른쪽 위는 로고(Brand)에 가려서 → 어두운 띠 바로 위 왼쪽
                 card.Add(w);
             }
 
@@ -158,15 +169,35 @@ namespace Touching.Phone.UI
             _list.Add(box);
         }
 
+        /// <summary>‹ 이전(더 오래된) 수업 / › 다음(더 최근) 수업. 목록은 최근 순</summary>
+        VisualElement StepBtn(bool older)
+        {
+            var b = Button(Color.clear, 0, () => StepLesson(older ? 1 : -1));
+            b.style.width = 34; b.style.flexShrink = 0;
+            var ic = PicIn(b, "chev31", older ? 12 : 2, 12.5f, 20, 20);
+            if (older) ic.style.rotate = new Rotate(180);
+            return b;
+        }
+
+        int LessonIndex()
+        {
+            var ls = ReviewStore.Lessons; var cur = ReviewStore.Lesson;
+            if (cur == null) return -1;
+            for (int i = 0; i < ls.Count; i++) if (ls[i].id == cur.id) return i;
+            return -1;
+        }
+
+        void StepLesson(int d)
+        {
+            int n = LessonIndex() + d;
+            if (LessonIndex() < 0 || n < 0 || n >= ReviewStore.Lessons.Count || ReviewStore.St == ReviewStore.State.Loading) return;
+            ReviewStore.Load(ReviewStore.Lessons[n].id);
+        }
+
         void PickLesson()
         {
-            var items = new List<(string, bool, Action)>();
-            foreach (var l in ReviewStore.Lessons)
-            {
-                long id = l.id;
-                items.Add((ReviewStore.LessonLabel(l), ReviewStore.Lesson != null && ReviewStore.Lesson.id == id, () => ReviewStore.Load(id)));
-            }
-            Sheet.Open(Root, "수업 고르기", "내가 듣거나 가르친 수업 (최근 순)", items);
+            if (ReviewStore.Lessons.Count == 0) return;
+            LessonCalendar.Open(Root, ReviewStore.Lessons, ReviewStore.Lesson?.id ?? -1, id => ReviewStore.Load(id));
         }
     }
 
@@ -216,7 +247,7 @@ namespace Touching.Phone.UI
             PicIn(chip, "bookmark_dark", 11 - 1, 10 - 1, 22, 22);
             _cpText = Text("", 14, C(0x1E1F22), "m", TextAnchor.MiddleLeft);
             Pos(_cpText, 44, 0, 80, 43); chip.Add(_cpText);
-            Put(RoundIcon(52, "list_video", 22, () => go("ReviewList", 0)), 317, 24, 52, 52, 'R', 'T');
+            Back(() => go("ReviewList", 0), 52, 22, 0.95f, LineC, 20, 20);   // Figma 1283:35231 "체크포인트 목록" (12/10: 왼쪽 위 ←)
 
             _worst = Text("", 13, C(0xB4232A), "m", TextAnchor.MiddleCenter);
             _worst.style.backgroundColor = new Color(1, 1, 1, 0.85f);
@@ -286,9 +317,10 @@ namespace Touching.Phone.UI
             ReviewStore.Changed += OnData;
             ReviewStore.Ensure();
             Load(_index);
+            Arrange();
         }
 
-        public override void Leave() => ReviewStore.Changed -= OnData;
+        public override void Leave() { ReviewStore.Changed -= OnData; }
 
         void OnData() => Load(_index);
 
@@ -303,11 +335,27 @@ namespace Touching.Phone.UI
             _worst.text = string.IsNullOrEmpty(_p.Worst) ? "" : "자주 틀린 곳 · " + _p.Worst;
             _worst.style.display = string.IsNullOrEmpty(_p.Worst) ? DisplayStyle.None : DisplayStyle.Flex;
             _rightLabel.text = ReviewStore.IAmTeacher ? "수강생 동작" : "내 동작";
+            FitBodies();
             bool hasPrev = _index > 0, hasNext = _index < parts.Count - 1;
             _prev.style.opacity = hasPrev ? 1f : 0.35f;
             _prev.style.backgroundColor = hasPrev ? C(0x3B4350) : new Color(0, 0, 0, 0);
             _next.style.opacity = hasNext ? 1f : 0.35f;
             _next.style.backgroundColor = hasNext ? C(0x3B4350) : new Color(0, 0, 0, 0);
+        }
+
+        /// <summary>구간 전체에서 강사·나의 가장 큰 몸 크기를 재서 세 칸에 같이 넣는다 (뼈대가 칸 밖으로 잘리지 않게, 12/10)</summary>
+        void FitBodies()
+        {
+            float r = 0.45f, h = 1.9f;
+            const int N = 48;
+            for (int k = 0; k <= N; k++)
+            {
+                float at = _p.Start + _p.Duration * k / N;
+                if (_p.Teacher != null && _p.Teacher.Sample(at, _ft)) { PoseView.Prepare(_ft.Xyz, _p.FloorT, _p.FaceT, false, _xt); PoseView.Extent(_xt, ref r, ref h); }
+                if (_p.Student != null && _p.Student.Sample(at, _fs)) { PoseView.Prepare(_fs.Xyz, _p.FloorS, _p.FaceS, false, _xs); PoseView.Extent(_xs, ref r, ref h); }
+            }
+            r = Mathf.Min(r, 1.0f); h = Mathf.Min(h, 2.4f);      // 잘못 잡힌 점 하나 때문에 너무 작아지지 않게 (점 거르기는 PoseView.Extent)
+            foreach (var v in new[] { _left, _right, _both }) { v.FitR = r; v.FitH = h; v.MarkDirtyRepaint(); }
         }
 
         void Step(int d)
@@ -414,7 +462,8 @@ namespace Touching.Phone.UI
     /// <summary>앱 서버 로그인 창 (노트북 앱과 같은 계정). Figma에는 없는 창: 소셜 로그인이 아직 서버에 없어서</summary>
     public static class LoginSheet
     {
-        public static void Open(VisualElement root, Action done)
+        /// <summary>아이디 로그인 창. signup이면 회원가입(/api/auth/signup → 바로 로그인), role = student · instructor</summary>
+        public static void Open(VisualElement root, Action done, bool signup = false, string role = "student")
         {
             var dim = new VisualElement { pickingMode = PickingMode.Position };
             dim.style.position = Position.Absolute;
@@ -429,10 +478,10 @@ namespace Touching.Phone.UI
             Radius(panel, 28);
             panel.style.paddingLeft = 22; panel.style.paddingRight = 22; panel.style.paddingTop = 24; panel.style.paddingBottom = 22;
             dim.Add(panel);
-            var t = Lbl("WEIV 계정으로 로그인", "b", 19, C(0x1F2022), 0); panel.Add(t);
-            var d = Lbl("노트북 앱에서 쓰는 아이디·비밀번호를 넣어 주세요", "r", 13, C(0x575A56), 0);
+            var t = Lbl(signup ? "WEIV 회원가입" : "WEIV 계정으로 로그인", "b", 19, C(0x1F2022), 0); panel.Add(t);
+            var d = Lbl(signup ? $"노트북 앱에서도 이 아이디로 로그인해요 · {(role == "instructor" ? "강사" : "수강생")} 계정" : "노트북 앱에서 쓰는 아이디·비밀번호를 넣어 주세요", "r", 13, C(0x575A56), 0);
             d.style.whiteSpace = WhiteSpace.Normal; d.style.marginTop = 6; d.style.marginBottom = 14; panel.Add(d);
-            var id = Field("아이디", false, LessonClient.User);
+            var id = Field("아이디", false, signup ? "" : LessonClient.User);
             var pw = Field("비밀번호", true, "");
             panel.Add(id); panel.Add(pw);
             var msg = Lbl("", "m", 13, C(0xB4232A), 0); msg.style.whiteSpace = WhiteSpace.Normal; msg.style.marginTop = 8; panel.Add(msg);
@@ -443,11 +492,12 @@ namespace Touching.Phone.UI
             row.Add(cancel);
             bool busy = false;
             VisualElement ok = null;
-            ok = Btn("로그인", C(0x1E1F22), Color.white, async () =>
+            ok = Btn(signup ? "가입하기" : "로그인", C(0x1E1F22), Color.white, async () =>
             {
                 if (busy) return;
-                busy = true; msg.text = "로그인하는 중…"; msg.style.color = C(0x575A56);
-                string err = await LessonClient.Login(id.value, pw.value);
+                busy = true; msg.text = signup ? "가입하는 중…" : "로그인하는 중…"; msg.style.color = C(0x575A56);
+                string err = signup ? await LessonClient.Signup(id.value, pw.value, role) : null;
+                if (err == null) err = await LessonClient.Login(id.value, pw.value);
                 busy = false;
                 if (err != null) { msg.text = err; msg.style.color = C(0xB4232A); return; }
                 dim.RemoveFromHierarchy();
@@ -458,7 +508,8 @@ namespace Touching.Phone.UI
 
         static TextField Field(string hint, bool password, string value)
         {
-            var f = new TextField { isPasswordField = password, value = value };
+            var f = new TextField { isPasswordField = password, value = value, hideMobileInput = true, autoCorrection = false };
+            if (!password) f.keyboardType = TouchScreenKeyboardType.EmailAddress;      // 아이디 첫 글자가 대문자로 바뀌지 않게
             f.textEdition.placeholder = hint;
             f.textEdition.hidePlaceholderOnFocus = true;
             f.style.height = 48; f.style.marginLeft = 0; f.style.marginRight = 0; f.style.marginTop = 8;
@@ -484,6 +535,154 @@ namespace Touching.Phone.UI
             var l = Lbl(s, "m", 16, fg, 0); l.style.unityTextAlign = TextAnchor.MiddleCenter; b.Add(l);
             Click(b, a);
             return b;
+        }
+    }
+
+    /// <summary>
+    /// 수업 달력 (12/10 범관): 수업 칩 가운데를 누르면 아래에서 올라온다.
+    /// 수업 있는 날 = 초록 점, 지금 보는 수업의 날 = 검은 동그라미, 오늘 = 테두리. 수업 없는 날은 흐리고 안 눌림.
+    /// 날짜를 누르면 수업이 하나면 바로 그 수업, 여럿이면 아래에 그날 수업 시간 목록. 위 ‹ › 로 달 바꾸기
+    /// </summary>
+    public static class LessonCalendar
+    {
+        static readonly Color Ink = C(0x1E1F22), Muted = C(0x68746F), Dot = C(0x8FB33A);
+
+        public static void Open(VisualElement root, List<LessonClient.LessonInfo> lessons, long currentId, Action<long> pick)
+        {
+            var byDay = new Dictionary<DateTime, List<(LessonClient.LessonInfo l, DateTime t)>>();
+            DateTime? curDay = null;
+            foreach (var l in lessons)
+            {
+                if (!DateTime.TryParse(l.startedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var d)) continue;
+                var t = d.ToLocalTime();
+                if (!byDay.TryGetValue(t.Date, out var list)) byDay[t.Date] = list = new List<(LessonClient.LessonInfo, DateTime)>();
+                list.Add((l, t));
+                if (l.id == currentId) curDay = t.Date;
+            }
+            foreach (var list in byDay.Values) list.Sort((a, b) => a.t.CompareTo(b.t));
+            var focus = curDay ?? DateTime.Now.Date;
+            var month = new DateTime(focus.Year, focus.Month, 1);
+
+            // 어둡게 깐 바탕 + 아래 흰 창 (Sheet와 같은 모양)
+            var dim = new VisualElement { pickingMode = PickingMode.Position };
+            dim.style.position = Position.Absolute;
+            dim.style.left = 0; dim.style.top = 0; dim.style.right = 0; dim.style.bottom = 0;
+            dim.style.backgroundColor = new Color(0, 0, 0, 0.35f);
+            dim.style.justifyContent = Justify.FlexEnd; dim.style.alignItems = Align.Center;
+            root.Add(dim);
+            Click(dim, () => dim.RemoveFromHierarchy());
+
+            var panel = new VisualElement { pickingMode = PickingMode.Position };
+            panel.style.width = Length.Percent(100); panel.style.maxWidth = 420;
+            panel.style.backgroundColor = new Color(0.98f, 0.98f, 0.97f, 1f);
+            panel.style.borderTopLeftRadius = 28; panel.style.borderTopRightRadius = 28;
+            panel.style.paddingLeft = 18; panel.style.paddingRight = 18; panel.style.paddingTop = 22; panel.style.paddingBottom = 34;
+            panel.RegisterCallback<PointerUpEvent>(e => e.StopPropagation());
+            panel.RegisterCallback<PointerDownEvent>(e => e.StopPropagation());
+            dim.Add(panel);
+            var grab = new VisualElement { pickingMode = PickingMode.Ignore };
+            grab.style.width = 40; grab.style.height = 5; grab.style.alignSelf = Align.Center; grab.style.marginTop = -10; grab.style.marginBottom = 10;
+            grab.style.backgroundColor = new Color(0, 0, 0, 0.15f);
+            Radius(grab, 2.5f);
+            panel.Add(grab);
+
+            // 위 줄: "2026년 12월"  ‹ ›
+            var head = new VisualElement(); head.style.flexDirection = FlexDirection.Row; head.style.alignItems = Align.Center; head.style.height = 40;
+            var title = Lbl("", "b", 18, Ink, 0); title.style.flexGrow = 1; title.style.paddingLeft = 4; head.Add(title);
+            panel.Add(head);
+            var grid = new VisualElement(); grid.style.flexDirection = FlexDirection.Row; grid.style.flexWrap = Wrap.Wrap; grid.style.marginTop = 6;
+            var day = new VisualElement(); day.style.marginTop = 8;
+            Action<DateTime> showMonth = null;
+            Action<DateTime> showDay = date =>
+            {
+                day.Clear();
+                if (!byDay.TryGetValue(date, out var list)) return;
+                var line = new VisualElement(); line.style.height = 1; line.style.backgroundColor = new Color(0, 0, 0, 0.08f); line.style.marginBottom = 10; day.Add(line);
+                var h = Lbl($"{date.Month}/{date.Day} 수업 {list.Count}개", "b", 14, Ink, 0); h.style.paddingLeft = 4; h.style.marginBottom = 2; day.Add(h);
+                var sv = new ScrollView(ScrollViewMode.Vertical); sv.style.maxHeight = 200; day.Add(sv);
+                foreach (var (l, t) in list)
+                {
+                    bool on = l.id == currentId;
+                    var row = new VisualElement { pickingMode = PickingMode.Position };
+                    row.style.flexDirection = FlexDirection.Row; row.style.alignItems = Align.Center;
+                    row.style.height = 46; row.style.paddingLeft = 16; row.style.paddingRight = 16; row.style.marginTop = 6;
+                    Radius(row, 16);
+                    row.style.backgroundColor = on ? Ink : new Color(0, 0, 0, 0.04f);
+                    string name = string.IsNullOrWhiteSpace(l.title) ? "수업" : l.title;
+                    var lb = Lbl($"{t:HH:mm}  {name}", "m", 15, on ? Color.white : C(0x202124), 0); lb.style.flexGrow = 1; row.Add(lb);
+                    if (on) row.Add(Lbl("보는 중", "b", 13, Color.white, 0));
+                    long id = l.id;
+                    Click(row, () => { dim.RemoveFromHierarchy(); if (id != currentId) pick(id); });
+                    sv.Add(row);
+                }
+            };
+            showMonth = m =>
+            {
+                month = m;
+                title.text = $"{m.Year}년 {m.Month}월";
+                grid.Clear(); day.Clear();
+                foreach (var w in new[] { "일", "월", "화", "수", "목", "금", "토" })
+                {
+                    var c = Lbl(w, "m", 12, Muted, 0); c.style.width = Length.Percent(100f / 7f); c.style.height = 24;
+                    c.style.unityTextAlign = TextAnchor.MiddleCenter; grid.Add(c);
+                }
+                int offset = (int)m.DayOfWeek, days = DateTime.DaysInMonth(m.Year, m.Month);
+                for (int i = 0; i < offset; i++) { var e = new VisualElement(); e.style.width = Length.Percent(100f / 7f); e.style.height = 44; grid.Add(e); }
+                var today = DateTime.Now.Date;
+                for (int dnum = 1; dnum <= days; dnum++)
+                {
+                    var date = new DateTime(m.Year, m.Month, dnum);
+                    bool has = byDay.TryGetValue(date, out var list), sel = curDay == date;
+                    var cell = new VisualElement { pickingMode = has ? PickingMode.Position : PickingMode.Ignore };
+                    cell.style.width = Length.Percent(100f / 7f); cell.style.height = 44;
+                    cell.style.alignItems = Align.Center; cell.style.justifyContent = Justify.Center;
+                    var circle = new VisualElement { pickingMode = PickingMode.Ignore };
+                    circle.style.width = 36; circle.style.height = 36; Radius(circle, 18);
+                    circle.style.alignItems = Align.Center; circle.style.justifyContent = Justify.Center;
+                    if (sel) circle.style.backgroundColor = Ink;
+                    else if (date == today)
+                    {
+                        circle.style.borderTopWidth = circle.style.borderBottomWidth = circle.style.borderLeftWidth = circle.style.borderRightWidth = 1;
+                        circle.style.borderTopColor = circle.style.borderBottomColor = circle.style.borderLeftColor = circle.style.borderRightColor = new Color(0, 0, 0, 0.35f);
+                    }
+                    var n = Lbl(dnum.ToString(), has ? "b" : "r", 15, sel ? Color.white : has ? Ink : new Color(0, 0, 0, 0.25f), 0);
+                    n.style.unityTextAlign = TextAnchor.MiddleCenter;
+                    circle.Add(n);
+                    cell.Add(circle);
+                    if (has)
+                    {
+                        var dot = new VisualElement { pickingMode = PickingMode.Ignore };
+                        dot.style.position = Position.Absolute; dot.style.bottom = 1; dot.style.width = 6; dot.style.height = 6; Radius(dot, 3);
+                        dot.style.backgroundColor = Dot;
+                        cell.Add(dot);
+                        var dl = list;
+                        Click(cell, () =>
+                        {
+                            if (dl.Count == 1) { dim.RemoveFromHierarchy(); if (dl[0].l.id != currentId) pick(dl[0].l.id); }
+                            else showDay(date);
+                        });
+                    }
+                    grid.Add(cell);
+                }
+                if (curDay.HasValue && curDay.Value.Year == m.Year && curDay.Value.Month == m.Month && byDay[curDay.Value].Count > 1) showDay(curDay.Value);
+            };
+            foreach (int dm in new[] { -1, 1 })
+            {
+                var b = new VisualElement { pickingMode = PickingMode.Position };
+                b.style.width = 40; b.style.height = 40; Radius(b, 20);
+                b.style.backgroundColor = new Color(0, 0, 0, 0.04f); b.style.marginLeft = 6;
+                var ic = new VisualElement { pickingMode = PickingMode.Ignore };
+                ic.AddToClassList("img"); ic.AddToClassList("i-sc-chev31");
+                UiKit.Pos(ic, dm < 0 ? 9 : 11, 10, 20, 20);
+                if (dm < 0) ic.style.rotate = new Rotate(180);
+                b.Add(ic);
+                int step = dm;
+                Click(b, () => showMonth(month.AddMonths(step)));
+                head.Add(b);
+            }
+            panel.Add(grid);
+            panel.Add(day);
+            showMonth(month);
         }
     }
 }
