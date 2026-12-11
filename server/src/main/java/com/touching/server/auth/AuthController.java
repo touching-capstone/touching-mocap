@@ -22,6 +22,9 @@ import org.springframework.web.bind.annotation.RestController;
  *                        → 401 아이디 또는 비밀번호 틀림
  * GET  /api/auth/me      (Authorization: Bearer <token>)         → 200 {"username":"minchae","role":"student"} · 401
  * POST /api/auth/logout  (Authorization: Bearer <token>)         → 204
+ * POST /api/auth/social  {"provider":"apple","token":"<회사 증표>","role":"student","name":""}  (#238)
+ *                        → 200 login과 같은 답. 처음이면 계정을 만든다 (아이디 자동, role은 처음에만)
+ *                        → 400 형식 틀림 · 401 틀린 증표 · 503 서버에 그 회사 설정 없음 / 회사 서버 연결 실패
  */
 @RestController
 @RequestMapping("/api/auth")
@@ -40,10 +43,16 @@ public class AuthController {
     public record LoginResponse(String token, String username, Instant expiresAt, String role) {
     }
 
-    private final AuthService auth;
+    /** name: 애플이 처음 한 번 주는 이름 (지금은 저장하지 않는다) */
+    public record SocialRequest(@NotNull String provider, @NotNull String token, String role, String name) {
+    }
 
-    public AuthController(AuthService auth) {
+    private final AuthService auth;
+    private final SocialLoginService social;
+
+    public AuthController(AuthService auth, SocialLoginService social) {
         this.auth = auth;
+        this.social = social;
     }
 
     @PostMapping("/signup")
@@ -56,6 +65,12 @@ public class AuthController {
     @PostMapping("/login")
     public LoginResponse login(@RequestBody Credentials c) {
         var l = auth.login(c.username(), c.password());
+        return new LoginResponse(l.token(), l.account().getUsername(), l.expiresAt(), l.account().getRole());
+    }
+
+    @PostMapping("/social")
+    public LoginResponse social(@RequestBody SocialRequest c) {
+        var l = social.login(c.provider(), c.token(), c.role());
         return new LoginResponse(l.token(), l.account().getUsername(), l.expiresAt(), l.account().getRole());
     }
 
