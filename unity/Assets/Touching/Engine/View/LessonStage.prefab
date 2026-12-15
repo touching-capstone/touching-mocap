@@ -167,7 +167,8 @@ MonoBehaviour:
   view: 0
   sideGap: 1.8
   sideZoomOut: 1.35
-  keepInPlace: 1
+  keepInPlace: 0
+  floorMaterial: {fileID: 2100000, guid: 8b2e6c40d17a4f93b5e0c9a1d3f72e68, type: 2}
   viewCamera: {fileID: 6608507291218833244}
   focus: {fileID: 2844031985301450188}
   textureWidth: 1100
