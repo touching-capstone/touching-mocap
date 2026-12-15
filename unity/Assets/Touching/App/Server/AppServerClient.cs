@@ -64,7 +64,18 @@ namespace Touching.App.Server
         /// <summary>가입할 때 고른 역할 "instructor" | "student". 12/4 전에 만든 계정은 "" (방을 만든 사람이 강사)</summary>
         public static string Role => PlayerPrefs.GetString(KeyRole, "");
         /// <summary>강사 계정이면 true, 수강생 계정이면 false, 역할 없는 예전 계정이면 null</summary>
-        public static bool? IsInstructor => Role == "instructor" ? true : Role == "student" ? false : (bool?)null;
+        /// <summary>강사 계정인가. 역할이 없는 예전 계정은 로그인 화면에서 고른 것(수강생 · 강사)을 따른다</summary>
+        public static bool? IsInstructor => Role == "instructor" ? true : Role == "student" ? false
+            : RoleChoice == "instructor" ? true : RoleChoice == "student" ? false : (bool?)null;
+        const string KeyRoleChoice = "Touching.App.Auth.RoleChoice";
+        static string RoleChoice => PlayerPrefs.GetString(KeyRoleChoice, "");
+        /// <summary>로그인 화면에서 고른 역할을 남긴다 (역할 없는 계정에만 쓰인다)</summary>
+        public static void SetRoleChoice(bool teacher)
+        {
+            PlayerPrefs.SetString(KeyRoleChoice, teacher ? "instructor" : "student");
+            PlayerPrefs.Save();
+            Changed?.Invoke();
+        }
 
         /// <summary>로그인이 바뀔 때 (로그인 · 로그아웃 · 출입증 만료)</summary>
         public static event Action Changed;
@@ -74,6 +85,7 @@ namespace Touching.App.Server
             PlayerPrefs.SetString(KeyToken, token ?? "");
             PlayerPrefs.SetString(KeyUser, user ?? "");
             PlayerPrefs.SetString(KeyRole, role ?? "");
+            if (string.IsNullOrEmpty(token)) PlayerPrefs.DeleteKey(KeyRoleChoice);
             PlayerPrefs.Save();
             Changed?.Invoke();
         }

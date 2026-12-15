@@ -161,6 +161,9 @@ namespace Touching.Core
         public int Count => frames.Count;
         public float Start => frames.Count == 0 ? 0f : times[0];
         public float End => frames.Count == 0 ? 0f : times[times.Count - 1];
+        /// <summary>i번째 칸의 시각 · 자세 (다듬기용. 자세는 그대로 고쳐 쓸 수 있다)</summary>
+        public float TimeAt(int i) => times[i];
+        public PoseFrame FrameAt(int i) => frames[i];
 
         public void Add(float seconds, PoseFrame f)
         {

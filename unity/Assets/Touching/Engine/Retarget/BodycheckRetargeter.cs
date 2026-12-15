@@ -89,9 +89,11 @@ namespace Touching.Retarget
         [Tooltip("손을 잡았다 놓쳤다 할 때 손목 · 손가락이 뚝 바뀌지 않게 이 시간(초)에 걸쳐 넘긴다")]
         [Range(0f, 1f)] public float handFadeSec = 0.3f;
         [Tooltip("어깨(쇄골) 따라가기: 으쓱 · 한쪽 어깨 올리기. 머리에서 각 어깨까지 높이가 평소보다 줄어든 만큼 쇄골을 올린다. 0 = 끔")]
-        [Range(0f, 4f)] public float shoulderGain = 2f;   // 거리는 높이보다 덜 줄어서(약 2/3) 1.5 → 2
+        [Range(0f, 4f)] public float shoulderGain = 0.6f;   // 2 → 1.2(12/10) → 0.6 (12/11 안무가 테스트에서도 어깨가 자꾸 솟음)
         [Tooltip("쇄골을 올리는 최대 각도 / 내리는 최대 각도 (도)")]
-        public float shoulderUpMax = 45f, shoulderDownMax = 15f;
+        public float shoulderUpMax = 15f, shoulderDownMax = 8f;
+        [Tooltip("이만큼(m)까지의 어깨 높이 변화는 떨림으로 보고 무시한다")]
+        public float shoulderDead = 0.025f;
         [Tooltip("평소 어깨 높이(가장 내려간 높이)를 잊는 속도 (m/초). 느릴수록 오래 으쓱해도 유지되지만 자세가 바뀌면 늦게 맞춘다")]
         public float shoulderForget = 0.005f;
         [Tooltip("보기용: 머리 ↔ 어깨 거리가 평소보다 준 만큼 (cm, + = 올림). 0 근처에서 안 움직이면 데이터에 신호가 없는 것")]
@@ -415,6 +417,10 @@ namespace Touching.Retarget
         /// <summary>다음에 들어오는 자세를 "시작 자리"로 삼는다 (입력을 바꾸거나 연결이 다시 됐을 때. 캐릭터가 놓인 자리로 돌아온다)</summary>
         public void Recenter() => recenter = true;
 
+        /// <summary>캐릭터의 제자리 (서 있을 때 골반 자리 + placeOffset). 무대가 바닥 표시 · 카메라 기준으로 쓴다 (12/11)</summary>
+        public bool HasHome => ready;
+        public Vector3 Home => restHipsPos + new Vector3(placeOffset.x, 0f, placeOffset.z);
+
         // 자세가 아직 안 들어온 캐릭터도 놓인 자리(placeOffset)는 지킨다
         void HoldPlace()
         {
@@ -692,7 +698,9 @@ namespace Touching.Retarget
                 else h0 -= shoulderForget * shrugDt;                                // 올린 채로 오래 있으면 천천히 잊는다
                 float lift = h0 - h;
                 if (side < 0f) shrugLeftCm = lift * 100f; else shrugRightCm = lift * 100f;
-                if (shoulderGain > 0f) ang = Mathf.Clamp(Mathf.Atan2(lift, half) * Mathf.Rad2Deg * shoulderGain, -shoulderDownMax, shoulderUpMax);
+                // 작은 변화는 떨림 (3D 오차 1~2cm) → 그만큼은 빼고 올린다
+                float eff = Mathf.Sign(lift) * Mathf.Max(0f, Mathf.Abs(lift) - shoulderDead);
+                if (shoulderGain > 0f) ang = Mathf.Clamp(Mathf.Atan2(eff, half) * Mathf.Rad2Deg * shoulderGain, -shoulderDownMax, shoulderUpMax);
             }
             if (c == null || c.bone == null) return dChest;
             Vector3 axis = Vector3.Cross(dChest * c.restDir, up);
