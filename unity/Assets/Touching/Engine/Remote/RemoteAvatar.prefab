@@ -157,9 +157,9 @@ MonoBehaviour:
   fingers: 0
   handSmoothing: 0.7
   handFadeSec: 0.3
-  shoulderGain: 2
-  shoulderUpMax: 45
-  shoulderDownMax: 15
+  shoulderGain: 0.6
+  shoulderUpMax: 15
+  shoulderDownMax: 8
   shoulderForget: 0.005
   shrugLeftCm: 0
   shrugRightCm: 0

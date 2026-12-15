@@ -87,6 +87,8 @@ namespace Touching.Triangulate
         public bool ShowExisting()
         {
             if (mocap == null) mocap = GetComponent<PhoneMocap>();
+            // Play를 켠 뒤에 생긴 보정 파일도 찾게, 아직 읽은 것이 없으면 다시 찾아 읽는다 (12/10)
+            if (mocap != null && string.IsNullOrEmpty(mocap.LoadedCamerasPath)) mocap.LoadCameras();
             string file = mocap != null ? mocap.LoadedCamerasPath : "";
             walkPath.Clear(); PathReady = false;
             if (!CalibrationView.ReadCameras(file, resultCams, out string created, out float err)) return false;

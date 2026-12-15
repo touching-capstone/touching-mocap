@@ -21,7 +21,7 @@ namespace Touching.App.UI
         const int Body = 17;
 
         public float MinScore = 0.3f;
-        public Color LineColor = new Color(1f, 1f, 1f, 0.9f);
+        public Color LineColor = new Color(0.16f, 0.21f, 0.24f, 0.9f);   // 밝은 바탕 (12/10 디자인)
 
         readonly float[] _kp = new float[Body * 3];
         int _w, _h;
