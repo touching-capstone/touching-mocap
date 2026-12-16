@@ -1,6 +1,7 @@
 // 전시 모드의 강사 키 (12/16): 레슨룸에서 Option(Windows는 Alt) + 숫자 → 가상 강사(tools/exhibit_teacher.py)에게 시킨다.
 //   1 = 인사 · 2 = 강사가 춤을 한 번 녹화(음악) → 체크포인트 · 3 = 체크포인트 레슨, 누를 때마다 다음 단계
 //       (따라 추기 → 옆으로 돌리기 → 가장 다른 관절 짚기 → 0.5배 → 1배 → 다시 돌리기 …) · 4 = 실시간으로
+//   5 = 몸에 칠하는 틀린 곳 표시(빨강 · 분홍) 켜고 끄기. 강사에게 보내지 않고 이 화면에서만, 복습(연습실)에서도 된다
 // 화면을 바꾸는 것은 이 코드가 아니라 강사가 LiveKit으로 보내는 레슨 신호다 (진짜 강사 앱과 같은 길).
 // 짚을 관절만 여기서 골라 알려 준다: 이 화면의 수강생이 강사와 가장 오래 달랐던 팔 · 다리 (LessonRecord.WorstLimb)
 using System;
@@ -47,6 +48,14 @@ namespace Touching.App.Lesson
             else if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame) Cue(2);
             else if (kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame) Cue(3);
             else if (kb.digit4Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame) Cue(4);
+            else if (kb.digit5Key.wasPressedThisFrame || kb.numpad5Key.wasPressedThisFrame) ToggleMarks();
+        }
+
+        void ToggleMarks()
+        {
+            if (_stage == null) return;
+            _stage.showDiffMarks = !_stage.showDiffMarks;
+            Say?.Invoke(_stage.showDiffMarks ? "틀린 곳 표시 켬" : "틀린 곳 표시 끔");
         }
 
         public void Cue(int n)

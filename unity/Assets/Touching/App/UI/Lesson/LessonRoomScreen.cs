@@ -68,7 +68,7 @@ namespace Touching.App.UI
         Button _viewPeer;
         Button _cpOpen, _recBtn, _makeGen, _makeGo;
         Label _recText, _recChip, _recTime, _countNum, _savedName, _makeHint;
-        VisualElement _recPill, _countRing, _cpPop, _savedCard, _recDot, _legendPeerDot;
+        VisualElement _recPill, _countRing, _cpPop, _savedCard, _recDot, _legendPeerDot, _legendDiffDot, _legendDiff;
         ScrollView _cpList;
         readonly Label[] _makeBoxes = new Label[6];
         string _madeCode = "", _cpKey = "";
@@ -142,6 +142,7 @@ namespace Touching.App.UI
             _cpPop = _root.Q("cp-pop"); _cpList = _root.Q<ScrollView>("cp-list");
             _savedCard = _root.Q("saved-card"); _savedName = _root.Q<Label>("saved-name");
             _legendPeerDot = _root.Q("legend-peer-dot");
+            _legendDiffDot = _root.Q("legend-diff-dot"); _legendDiff = _root.Q("legend-diff-text");
             _makeGen = _root.Q<Button>("make-gen"); _makeGo = _root.Q<Button>("make-go"); _makeHint = _root.Q<Label>("make-hint");
             for (int i = 0; i < 6; i++) _makeBoxes[i] = _root.Q<Label>("make-d" + (i + 1));
             _makeGo?.SetEnabled(false);
@@ -1126,7 +1127,9 @@ namespace Touching.App.UI
             if (_stageStatus != null)
             {
                 bool peer = take || (Connected && link.PeerCount > 0);
-                _stageStatus.EnableInClassList("status--none", !diffOn || !peer);
+                _stageStatus.EnableInClassList("status--none", !diffOn || !peer || !stage.showDiffMarks);
+                if (_legendDiff != null) _legendDiff.style.display = stage.showDiffMarks ? DisplayStyle.Flex : DisplayStyle.None;
+                if (_legendDiffDot != null) _legendDiffDot.style.display = stage.showDiffMarks ? DisplayStyle.Flex : DisplayStyle.None;
                 _stageStatus.EnableInClassList("status--bad", r.DiffCount > 0);
                 _stageStatus.EnableInClassList("status--good", r.DiffCount == 0);
                 _stageStatus.text = r.DiffCount > 0 ? $"다른 곳 {r.DiffCount}곳" : "잘 맞아요";
@@ -1156,7 +1159,7 @@ namespace Touching.App.UI
                     ? (r.AttemptDone ? r.FrequentLine(r.Viewing.Number) + " · 재생(Space) = 다음 시도"
                        : r.InPreRoll && r.Playing ? "곧 시작해요…"
                        : _teacher ? (r.Playing ? "멈추면(Space) 양쪽 화면이 같은 순간에 멈춰요 · 뒤(B) · 옆(S)으로 돌려 보여 주세요" : "멈춘 자세에 수강생이 몸을 맞춰 봐요 · 재생(Space) = 이어서")
-                                  : (r.Playing ? "강사 녹화(핑크)를 따라 춰요 · 빨간 곳이 강사와 다른 곳" : "멈춘 강사 자세에 내 몸을 맞춰 보세요"))
+                                  : (r.Playing ? "강사 녹화(핑크)를 따라 춰요" + (stage.showDiffMarks ? " · 빨간 곳이 강사와 다른 곳" : "") : "멈춘 강사 자세에 내 몸을 맞춰 보세요"))
                     : take && r.Review ? "복습 · 강사 시범과 그때의 내 동작을 다시 봐요"
                     : take
                     ? (_teacher ? (r.Playing ? "멈추면(Space) 관절을 잡고 끌어서 자세를 잡아 줄 수 있어요" : stage.PinDragging ? "놓으면 핀으로 남아요" : "수강생 팔꿈치 · 손목 · 무릎 · 발목을 잡고 끌어 보세요 → 핀으로 남아요")

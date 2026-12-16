@@ -228,7 +228,7 @@
                     <ui:VisualElement class="stage-legend" picking-mode="Ignore">
                         <ui:VisualElement name="legend-peer-dot" class="dot dot--gray" /><ui:Label name="legend-peer-text" text="강사" />
                         <ui:VisualElement name="legend-me" class="dot dot--lime" /><ui:Label name="legend-me-text" text="나" />
-                        <ui:VisualElement class="dot dot--red" /><ui:Label text="다른 곳" />
+                        <ui:VisualElement name="legend-diff-dot" class="dot dot--red" /><ui:Label name="legend-diff-text" text="다른 곳" />
                     </ui:VisualElement>
                     <ui:Label name="stage-status" text="" class="stage-status status--none" picking-mode="Ignore" />
                     <ui:Label name="stage-badge" text="" class="stage-badge" picking-mode="Ignore" />

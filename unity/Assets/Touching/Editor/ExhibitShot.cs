@@ -54,6 +54,7 @@ namespace Touching.EditorTools
             if (b == null) { Debug.LogError(Tag + "단추 없음 " + name); return; }
             using (var e = NavigationSubmitEvent.GetPooled()) { e.target = b; b.SendEvent(e); }
         }
+        static void Alt5(bool down) => UnityEngine.InputSystem.InputSystem.QueueStateEvent(UnityEngine.InputSystem.Keyboard.current, down ? new UnityEngine.InputSystem.LowLevel.KeyboardState(UnityEngine.InputSystem.Key.LeftAlt, UnityEngine.InputSystem.Key.Digit5) : new UnityEngine.InputSystem.LowLevel.KeyboardState());
         static void Key(int n) => Object.FindFirstObjectByType<ExhibitKeys>().Cue(n);
         static void Check(string what, bool ok) { if (!ok) fails++; Debug.Log($"{Tag}{(ok ? "○" : "✕")} {what}"); }
         static void Next() { step++; t0 = EditorApplication.timeSinceStartup; }
@@ -97,8 +98,10 @@ namespace Touching.EditorTools
                 case 20: if (t < 5) return;
                     stage.JointPosition(false, Object.FindFirstObjectByType<ExhibitKeys>().LastJoint, out Vector3 jw); Vector3 vp = stage.viewCamera.WorldToViewportPoint(jw);
                     Check($"짚은 관절이 화면 안 ({vp.x:0.00}, {vp.y:0.00})", vp.z > 0 && vp.x > .1f && vp.x < .9f && vp.y > .1f && vp.y < .9f); Shot("exh_10_point"); Check($"3-3 짚기: 관절 {Object.FindFirstObjectByType<ExhibitKeys>().LastJoint} · 가장 다른 뼈 {(R.WorstLimb() >= 0 ? LessonRecord.BoneNames[R.WorstLimb()] : "없음")} · 확대 {stage.Orbit.DistanceRatio:0.00}", stage.Orbit.DistanceRatio < 0.6f && R.WorstLimb() >= 0); Key(3); Next(); break;
-                case 21: if (t < 6) return; Shot("exh_11_slow"); Check($"0.5배는 5초부터 (지금 {R.Position:F1}초)", R.Position > 5f && R.Position < 9.5f); Check($"3-4 0.5배 · 시도 {R.Attempt}", R.Playing && Mathf.Abs(R.Speed - .5f) < .01f && R.Attempt == 2 && Mathf.Abs(stage.Orbit.YawFromStart) < 2); Key(3); Next(); break;
-                case 22: if (t < 28.5) return; Check($"3-5 1배로 끝까지 · 시도 {R.Attempt}", R.AttemptDone && R.Attempt == 3 && Mathf.Abs(R.Speed - 1f) < .01f); Shot("exh_12_end"); Key(3); Next(); break;
+                case 21: if (t < 6) return; Shot("exh_11_slow"); Check($"0.5배는 5초부터 (지금 {R.Position:F1}초)", R.Position > 5f && R.Position < 9.5f); Check($"3-4 0.5배 · 시도 {R.Attempt}", R.Playing && Mathf.Abs(R.Speed - .5f) < .01f && R.Attempt == 2 && Mathf.Abs(stage.Orbit.YawFromStart) < 2); Debug.Log($"{Tag}막대 {stage.DiffBarsShown}개"); Alt5(true); step = 210; t0 = EditorApplication.timeSinceStartup; break;
+                case 210: if (t < .3) return; Alt5(false); if (t < 1.2) return; Check($"Alt+5 = 표시 끔 (막대 {stage.DiffBarsShown}개 · 다른 곳 {R.DiffCount}곳은 계속 셈)", !stage.showDiffMarks && stage.DiffBarsShown == 0); Shot("exh_11_marks_off"); Key(3); step = 22; t0 = EditorApplication.timeSinceStartup; break;
+                case 22: if (t < 28.5) return; Check($"끝난 뒤 분홍 표시도 꺼짐 (막대 {stage.DiffBarsShown}개)", R.ShowHeat && stage.DiffBarsShown == 0); Alt5(true); step = 220; t0 = EditorApplication.timeSinceStartup; break;
+                case 220: if (t < .3) return; Alt5(false); if (t < 1.2) return; Check($"Alt+5 다시 = 표시 켬 (막대 {stage.DiffBarsShown}개)", stage.showDiffMarks && stage.DiffBarsShown > 0); Check($"3-5 1배로 끝까지 · 시도 {R.Attempt}", R.AttemptDone && R.Attempt == 3 && Mathf.Abs(R.Speed - 1f) < .01f); Shot("exh_12_end"); Key(3); step = 23; t0 = EditorApplication.timeSinceStartup; break;
                 case 23: if (t < 3.5) return; Check($"끝난 뒤 3 = 다시 돌리기 (자리 {R.Position:0.0}초)", !R.Playing && R.Position < R.LoopTo - 5 && Mathf.Abs(stage.Orbit.YawFromStart) > 80); Key(4); Next(); break;
                 case 24: if (t < 2) return; Check("4 = 실시간", !R.IsViewing); Shot("exh_13_live"); Next(); break;
                 case 25: if (t < .5) return; Check("임시 기록 있음", Directory.Exists(Touching.App.Server.ExhibitMode.TempLesson)); Click("leave"); Click("back"); Next(); break;

@@ -1232,6 +1232,8 @@ namespace Touching.View
         [Header("수강생 몸 표시")]
         public Color diffColor = new Color32(0xFF, 0x3B, 0x3B, 0xFF);
         public float diffRadius = 0.04f;
+        /// <summary>다른 곳(빨강) · 자주 틀린 곳(분홍) 막대를 그릴까. 꺼도 계산 · 교정 횟수는 그대로 센다 (전시 모드 Option/Alt+5, 12/17)</summary>
+        [System.NonSerialized] public bool showDiffMarks = true;
         [Tooltip("빨간 막대를 카메라 쪽으로 당기는 거리(m): 팔 · 다리 / 몸통. 불투명한 내 캐릭터 안에 묻히지 않고 겉에 보이게 (12/4 수강생 화면에서 막대가 몸 속에 숨어 끝만 보였다)")]
         public float diffLiftLimb = 0.07f, diffLiftTorso = 0.17f;
         public Color beforeColor = new Color(1f, 1f, 1f, 1f);
@@ -1256,9 +1258,9 @@ namespace Touching.View
             if (record != null)
             {
                 bool sp = record.teacher;                                    // 수강생 캐릭터가 상대 것인가
-                bool visible = !sp || peerShown;
+                bool visible = !sp || peerShown, marks = visible && showDiffMarks;
                 ushort diff = record.ShowHeat ? (ushort)0 : record.DiffMask;
-                if (visible && record.ShowHeat)
+                if (marks && record.ShowHeat)
                     for (int k = 0; k < PoseCompare.Bones; k++)
                     {
                         float h = record.Heat(k);
@@ -1267,7 +1269,7 @@ namespace Touching.View
                         float lift = IsTorsoBone(k) ? diffLiftTorso : diffLiftLimb;
                         Bar(TowardCamera(a, lift), TowardCamera(b, lift), diffRadius, Color.Lerp(heatLight, diffColor, Mathf.InverseLerp(record.missRateMin, 0.6f, h)));
                     }
-                if (visible && diff != 0)
+                if (marks && diff != 0)
                     for (int k = 0; k < PoseCompare.Bones; k++)
                         if ((diff & (1 << k)) != 0 && JointPosition(sp, PoseCompare.BoneA[k], out Vector3 a) && JointPosition(sp, PoseCompare.BoneB[k], out Vector3 b))
                         {
