@@ -48,7 +48,9 @@ namespace Touching.View
             if (r.Viewing.Number != number || slots == null || slots[0].width != width || slots[0].height != Height(src)) Reset(r.Viewing.Number, src);
             int k = Mathf.Clamp(Mathf.FloorToInt(r.Position / r.Viewing.Length * count), 0, count - 1);
             if (shotAt[k] >= 0f && Time.unscaledTime - shotAt[k] < refreshSec) return;
+            var was = RenderTexture.active;
             Graphics.Blit(src, slots[k]);
+            RenderTexture.active = was;
             shotAt[k] = Time.unscaledTime;
         }
 
@@ -71,6 +73,7 @@ namespace Touching.View
         void Free()
         {
             if (slots == null) return;
+            RenderTexture.active = null;   // Blit이 마지막 그림을 쓰는 중으로 남겨 둔다 → 그대로 지우면 경고가 난다
             foreach (var s in slots) if (s != null) { s.Release(); Destroy(s); }
             slots = null; shotAt = null;
         }

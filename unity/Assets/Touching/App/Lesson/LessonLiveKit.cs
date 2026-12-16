@@ -21,6 +21,7 @@ using Touching.Core;
 using Touching.Remote;
 using Touching.View;
 using UnityEngine;
+using UnityEngine.Rendering;
 using Touching.Sources;
 using RoomOptions = LiveKit.RoomOptions;
 
@@ -39,6 +40,9 @@ namespace Touching.App.Lesson
 
         [Header("내 장치")]
         public bool publishCamera = true;
+        /// <summary>내 영상을 방에 올리지 않고 내 화면에만 보여 준다 (전시 모드: 가상 강사는 영상을 안 본다 → 그래픽카드에서 읽어 오는 일을 아예 안 한다, 12/17)</summary>
+        [NonSerialized] public bool localVideoOnly;
+        bool _localCam;
         [Tooltip("정면 영상이 없을 때 직접 열 웹캠 이름 (일부만 맞아도 됨). 비우면 동작 인식용 웹캠(Kiyo 등)을 뺀 첫 웹캠 (#218)")]
         public string cameraDevice = "";
         [Tooltip("두 노트북이 가까이 있으면 끈다 (하울링)")]
@@ -92,7 +96,7 @@ namespace Touching.App.Lesson
             }
         }
         /// <summary>내 웹캠 (안 켜졌으면 null)</summary>
-        public Texture LocalVideo => _frontSource != null && FrontVideo.Instance != null && FrontVideo.Instance.Texture != null ? FrontVideo.Instance.Texture
+        public Texture LocalVideo => (_frontSource != null || _localCam) && FrontVideo.Instance != null && FrontVideo.Instance.Texture != null ? FrontVideo.Instance.Texture
                                    : _webCam != null && _webCam.isPlaying ? _webCam : null;
         /// <summary>상대 영상 (아직 없으면 null)</summary>
         public Texture RemoteVideo
@@ -103,16 +107,17 @@ namespace Touching.App.Lesson
         // ───── 방 안에서 마이크 · 영상 켜고 끄기 (12/4 레슨 룸 단추). 끄고 들어왔어도 방 안에서 켜면 그때 올린다 ─────
         /// <summary>마이크를 방에 올렸나 (들어올 때 켜져 있었나)</summary>
         public bool HasMic => _micTrack != null;
-        public bool HasCam => _camTrack != null;
+        public bool HasCam => _camTrack != null || _localCam;
         /// <summary>내 마이크 · 영상이 지금 상대에게 가는 중인가</summary>
         public bool MicOn => _micTrack != null && !_micMuted;
-        public bool CamOn => _camTrack != null && !_camMuted;
+        public bool CamOn => HasCam && !_camMuted;
         bool _micMuted, _camMuted, _camPublishing, _micPublishing;
 
         /// <summary>영상 올리기는 한 번에 하나만: 방에 들어올 때와 카메라 단추가 겹쳐도 두 번 올리지 않는다</summary>
         IEnumerator PublishCameraOnce()
         {
             if (_camPublishing || _camTrack != null) yield break;
+            if (localVideoOnly) { FrontVideo.Ensure(); _localCam = true; _camMuted = false; yield break; }
             _camPublishing = true;
             yield return Application.RequestUserAuthorization(UserAuthorization.WebCam);
             if (Application.HasUserAuthorization(UserAuthorization.WebCam)) yield return PublishCamera();
@@ -143,6 +148,7 @@ namespace Touching.App.Lesson
         public void SetCamOn(bool on)
         {
             // 영상 없이 들어온 방(설정이 '끔'이었음)에서 켜면 그때 올린다
+            if (_localCam) { _camMuted = !on; return; }
             if (_camTrack == null)
             {
                 if (on && _connected && !_camPublishing) StartCoroutine(PublishCameraOnce());
@@ -517,6 +523,16 @@ namespace Touching.App.Lesson
         /// <summary>내 영상을 비운다 (나갈 때 · 올리기에 실패했을 때 → 카메라 단추로 다시 올릴 수 있다)</summary>
         void DropCamera()
         {
+            _localCam = false;
+            if (_camSource != null || _frontSource != null)
+            {
+                // LiveKit의 영상 올리기는 그래픽카드가 그림을 읽어 오는 중인 메모리를 기다리지 않고 지운다 (TextureVideoSource.Dispose)
+                // → 방을 나갈 때 빌드한 앱이 통째로 꺼졌다 (12/17 전시 PC, 에디터에서는 "NativeArray … undisposable" 오류로만 보임).
+                // 다 읽을 때까지 기다린 뒤에 지운다 (몇 ms)
+                _camSource?.Stop(); _frontSource?.Stop();
+                RenderTexture.active = null;
+                AsyncGPUReadback.WaitAllRequests();
+            }
             if (_camSource != null) { _camSource.Stop(); _camSource.Dispose(); _camSource = null; }
             if (_frontSource != null) { _frontSource.Stop(); _frontSource.Dispose(); _frontSource = null; }
             if (_webCam != null) { _webCam.Stop(); _webCam = null; }

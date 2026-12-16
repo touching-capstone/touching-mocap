@@ -794,6 +794,7 @@ namespace Touching.View
         void Release()
         {
             if (texture == null) return;
+            if (RenderTexture.active == texture) RenderTexture.active = null;
             texture.Release();
             Destroy(texture);
             texture = null;

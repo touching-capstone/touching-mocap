@@ -521,6 +521,7 @@ namespace Touching.App.UI
             _joinedCode = data.code;
             _joinedAt = Time.unscaledTime;
             link.publishCamera = _cam;
+            link.localVideoOnly = ExhibitMode.On;
             link.publishMicrophone = _mic;
             link.sendPose = !(entry != null && entry.WithoutPhones);   // 폰 없이 = 내 3D는 보내지 않는다
             link.Join(data.serverUrl, data.token);
