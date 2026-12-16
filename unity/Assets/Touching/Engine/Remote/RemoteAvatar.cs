@@ -82,7 +82,7 @@ namespace Touching.Remote
             rt.clipJson = null;
             if (old != null)
             {
-                rt.source = old.source; rt.smoothing = old.smoothing; rt.rootMotion = old.rootMotion;
+                rt.source = old.source; rt.smoothing = old.smoothing; rt.rootMotion = old.rootMotion; rt.homeAtOrigin = old.homeAtOrigin; rt.homeRange = old.homeRange;
                 rt.groundFeet = old.groundFeet; rt.jump = old.jump; rt.mirror = old.mirror; rt.placeOffset = old.placeOffset;
                 rt.hands = old.hands; rt.forearmTwist = old.forearmTwist; rt.wristLimit = old.wristLimit;
                 rt.kneePlane = old.kneePlane; rt.kneeTwistLimit = old.kneeTwistLimit;

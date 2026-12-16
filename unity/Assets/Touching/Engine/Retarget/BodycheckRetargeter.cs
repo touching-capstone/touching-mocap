@@ -58,6 +58,10 @@ namespace Touching.Retarget
         [Range(0f, 0.95f)] public float smoothing = 0.4f;
         [Tooltip("사람이 좌우·앞뒤로 움직인 만큼 캐릭터도 이동")]
         public bool rootMotion = true;
+        [Tooltip("제자리 = 위치 맞추기의 가운데(데이터 원점). 끄면 처음 보인 자리가 제자리가 된다 (원점을 모르는 입력: 상대 · 녹화 · 영상 춤)")]
+        public bool homeAtOrigin = false;
+        [Tooltip("homeAtOrigin일 때 제자리에서 이만큼까지만 움직인다 (m). 노트북 앞까지 와도 화면 밖으로 나가지 않게")]
+        public float homeRange = 1.5f;
         [Tooltip("가장 낮은 발을 바닥에 붙인다")]
         public bool groundFeet = true;
         [Tooltip("두 발이 다 바닥에서 뜨면(점프) 캐릭터도 그만큼 뜬다. 끄면 언제나 바닥에 붙는다")]
@@ -96,6 +100,8 @@ namespace Touching.Retarget
         public float shoulderDead = 0.025f;
         [Tooltip("평소 어깨 높이(가장 내려간 높이)를 잊는 속도 (m/초). 느릴수록 오래 으쓱해도 유지되지만 자세가 바뀌면 늦게 맞춘다")]
         public float shoulderForget = 0.005f;
+        /// <summary>데모 영상 다시 그리기용 (ShoulderRender, 12/16): 쇄골을 늘 이만큼 내림 · 팔을 내렸을 때 더 내림 (도). 앱은 0 = 그대로</summary>
+        [System.NonSerialized] public float shoulderDrop, shoulderRhythm;
         [Tooltip("보기용: 머리 ↔ 어깨 거리가 평소보다 준 만큼 (cm, + = 올림). 0 근처에서 안 움직이면 데이터에 신호가 없는 것")]
         [SerializeField] float shrugLeftCm, shrugRightCm;
 
@@ -375,7 +381,7 @@ namespace Touching.Retarget
                 root0 = target[ROOT];
                 hasFloor = false;
             }
-            else if ((target[ROOT] - lastRoot).sqrMagnitude > JumpSqr)
+            else if (!homeAtOrigin && (target[ROOT] - lastRoot).sqrMagnitude > JumpSqr)
             {
                 // 입력이 바뀌었다(가짜 동작 → 영상 춤 → 폰 3대, 상대가 입력을 바꿈 등): 좌표 원점이 달라 캐릭터가 멀리 튄다 → 지금 자리에서 이어 간다
                 root0 += target[ROOT] - lastRoot;
@@ -550,10 +556,10 @@ namespace Touching.Retarget
 
             Chain(neck, dChest, p[CHEAD] - p[CSH]);
 
-            Quaternion d = Chain(lUA, Clavicle(lClav, dChest, p, p[LSH], -1f), p[LEL] - p[LSH]);
+            Quaternion d = Chain(lUA, Clavicle(lClav, dChest, p, p[LSH], -1f, p[LEL] - p[LSH]), p[LEL] - p[LSH]);
             d = Chain(lLA, d, p[LWR] - p[LEL]);
             ApplyHand(lHandRig, lLA, d, withHands, 0);
-            d = Chain(rUA, Clavicle(rClav, dChest, p, p[RSH], 1f), p[REL] - p[RSH]);
+            d = Chain(rUA, Clavicle(rClav, dChest, p, p[RSH], 1f, p[REL] - p[RSH]), p[REL] - p[RSH]);
             d = Chain(rLA, d, p[RWR] - p[REL]);
             ApplyHand(rHandRig, rLA, d, withHands, 1);
 
@@ -568,7 +574,9 @@ namespace Touching.Retarget
             Vector3 pos = restHipsPos + new Vector3(placeOffset.x, 0f, placeOffset.z);
             if (rootMotion)
             {
-                Vector3 m = (p[ROOT] - root0) * (rigLegLen / dataLegLen);
+                // 12/16: 방에 들어갈 때 노트북 앞에 서 있으면 거기가 제자리가 되어, 뒤로 가면 캐릭터가 2m 넘게 멀어졌다 → 폰 3D는 맞춘 가운데가 늘 제자리
+                Vector3 m = (p[ROOT] - (homeAtOrigin && live ? Vector3.zero : root0)) * (rigLegLen / dataLegLen);
+                if (homeAtOrigin && live) { m.x = Mathf.Clamp(m.x, -homeRange, homeRange); m.z = Mathf.Clamp(m.z, -homeRange, homeRange); }
                 pos.x += m.x;
                 pos.z += m.z;
             }
@@ -679,7 +687,7 @@ namespace Touching.Retarget
         // 줄어든 만큼(= 올린 높이)을 어깨 반폭으로 나눈 각도로 쇄골을 가슴 앞쪽 축 둘레로 올린다. 위팔은 그 위에서 데이터 방향.
         // (예전 방법 = 골반 ↔ 어깨 몸통 길이는 으쓱해도 거의 안 변해서 반응이 없었다)
         // side: 왼쪽 -1, 오른쪽 +1
-        Quaternion Clavicle(Seg c, Quaternion dChest, Vector3[] p, Vector3 sh, float side)
+        Quaternion Clavicle(Seg c, Quaternion dChest, Vector3[] p, Vector3 sh, float side, Vector3 arm)
         {
             float ang = 0f;
             Vector3 up = dChest * Vector3.up;
@@ -703,6 +711,8 @@ namespace Touching.Retarget
                 if (shoulderGain > 0f) ang = Mathf.Clamp(Mathf.Atan2(eff, half) * Mathf.Rad2Deg * shoulderGain, -shoulderDownMax, shoulderUpMax);
             }
             if (c == null || c.bone == null) return dChest;
+            if (shoulderDrop != 0f || shoulderRhythm != 0f)   // 팔을 옆으로 들면(90°) 쉬는 자세 그대로, 내릴수록 쇄골도 내려간다
+                ang -= shoulderDrop + shoulderRhythm * (1f - Mathf.Clamp01(Vector3.Angle(arm, -up) / 90f));
             Vector3 axis = Vector3.Cross(dChest * c.restDir, up);
             Quaternion d = axis.sqrMagnitude > 1e-8f ? Quaternion.AngleAxis(ang, axis.normalized) * dChest : dChest;
             c.bone.rotation = d * c.restRot;

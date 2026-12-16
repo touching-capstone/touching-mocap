@@ -290,9 +290,9 @@ namespace Touching.Triangulate
 
         static string Resolve(string p) => Path.IsPathRooted(p) ? p : Path.GetFullPath(Path.Combine(Root(), p));
 
-        static string NewestCamerasFile()
+        internal static string NewestCamerasFile()
         {
-            string dir = Path.Combine(Root(), "data");
+            string dir = Path.Combine(Root(), Application.isEditor ? "data" : "recordings");   // 빌드한 앱은 녹화 · 보정이 앱 데이터 폴더의 recordings/에 남는다
             if (!Directory.Exists(dir)) return "";
             string best = "";
             System.DateTime bestTime = System.DateTime.MinValue;

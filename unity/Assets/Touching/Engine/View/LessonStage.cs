@@ -107,7 +107,7 @@ namespace Touching.View
             CharacterIndex = i; PeerCharacterIndex = i;
             myHips = Hips(myAvatar); peerHips = Hips(peerAvatar);
             myBones = Bones(myAvatar); peerBones = Bones(peerAvatar);
-            myRenderers = Renderers(myAvatar); peerRenderers = Renderers(peerAvatar); myShown = true;
+            myRenderers = Renderers(myAvatar); peerRenderers = Renderers(peerAvatar); myShown = true; KeepPeerOriginal();   // 캐릭터가 바뀌면 원래 재질도 새로 (12/14: 예전 것을 쓰다 칸 수가 달라 멈춤)
             ApplyColors();
             bool show = peerShown; peerShown = !show; ShowPeer(show);
             SetView(view);
@@ -127,7 +127,7 @@ namespace Touching.View
             if (okPeer && peerAvatar != null) { peerAvatar.SetCharacter(characters[peer]); PeerCharacterIndex = peer; }
             myHips = Hips(myAvatar); peerHips = Hips(peerAvatar);
             myBones = Bones(myAvatar); peerBones = Bones(peerAvatar);
-            myRenderers = Renderers(myAvatar); peerRenderers = Renderers(peerAvatar); myShown = true;
+            myRenderers = Renderers(myAvatar); peerRenderers = Renderers(peerAvatar); myShown = true; if (okPeer) KeepPeerOriginal();   // 상대 캐릭터가 바뀌면 원래 재질도 새로 (12/14: 예전 것을 쓰다 칸 수가 달라 멈춤)
             ApplyColors();
             bool show = peerShown; peerShown = !show; ShowPeer(show);
             SetView(view);
@@ -154,6 +154,8 @@ namespace Touching.View
 
         /// <summary>3D 칸 그림</summary>
         public RenderTexture Texture => texture;
+        /// <summary>체크포인트 재생 막대의 미리보기 그림 (12/14). 처음 부를 때 붙는다</summary>
+        public CheckpointThumbs Thumbs { get { var t = GetComponent<CheckpointThumbs>(); return t != null ? t : gameObject.AddComponent<CheckpointThumbs>(); } }
         public OrbitView Orbit => orbit;
         public Source Current => current;
         /// <summary>상대 캐릭터가 지금 보이는가 (자세가 오고 있고, 내 동작만 보기가 아님)</summary>
@@ -561,6 +563,12 @@ namespace Touching.View
         [Header("레슨 신호")]
         [Tooltip("상태가 안 바뀌어도 이 시간(초)마다 다시 보낸다 (잃어버린 신호 · 늦게 들어온 상대 맞추기)")]
         public float signalRepeatSec = 0.5f;
+        [Tooltip("강사: 내가 돌리고 확대한 시점을 신호에 싣는다 (12/14 안무가 피드백, 레슨 신호 Version 4)")]
+        public bool syncView = true;
+        [Tooltip("수강생: 강사가 시점을 바꾸면 내 화면도 따라간다 (그 사이에 내가 돌린 것은 강사가 다시 바꿀 때까지 그대로)")]
+        public bool followView = true;
+        [Tooltip("시점만 바뀔 때 보내는 가장 짧은 간격 (초). 끄는 동안 매 프레임 보내지 않게")]
+        public float viewSendSec = 0.05f;
 
         /// <summary>
         /// 보낼 신호가 있으면 채우고 true. 매 프레임 불러도 된다: 상태가 바뀌었을 때 바로, 그 밖에는 signalRepeatSec마다 true.
@@ -581,8 +589,18 @@ namespace Touching.View
             scratch.LoopFrom = view ? record.LoopFrom : 0f;
             scratch.LoopTo = view && record.LoopTo < record.Viewing.Length - 0.001f ? record.LoopTo : 0f;
             if (view) { scratch.Review = false; scratch.Playing = record.Playing; scratch.Speed = record.Speed; scratch.Behind = 0f; }
-            bool changed = !sentOnce || !scratch.SameState(lastSent);
-            if (!changed && Time.unscaledTime - lastSentAt < signalRepeatSec) return false;
+            // 시점 (Version 4): 강사가 돌리고 확대한 3D 보기
+            scratch.HasView = syncView && orbit != null;
+            if (scratch.HasView)
+            {
+                scratch.ViewMirror = myAvatar != null && myAvatar.mirror;
+                scratch.ViewYaw = orbit.YawFromStart; scratch.ViewPitch = orbit.Pitch; scratch.ViewDist = orbit.DistanceRatio;
+                Vector3 pan = orbit.Pan; scratch.PanX = pan.x; scratch.PanY = pan.y; scratch.PanZ = pan.z;
+            }
+            float since = Time.unscaledTime - lastSentAt;
+            bool changed = !sentOnce || !scratch.SameLesson(lastSent);
+            bool viewMoved = sentOnce && !scratch.SameView(lastSent) && since >= viewSendSec;
+            if (!changed && !viewMoved && since < signalRepeatSec) return false;
             scratch.Seq = ++signalSeq;
             lastSent.CopyFrom(scratch);
             lastSentAt = Time.unscaledTime; sentOnce = true;
@@ -613,7 +631,23 @@ namespace Touching.View
 
             if (s.Pointing) Point(!s.PointAtReceiver, s.PointJoint);   // 보낸 사람의 "받는 사람 캐릭터" = 내 캐릭터
             else ClearPoint();
+            if (s.HasView && followView) ApplyView(s);
         }
+
+        // 강사가 시점을 바꿨을 때만 따라간다 → 그 사이 수강생이 스스로 돌려 보는 것은 막지 않는다
+        void ApplyView(LessonSignal s)
+        {
+            if (gotView && s.SameView(lastView)) return;
+            gotView = true; lastView.CopyFrom(s);
+            bool flip = s.ViewMirror != (myAvatar != null && myAvatar.mirror);   // 거울 모드가 서로 다르면 좌우가 반대
+            float yaw = flip ? -s.ViewYaw : s.ViewYaw;
+            var pan = new Vector3(flip ? -s.PanX : s.PanX, s.PanY, s.PanZ);
+            if (orbit != null) orbit.SetView(yaw, s.ViewPitch, s.ViewDist, pan);
+            if (split && peerOrbit != null) peerOrbit.SetView(yaw, s.ViewPitch, s.ViewDist, pan);
+        }
+
+        bool gotView;
+        readonly LessonSignal lastView = new LessonSignal();
 
         // 강사가 체크포인트를 시작 · 정지하면 나도 같은 번호로 남기고, 강사가 보는 체크포인트와 자리를 따라간다
         void ApplyCheckpointSignal(LessonSignal s)
@@ -654,6 +688,10 @@ namespace Touching.View
         PhoneMocap mocap;
         DanceClipPlayer dance;
         Source current = Source.None;
+        /// <summary>지금 내 캐릭터를 움직이는 것</summary>
+        public Source CurrentSource => current;
+        /// <summary>비어 있지 않으면 3D 칸 상태 문구를 이것으로 (촬영용 가짜 강사 FilmTeacher가 쓴다). 3·2·1 · 녹화 중 문구는 그대로</summary>
+        [System.NonSerialized] public string statusOverride;
         Transform myHips, peerHips;
         Renderer[] myRenderers, peerRenderers;
         MaterialPropertyBlock block;
@@ -914,6 +952,12 @@ namespace Touching.View
             }
         }
 
+        // 폰 3대 3D만 원점이 "위치 맞추기의 가운데"다 → 그때만 원점을 제자리로 (12/16)
+        void HomeAtOrigin(bool on)
+        {
+            if (myAvatar != null && myAvatar.character != null) myAvatar.character.homeAtOrigin = on;
+        }
+
         void RecenterMine()
         {
             if (myAvatar != null && myAvatar.character != null) myAvatar.character.Recenter();
@@ -928,6 +972,12 @@ namespace Touching.View
         }
 
         Material[][] peerOriginal;
+        void KeepPeerOriginal()
+        {
+            if (peerOriginal == null || peerRenderers == null) return;   // 아직 한 번도 안 바꿨으면 그대로
+            peerOriginal = new Material[peerRenderers.Length][];
+            for (int i = 0; i < peerRenderers.Length; i++) peerOriginal[i] = peerRenderers[i] != null ? peerRenderers[i].sharedMaterials : null;
+        }
         [Tooltip("상대 캐릭터를 겹쳐 보기에서만 반투명으로 (나란히 · 상대만 보기는 불투명). 12/11 안무가: 투명하면 앞인지 뒤인지 안 보인다")]
         public bool ghostOnlyInOverlay = true;
 
@@ -939,7 +989,7 @@ namespace Touching.View
             var other = teacher ? studentColor : teacherColor;
             bool ghost = !ghostOnlyInOverlay || view == View.Overlay;
             if (peerOriginal != null)
-                for (int i = 0; i < peerRenderers.Length; i++) if (peerRenderers[i] != null) peerRenderers[i].sharedMaterials = peerOriginal[i];
+                for (int i = 0; i < peerRenderers.Length && i < peerOriginal.Length; i++) if (peerRenderers[i] != null && peerOriginal[i] != null) peerRenderers[i].sharedMaterials = peerOriginal[i];
             Paint(peerRenderers, roleColors ? new Color(other.r, other.g, other.b, ghost ? peerAlpha : 1f) : peerColor, ghost ? ghostMaterial : null);
         }
 
@@ -1064,6 +1114,7 @@ namespace Touching.View
             }
             mocap.target = myAvatar;
             mocap.enabled = true;
+            HomeAtOrigin(true);
             RecenterMine();
             current = Source.Mocap;
         }
@@ -1081,6 +1132,7 @@ namespace Touching.View
             dance.clipFile = string.IsNullOrEmpty(file) ? danceFile : file;
             dance.showOnScreen = false;          // 표시는 화면(C)이 status로 한다
             go.SetActive(true);
+            HomeAtOrigin(false);
             RecenterMine();
             current = Source.Dance;
         }
@@ -1090,6 +1142,7 @@ namespace Touching.View
         {
             if (mocap != null) mocap.enabled = false;
             StopDance();
+            HomeAtOrigin(false);
             current = Source.None;
         }
 
@@ -1101,6 +1154,7 @@ namespace Touching.View
 
         void Update()
         {
+            if (record != null && record.IsViewing && GetComponent<CheckpointThumbs>() == null) gameObject.AddComponent<CheckpointThumbs>();   // 처음 보는 바퀴부터 미리보기 그림을 남긴다
             // 돌려 보는 중에는 상대가 끊겨도 기록에 있는 자세를 계속 보여 준다
             ShowPeer(view != View.MineOnly && peerAvatar != null && (peerAvatar.IsConnected || peerAvatar.IsRecorded || (!peerAvatar.IsLive && peerAvatar.HistorySeconds > 0f)));
             ShowMine(view != View.PeerOnly || !peerShown);   // 상대가 없으면 나라도 보인다
@@ -1135,6 +1189,7 @@ namespace Touching.View
             else if (current == Source.Dance && dance != null)
                 statusDetail = status = dance.IsLoaded ? "영상에서 뽑은 춤 (카메라 1대 추정)" : dance.status;
             else statusDetail = status = "대기";
+            if (!string.IsNullOrEmpty(statusOverride)) statusDetail = status = statusOverride;
             // 수업 중 3·2·1 · 녹화 중은 상태 칸에도 보인다 (화면이 status를 보여 주는 곳)
             if (record != null && (record.IsCountingDown || record.IsMarking)) status = LessonLine;
         }

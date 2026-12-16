@@ -353,7 +353,7 @@
                     <ui:Label text="음악" class="bold" />
                     <ui:Label name="music-name" text="음악 없음" class="muted small pop__label" />
                     <ui:VisualElement class="row-between pop__row"><ui:Label text="소리" /><ui:Button name="music-mute" class="sw"><ui:VisualElement class="sw__knob" /></ui:Button></ui:VisualElement>
-                    <ui:Button name="music-next" text="다음 곡" class="chip-btn" />
+                    <ui:VisualElement class="row-between pop__row"><ui:Button name="music-add" text="곡 넣기" class="chip-btn" /><ui:Button name="music-next" text="다음 곡" class="chip-btn" /></ui:VisualElement>
                 </ui:VisualElement>
 
                 <!-- 채팅 (통화 메뉴의 채팅). 방 안의 두 사람만, 저장하지 않는다 -->
