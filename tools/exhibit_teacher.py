@@ -387,6 +387,8 @@ class Teacher:
                 self.look(0, self.base, 1.0, sec=1.5)
                 self.pos, self.attempt, self.playing = -1.0, self.attempt + 1, True
                 self.speed = 0.5 if self.step == 4 else 1.0
+                if self.step == 4:               # 느리게는 처음의 서 있는 부분을 건너뛰고 춤 5초부터 (12/17 현수)
+                    self.pos = min(5.0, self.len * 0.3)
                 return True, "천천히 다시 해 봐요 · 0.5배" if self.step == 4 else "원래 빠르기로 다시 · 1배"
             if n == 4:
                 self.leave()

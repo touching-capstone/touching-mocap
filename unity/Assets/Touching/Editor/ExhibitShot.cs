@@ -97,7 +97,7 @@ namespace Touching.EditorTools
                 case 20: if (t < 5) return;
                     stage.JointPosition(false, Object.FindFirstObjectByType<ExhibitKeys>().LastJoint, out Vector3 jw); Vector3 vp = stage.viewCamera.WorldToViewportPoint(jw);
                     Check($"짚은 관절이 화면 안 ({vp.x:0.00}, {vp.y:0.00})", vp.z > 0 && vp.x > .1f && vp.x < .9f && vp.y > .1f && vp.y < .9f); Shot("exh_10_point"); Check($"3-3 짚기: 관절 {Object.FindFirstObjectByType<ExhibitKeys>().LastJoint} · 가장 다른 뼈 {(R.WorstLimb() >= 0 ? LessonRecord.BoneNames[R.WorstLimb()] : "없음")} · 확대 {stage.Orbit.DistanceRatio:0.00}", stage.Orbit.DistanceRatio < 0.6f && R.WorstLimb() >= 0); Key(3); Next(); break;
-                case 21: if (t < 6) return; Shot("exh_11_slow"); Check($"3-4 0.5배 · 시도 {R.Attempt}", R.Playing && Mathf.Abs(R.Speed - .5f) < .01f && R.Attempt == 2 && Mathf.Abs(stage.Orbit.YawFromStart) < 2); Key(3); Next(); break;
+                case 21: if (t < 6) return; Shot("exh_11_slow"); Check($"0.5배는 5초부터 (지금 {R.Position:F1}초)", R.Position > 5f && R.Position < 9.5f); Check($"3-4 0.5배 · 시도 {R.Attempt}", R.Playing && Mathf.Abs(R.Speed - .5f) < .01f && R.Attempt == 2 && Mathf.Abs(stage.Orbit.YawFromStart) < 2); Key(3); Next(); break;
                 case 22: if (t < 28.5) return; Check($"3-5 1배로 끝까지 · 시도 {R.Attempt}", R.AttemptDone && R.Attempt == 3 && Mathf.Abs(R.Speed - 1f) < .01f); Shot("exh_12_end"); Key(3); Next(); break;
                 case 23: if (t < 3.5) return; Check($"끝난 뒤 3 = 다시 돌리기 (자리 {R.Position:0.0}초)", !R.Playing && R.Position < R.LoopTo - 5 && Mathf.Abs(stage.Orbit.YawFromStart) > 80); Key(4); Next(); break;
                 case 24: if (t < 2) return; Check("4 = 실시간", !R.IsViewing); Shot("exh_13_live"); Next(); break;

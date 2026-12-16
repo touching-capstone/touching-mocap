@@ -1156,7 +1156,7 @@ namespace Touching.App.UI
                     ? (r.AttemptDone ? r.FrequentLine(r.Viewing.Number) + " · 재생(Space) = 다음 시도"
                        : r.InPreRoll && r.Playing ? "곧 시작해요…"
                        : _teacher ? (r.Playing ? "멈추면(Space) 양쪽 화면이 같은 순간에 멈춰요 · 뒤(B) · 옆(S)으로 돌려 보여 주세요" : "멈춘 자세에 수강생이 몸을 맞춰 봐요 · 재생(Space) = 이어서")
-                                  : (r.Playing ? "강사 녹화(회색)를 따라 춰요 · 빨간 곳이 강사와 다른 곳" : "멈춘 강사 자세에 내 몸을 맞춰 보세요"))
+                                  : (r.Playing ? "강사 녹화(핑크)를 따라 춰요 · 빨간 곳이 강사와 다른 곳" : "멈춘 강사 자세에 내 몸을 맞춰 보세요"))
                     : take && r.Review ? "복습 · 강사 시범과 그때의 내 동작을 다시 봐요"
                     : take
                     ? (_teacher ? (r.Playing ? "멈추면(Space) 관절을 잡고 끌어서 자세를 잡아 줄 수 있어요" : stage.PinDragging ? "놓으면 핀으로 남아요" : "수강생 팔꿈치 · 손목 · 무릎 · 발목을 잡고 끌어 보세요 → 핀으로 남아요")
