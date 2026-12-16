@@ -89,19 +89,19 @@ namespace Touching.Retarget
         [Tooltip("손가락을 하나씩 굽힌다 (값이 없으면 주먹 값 하나로 다섯 손가락을 같이) (12/9)")]
         public bool fingers = false;   // 12/9 시험: 손가락 하나하나는 데이터가 못 따라가서 끔 (주먹 값으로 같이 굽힘)
         [Tooltip("손 방향 · 주먹을 몸보다 더 부드럽게 (0 = 몸과 같게, 0.9 = 아주 부드럽게). 손 점은 몸보다 많이 튄다")]
-        [Range(0f, 0.95f)] public float handSmoothing = 0.7f;
+        [Range(0f, 0.95f)] public float handSmoothing = 0.5f;
         [Tooltip("손을 잡았다 놓쳤다 할 때 손목 · 손가락이 뚝 바뀌지 않게 이 시간(초)에 걸쳐 넘긴다")]
         [Range(0f, 1f)] public float handFadeSec = 0.3f;
         [Tooltip("어깨(쇄골) 따라가기: 으쓱 · 한쪽 어깨 올리기. 머리에서 각 어깨까지 높이가 평소보다 줄어든 만큼 쇄골을 올린다. 0 = 끔")]
-        [Range(0f, 4f)] public float shoulderGain = 0.6f;   // 2 → 1.2(12/10) → 0.6 (12/11 안무가 테스트에서도 어깨가 자꾸 솟음)
+        [Range(0f, 4f)] public float shoulderGain = 2.2f;   // 2 → 1.2(12/10) → 0.6(12/11 어깨가 자꾸 솟음) → 2.2 (12/17 솟던 원인 = 평소 높이를 잘못 잡던 것을 고침)
         [Tooltip("쇄골을 올리는 최대 각도 / 내리는 최대 각도 (도)")]
-        public float shoulderUpMax = 15f, shoulderDownMax = 8f;
+        public float shoulderUpMax = 30f, shoulderDownMax = 8f;
         [Tooltip("이만큼(m)까지의 어깨 높이 변화는 떨림으로 보고 무시한다")]
-        public float shoulderDead = 0.025f;
-        [Tooltip("평소 어깨 높이(가장 내려간 높이)를 잊는 속도 (m/초). 느릴수록 오래 으쓱해도 유지되지만 자세가 바뀌면 늦게 맞춘다")]
-        public float shoulderForget = 0.005f;
-        /// <summary>데모 영상 다시 그리기용 (ShoulderRender, 12/16): 쇄골을 늘 이만큼 내림 · 팔을 내렸을 때 더 내림 (도). 앱은 0 = 그대로</summary>
-        [System.NonSerialized] public float shoulderDrop, shoulderRhythm;
+        public float shoulderDead = 0.012f;
+        [Tooltip("평소 어깨 높이를 잊는 속도 (m/초). 느릴수록 오래 으쓱해도 유지되지만 자세가 바뀌면 늦게 맞춘다")]
+        public float shoulderForget = 0.003f;
+        /// <summary>쇄골을 늘 이만큼 내림 · 팔을 내렸을 때 더 내림 (도). 캐릭터는 팔을 벌린 자세로 만들어져서, 안 내리면 서 있을 때 어깨가 각지게 솟아 보인다 (12/17)</summary>
+        [System.NonSerialized] public float shoulderDrop, shoulderRhythm = 12f;
         [Tooltip("보기용: 머리 ↔ 어깨 거리가 평소보다 준 만큼 (cm, + = 올림). 0 근처에서 안 움직이면 데이터에 신호가 없는 것")]
         [SerializeField] float shrugLeftCm, shrugRightCm;
 
@@ -165,6 +165,7 @@ namespace Touching.Retarget
         Seg neck, lUA, lLA, rUA, rLA, lUL, lLL, rUL, rLL;
         Seg lClav, rClav;      // 쇄골 (없는 캐릭터면 null)
         float lHead0 = -1f, rHead0 = -1f;   // 평소(어깨를 내렸을 때) 머리 ↔ 어깨 높이 (m)
+        float lShrug, rShrug, lAge, rAge, lOff, rOff;   // 지금 쇄골 각도 · 평소 높이를 잰 시간 · 벗어나 있던 시간
         float shrugDt;                      // TrackFloor가 넣는 이번 프레임 시간
 
         BodycheckClip clip;
@@ -591,7 +592,7 @@ namespace Touching.Retarget
         void TrackFloor(Vector3[] t, float dt)
         {
             shrugDt = Mathf.Clamp(dt, 0f, 0.1f);
-            if (!hasFloor) lHead0 = rHead0 = -1f;
+            if (!hasFloor) { lHead0 = rHead0 = -1f; lShrug = rShrug = 0f; }
             float low = Mathf.Min(t[LAN].y, t[RAN].y);
             if (!hasFloor) { floorY = low; hasFloor = true; return; }
             if (low - floorY < AirDead) floorY += FloorRise * Mathf.Clamp(dt, 0f, 0.1f);   // 공중에 있는 동안은 바닥을 올리지 않는다
@@ -699,17 +700,34 @@ namespace Touching.Retarget
             Vector3 head = p[CHEAD] - right * Vector3.Dot(p[CHEAD] - p[CSH], right);
             float h = Vector3.Distance(head, sh), half = Vector3.Distance(sh, p[CSH]);
             ref float h0 = ref (side < 0f ? ref lHead0 : ref rHead0);
-            if (h > 0.08f && h < 0.6f && half > 0.05f)
+            ref float shown = ref (side < 0f ? ref lShrug : ref rShrug);
+            if (h > 0.12f && h < 0.45f && half > 0.05f)
             {
-                if (h0 <= 0f) h0 = h;
-                else if (h > h0) h0 += (h - h0) * Mathf.Clamp01(shrugDt / 0.3f);   // 더 내려가면 0.3초에 걸쳐 새 평소 높이로
-                else h0 -= shoulderForget * shrugDt;                                // 올린 채로 오래 있으면 천천히 잊는다
-                float lift = h0 - h;
-                if (side < 0f) shrugLeftCm = lift * 100f; else shrugRightCm = lift * 100f;
-                // 작은 변화는 떨림 (3D 오차 1~2cm) → 그만큼은 빼고 올린다
-                float eff = Mathf.Sign(lift) * Mathf.Max(0f, Mathf.Abs(lift) - shoulderDead);
-                if (shoulderGain > 0f) ang = Mathf.Clamp(Mathf.Atan2(eff, half) * Mathf.Rad2Deg * shoulderGain, -shoulderDownMax, shoulderUpMax);
+                // 팔을 들면 어깨도 저절로 올라가 거리가 준다 (12/10 · 12/14 녹화: 옆으로 90°에 약 2cm, 위로 140°에 3.5cm) → 으쓱이 아니니 되돌려 놓고 본다
+                float raise = Vector3.Angle(arm, Vector3.down);
+                float now = h + (raise < 90f ? 0.02f * Mathf.Clamp01((raise - 35f) / 55f) : 0.02f + 0.015f * Mathf.Clamp01((raise - 90f) / 50f));
+                ref float age = ref (side < 0f ? ref lAge : ref rAge);
+                ref float off = ref (side < 0f ? ref lOff : ref rOff);
+                if (h0 <= 0f) { h0 = now; age = off = 0f; }
+                if (Mathf.Abs(now - h0) > 0.09f)        // 사람 어깨가 이만큼 움직이지 않는다 = 머리나 어깨를 잘못 잡음. 1초 넘게 이러면 사람이 바뀐 것
+                {
+                    off += shrugDt;
+                    if (off > 1f) h0 = -1f;
+                }
+                else
+                {
+                    // 평소 높이 = 요즘 값의 위쪽 (약 77%). 예전엔 "가장 컸던 값"이라 한 번만 튀어도 어깨가 1분씩 솟아 있었다 (12/17)
+                    off = 0f; age += shrugDt;
+                    float fast = age < 3f ? 12f : 1f;
+                    h0 += Mathf.Clamp(now - h0, -shoulderForget * fast * shrugDt, 0.01f * fast * shrugDt);
+                    float lift = h0 - now;
+                    if (side < 0f) shrugLeftCm = lift * 100f; else shrugRightCm = lift * 100f;
+                    float eff = Mathf.Sign(lift) * Mathf.Max(0f, Mathf.Abs(lift) - shoulderDead);   // 작은 변화는 떨림
+                    ang = Mathf.Clamp(Mathf.Atan2(eff, half) * Mathf.Rad2Deg * shoulderGain, -shoulderDownMax, shoulderUpMax);
+                    shown += (ang - shown) * (1f - Mathf.Exp(-shrugDt / 0.06f));
+                }
             }
+            ang = shown;
             if (c == null || c.bone == null) return dChest;
             if (shoulderDrop != 0f || shoulderRhythm != 0f)   // 팔을 옆으로 들면(90°) 쉬는 자세 그대로, 내릴수록 쇄골도 내려간다
                 ang -= shoulderDrop + shoulderRhythm * (1f - Mathf.Clamp01(Vector3.Angle(arm, -up) / 90f));
