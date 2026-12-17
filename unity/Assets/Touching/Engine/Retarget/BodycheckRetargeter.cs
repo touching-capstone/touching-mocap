@@ -105,6 +105,16 @@ namespace Touching.Retarget
         [Tooltip("보기용: 머리 ↔ 어깨 거리가 평소보다 준 만큼 (cm, + = 올림). 0 근처에서 안 움직이면 데이터에 신호가 없는 것")]
         [SerializeField] float shrugLeftCm, shrugRightCm;
 
+        [Header("몸통 뚫지 않기 (12/17)")]
+        [Tooltip("팔꿈치 · 아래팔 · 손이 캐릭터 몸통 안으로 들어가면 겉면까지 밀어낸다. 팔 길이는 그대로")]
+        public bool bodyCollide = true;
+        /// <summary>팔 · 손의 굵기(반지름, m)와 한 번에 밀어내는 최대 거리</summary>
+        [System.NonSerialized] public float armRadius = 0.035f, handRadius = 0.025f, collideMax = 0.25f;
+        BodyShell shell;
+        public BodyShell Shell => shell;
+        readonly float[] armSide = new float[2];   // 팔이 몸통에 안 닿았을 때 손목이 있던 쪽: 앞 +1 · 뒤 -1
+        float lUpLen, lLoLen, rUpLen, rLoLen, handLen;
+
         [Header("디버그")]
         public bool drawJoints = true;
         public Color jointColor = new Color(0.25f, 0.8f, 1f, 1f);
@@ -270,6 +280,13 @@ namespace Touching.Retarget
 
             lHandRig = MakeHand(false);
             rHandRig = MakeHand(true);
+
+            shell = BodyShell.Make(anim, hips, chest, lUA_, rUA_, restChestBasis);
+            lUpLen = Vector3.Distance(lUA_.position, lLA.bone.position); rUpLen = Vector3.Distance(rUA_.position, rLA.bone.position);
+            Transform lh = B(HumanBodyBones.LeftHand), rh = B(HumanBodyBones.RightHand);
+            lLoLen = lh != null ? Vector3.Distance(lLA.bone.position, lh.position) : 0f;
+            rLoLen = rh != null ? Vector3.Distance(rLA.bone.position, rh.position) : 0f;
+            handLen = lLoLen * 0.4f;     // 손목 → 손가락 마디 근처
 
             rigLegLen = Vector3.Distance(lUL_.position, lLL.bone.position) + Vector3.Distance(lLL.bone.position, lFoot.position);
             ready = true;
@@ -557,15 +574,22 @@ namespace Touching.Retarget
 
             Chain(neck, dChest, p[CHEAD] - p[CSH]);
 
-            Quaternion d = Chain(lUA, Clavicle(lClav, dChest, p, p[LSH], -1f, p[LEL] - p[LSH]), p[LEL] - p[LSH]);
-            d = Chain(lLA, d, p[LWR] - p[LEL]);
-            ApplyHand(lHandRig, lLA, d, withHands, 0);
-            d = Chain(rUA, Clavicle(rClav, dChest, p, p[RSH], 1f, p[REL] - p[RSH]), p[REL] - p[RSH]);
-            d = Chain(rLA, d, p[RWR] - p[REL]);
-            ApplyHand(rHandRig, rLA, d, withHands, 1);
-
             Leg(lUL, lLL, dHips, p[LKN] - p[LHIP], p[LAN] - p[LKN], lKneeAxis);
-            Leg(rUL, rLL, dHips, p[RKN] - p[RHIP], p[RAN] - p[RKN], rKneeAxis);
+            Leg(rUL, rLL, dHips, p[RKN] - p[RHIP], p[RAN] - p[RKN], rKneeAxis);   // 팔보다 먼저: 손이 허벅지를 뚫는지 봐야 한다
+
+            if (shell != null) shell.Pose(hips.position, dHips, chest.position, dChest);
+            Vector3 up = p[LEL] - p[LSH], lo = p[LWR] - p[LEL];
+            Quaternion d = Clavicle(lClav, dChest, p, p[LSH], -1f, up);
+            KeepOut(lUA, lUpLen, lLoLen, ref up, ref lo, withHands, 0);
+            d = Chain(lUA, d, up);
+            d = Chain(lLA, d, lo);
+            ApplyHand(lHandRig, lLA, d, withHands, 0);
+            up = p[REL] - p[RSH]; lo = p[RWR] - p[REL];
+            d = Clavicle(rClav, dChest, p, p[RSH], 1f, up);
+            KeepOut(rUA, rUpLen, rLoLen, ref up, ref lo, withHands, 1);
+            d = Chain(rUA, d, up);
+            d = Chain(rLA, d, lo);
+            ApplyHand(rHandRig, rLA, d, withHands, 1);
 
             Quaternion yaw = YawOnly(dHips);
             lFoot.rotation = FootRot(yaw, restLToe, withHands, 0) * restLFootRot;
@@ -587,6 +611,58 @@ namespace Touching.Retarget
                 float minY = Mathf.Min(lFoot.position.y, rFoot.position.y);
                 hips.position = pos + Vector3.up * (restFootY - minY + AirLift(p));
             }
+        }
+
+        // 팔이 몸통을 뚫지 않게 (12/17): 캐릭터의 실제 어깨 자리 · 팔 길이로 팔꿈치 → 손목 → 손 자리를 구해 보고,
+        // 몸통 안이면 겉면까지 민 자리를 향하도록 위팔 · 아래팔 방향을 고친다. 안 닿는 자세는 그대로다
+        void KeepOut(Seg ua, float upLen, float loLen, ref Vector3 up, ref Vector3 lo, bool withHands, int side)
+        {
+            if (!bodyCollide || shell == null || ua == null || ua.bone == null || upLen <= 0f || loLen <= 0f) return;
+            if (up.sqrMagnitude < 1e-8f || lo.sqrMagnitude < 1e-8f) return;
+            Vector3 s = ua.bone.position, u = up.normalized, f = lo.normalized;
+            Vector3 want = s + u * upLen + f * loLen;       // 원래 손목 자리
+            bool moved = false, clear = true;
+            for (int k = 0; k <= 4 && clear; k++)
+                clear = shell.Push(s + u * upLen + f * (loLen * k * 0.25f), handRadius, collideMax).sqrMagnitude < 1e-10f;
+            if (clear || armSide[side] == 0f) armSide[side] = shell.SideOf(want);
+            float way = armSide[side];
+            for (int i = 0; i < 2; i++)
+            {
+                Vector3 m = shell.Push(s + u * upLen, armRadius, collideMax), h = shell.Push(s + u * (upLen * 0.75f), armRadius, collideMax) / 0.75f;
+                if (h.sqrMagnitude > m.sqrMagnitude) m = h;
+                if (m.sqrMagnitude < 1e-10f) break;
+                u = (u * upLen + m).normalized; moved = true;
+            }
+            Vector3 e = s + u * upLen;
+            if (moved) f = (want - e).normalized;
+            // 손 방향 (값이 있으면 손 값, 없으면 아래팔 방향)
+            int src = mirror ? 1 - side : side, o = src * PoseFrame.HandFloats;
+            Vector3 hand = Vector3.zero;
+            if (withHands && handShown[src])
+            {
+                hand = new Vector3(mirror ? -handSmooth[o] : handSmooth[o], handSmooth[o + 1], -handSmooth[o + 2]);
+                hand = hand.sqrMagnitude > 1e-6f ? hand.normalized * handW[src] : Vector3.zero;
+            }
+            for (int i = 0; i < 5; i++)
+            {
+                Vector3 best = Vector3.zero, w = e + f * loLen;
+                for (int k = 0; k < 4; k++)
+                {
+                    float at = k == 0 ? 0.35f : k == 1 ? 0.6f : k == 2 ? 0.8f : 1f;
+                    Vector3 m = shell.Push(e + f * (loLen * at), Mathf.Lerp(armRadius, handRadius, at), collideMax, way) / at;
+                    if (m.sqrMagnitude > best.sqrMagnitude) best = m;
+                }
+                Vector3 dir = (f * 0.3f + hand).normalized;
+                for (int k = 1; k <= 2; k++)
+                {
+                    Vector3 m = shell.Push(w + dir * (handLen * 0.5f * k), handRadius, collideMax, way);
+                    if (m.sqrMagnitude > best.sqrMagnitude) best = m;
+                }
+                if (best.sqrMagnitude < 1e-8f) break;
+                f = (f * loLen + best).normalized; moved = true;
+            }
+            if (!moved) return;
+            up = u; lo = f;
         }
 
         void TrackFloor(Vector3[] t, float dt)
