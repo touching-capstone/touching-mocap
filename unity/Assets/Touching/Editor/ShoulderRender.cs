@@ -135,7 +135,7 @@ namespace Touching.EditorTools
             if (mf != "") foreach (var l in File.ReadAllLines(mf)) { var q = l.Split(' '); if (q.Length == 2) marks.Add((float.Parse(q[0], CultureInfo.InvariantCulture), int.Parse(q[1]))); }
             int pt = int.Parse(Arg("-srPoint", "-1"));
             stage.UseNothing();
-            stage.SetCharacters(1, 1);
+            int ch = int.Parse(Arg("-srChar", "1")); stage.SetCharacters(ch, ch);   // 0 = 남, 1 = 여
             stage.myAvatar.mirror = true; stage.myAvatar.character.Recenter();
             stage.SetRole(Arg("-srRole", "teacher") == "teacher");
             stage.Resize(W, H);
