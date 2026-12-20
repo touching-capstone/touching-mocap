@@ -145,6 +145,7 @@ namespace Touching.EditorTools
             var c = stage.myAvatar.character;
             c.shoulderGain = F("-srGain", "0"); c.shoulderUpMax = F("-srUpMax", "25"); c.shoulderDownMax = 10f; c.shoulderDead = 0.012f;
             c.shoulderDrop = F("-srDrop", "0"); c.shoulderRhythm = F("-srRhythm", "0");
+            c.bodyCollide = Arg("-srCollide", "1") != "0";   // 0 = 몸 뚫림 막기 끄기 (예전 그림과 맞춰 볼 때)
             if (pt >= 0) stage.Point(false, pt);
             tex = new Texture2D(cropW, H, TextureFormat.RGBA32, false);
             Debug.Log($"[어깨 렌더] {stage.CharacterName} · 거울 {stage.myAvatar.mirror} · 자세 {track.Count}칸 · gain {c.shoulderGain}");
@@ -152,7 +153,7 @@ namespace Touching.EditorTools
 
         static void Tick()
         {
-            if (EditorApplication.timeSinceStartup - began > 1500) { Debug.LogError("[어깨 렌더] 시간 초과"); Quit(2); return; }
+            if (EditorApplication.timeSinceStartup - began > 3600) { Debug.LogError("[어깨 렌더] 시간 초과"); Quit(2); return; }
             if (!EditorApplication.isPlaying) return;
             if (stage == null) { Setup(); wait = Time.frameCount + 10; return; }
             if (Time.frameCount < wait) return;
