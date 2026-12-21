@@ -7,7 +7,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * 소셜 로그인 (#238): 회사 증표 확인 → 계정 찾기(없으면 만들기) → 아이디 로그인과 같은 출입증.
- * 폰(범관 #240)과 노트북이 같은 회사 · 같은 사람으로 로그인하면 같은 계정 = 같은 수업 기록이 보인다.
+ * 폰(#240)과 노트북이 같은 회사 · 같은 사람으로 로그인하면 같은 계정 = 같은 수업 기록이 보인다.
  */
 @Service
 public class SocialLoginService {
