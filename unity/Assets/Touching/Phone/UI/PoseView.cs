@@ -65,7 +65,7 @@ namespace Touching.Phone.UI
             RegisterCallback<PointerMoveEvent>(e =>
             {
                 if (e.pointerId != _pointer) return;
-                SetYaw(Yaw - (e.position.x - _lastX) * 0.6f);     // 12/10 범관: 오른쪽으로 끌면 몸 앞면이 오른쪽으로 (몸을 잡고 돌리듯)
+                SetYaw(Yaw - (e.position.x - _lastX) * 0.6f);     // 오른쪽으로 끌면 몸 앞면이 오른쪽으로 (몸을 잡고 돌리듯)
                 _lastX = e.position.x;
             });
             RegisterCallback<PointerUpEvent>(e => { if (e.pointerId == _pointer) { _pointer = -1; this.ReleasePointer(e.pointerId); } });

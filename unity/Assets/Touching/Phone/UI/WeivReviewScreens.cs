@@ -34,7 +34,7 @@ namespace Touching.Phone.UI
             _list.verticalScrollerVisibility = ScrollerVisibility.Hidden;
             Root.Add(_list);
             Brand();
-            // 수업 칩 (Figma에는 없음, 뒤로와 로고 사이): ‹ 이전 수업 · [가운데 = 수업 고르기] · 다음 수업 › (12/10 범관)
+            // 수업 칩 (Figma에는 없음, 뒤로와 로고 사이): ‹ 이전 수업 · [가운데 = 수업 고르기] · 다음 수업 ›
             _lessonChip = Box(new Color(1, 1, 1, 0.95f), 22.5f, 1, LineC);
             _lessonChip.style.flexDirection = FlexDirection.Row;
             _older = StepBtn(true); _lessonChip.Add(_older);
@@ -62,7 +62,7 @@ namespace Touching.Phone.UI
 
         protected override void Arrange()
         {
-            // 12/10 범관: 카드 목록은 위 줄(뒤로 · 수업 칩 · 로고, 아래 끝 68.5) 밑에서 시작 → 안무 파트 ②③…을 내리며 볼 때 위 줄과 겹치지 않음
+            // 카드 목록은 위 줄(뒤로 · 수업 칩 · 로고, 아래 끝 68.5) 밑에서 시작 → 안무 파트 ②③…을 내리며 볼 때 위 줄과 겹치지 않음
             float top = At(0, 68.5f + 8f, 10, 10, 'L', 'T').y;
             Pos(_list, 0, top, W, H - top);
         }
@@ -539,7 +539,7 @@ namespace Touching.Phone.UI
     }
 
     /// <summary>
-    /// 수업 달력 (12/10 범관): 수업 칩 가운데를 누르면 아래에서 올라온다.
+    /// 수업 달력: 수업 칩 가운데를 누르면 아래에서 올라온다.
     /// 수업 있는 날 = 초록 점, 지금 보는 수업의 날 = 검은 동그라미, 오늘 = 테두리. 수업 없는 날은 흐리고 안 눌림.
     /// 날짜를 누르면 수업이 하나면 바로 그 수업, 여럿이면 아래에 그날 수업 시간 목록. 위 ‹ › 로 달 바꾸기
     /// </summary>

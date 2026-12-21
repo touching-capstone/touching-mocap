@@ -43,7 +43,7 @@ namespace Touching.Phone.UI
     {
         public const string KeepPref = "weiv.keeplogin";
         const float Up = 24f;                 // 전체를 올리는 양
-        // 칸 안 글자 줄: Figma는 48 칸 맨 위 24에 글자, 맨 아래에 밑줄이라 글자가 줄에서 떠 보임 (12/10 범관) → 글자를 밑줄 바로 위(16~46)로
+        // 칸 안 글자 줄: Figma는 48 칸 맨 위 24에 글자, 맨 아래에 밑줄이라 글자가 줄에서 떠 보임 → 글자를 밑줄 바로 위(16~46)로
         const float TextY = 16f, TextH = 30f;
         static readonly Color Muted = C(0x68746F), InkText = C(0x29353D);
 
@@ -58,7 +58,7 @@ namespace Touching.Phone.UI
         {
             _go = go;
             Background();
-            // 12/10 범관: Figma보다 전체를 Up만큼 올린다 (회원가입이 화면 맨 아래 홈 막대에 붙어 누르기 불편)
+            // Figma보다 전체를 Up만큼 올린다 (회원가입이 화면 맨 아래 홈 막대에 붙어 누르기 불편)
             var logo = Put(Logo(212), 90.5f, 257.03f - Up, 212, 146.77f, 'C', 'M');
             // 예전 01~07 화면 (11월 Figma)은 로고를 3초 눌러서 (시험용으로 남겨 둠)
             logo.pickingMode = PickingMode.Position;
@@ -71,7 +71,7 @@ namespace Touching.Phone.UI
             _id = Field(form, 0, "아이디 / 이메일", false);
             _pw = Field(form, 60, "비밀번호", true);
             var find = Text("비밀번호 찾기", 11, InkText, "m", TextAnchor.MiddleRight);
-            Pos(find, 297 - 90, 120, 90, 24);          // 12/10 범관: "로그인 상태 유지"와 같은 줄 오른쪽 (Figma는 비밀번호 줄)
+            Pos(find, 297 - 90, 120, 90, 24);          // "로그인 상태 유지"와 같은 줄 오른쪽 (Figma는 비밀번호 줄)
             find.pickingMode = PickingMode.Position;
             Click(find, () => Flash("비밀번호 찾기는 준비 중이에요\n노트북 앱 계정을 만든 사람에게 물어봐 주세요"));
             form.Add(find);
@@ -138,7 +138,7 @@ namespace Touching.Phone.UI
         static TextField Field(VisualElement form, float y, string hint, bool password)
         {
             var f = new TextField { isPasswordField = password, hideMobileInput = true };   // iOS 키보드 위 입력 띠가 칸을 가려서 숨김 (12/10 폰)
-            // 아이디: iOS 기본 키보드는 첫 글자를 대문자로 바꿈 → 이메일 키보드(대문자 자동 없음, @ 있음) + 자동 고침 끔 (12/10 범관)
+            // 아이디: iOS 기본 키보드는 첫 글자를 대문자로 바꿈 → 이메일 키보드(대문자 자동 없음, @ 있음) + 자동 고침 끔
             if (!password) f.keyboardType = TouchScreenKeyboardType.EmailAddress;
             f.autoCorrection = false;
             f.textEdition.placeholder = hint;
@@ -205,7 +205,7 @@ namespace Touching.Phone.UI
             _links.style.display = DisplayStyle.Flex;
         }
 
-        /// <summary>안내·오류는 잠깐만 (12/10 범관: 한 번 뜨면 안 없어짐). "로그인하는 중…"은 끝날 때까지</summary>
+        /// <summary>안내·오류는 잠깐만 (한 번 뜨면 안 없어짐). "로그인하는 중…"은 끝날 때까지</summary>
         void Flash(string s) { SetToast(_toast, s); _toastUntil = Time.unscaledTime + 4f; }
         float _toastUntil = -1f;
 
@@ -458,7 +458,7 @@ namespace Touching.Phone.UI
     }
 
     /// <summary>
-    /// 연결 코드 직접 입력 (Figma 1060:1359 "방 코드 입력" 화면, 12/10 범관: 방 코드가 아니라 노트북 연결 코드 4자리).
+    /// 연결 코드 직접 입력 (Figma 1060:1359 "방 코드 입력" 화면, 방 코드가 아니라 노트북 연결 코드 4자리).
     /// QR이 안 읽힐 때 노트북 QR 화면의 "연결 코드"(= 확인 번호, QR의 k=)를 넣는다.
     /// 어두운 카드의 4칸 + 숫자 패드(1~9 · 지우기 · 0 · 연결). 코드 칸을 누르면 패드가 아래에서 부드럽게 올라오고(0.3초), 4자리를 다 넣으면 바로 연결.
     /// 연결 = 같은 와이파이의 노트북을 이 번호로 찾기 (PoseSender.ConnectFromCode)
@@ -581,7 +581,7 @@ namespace Touching.Phone.UI
 
         protected override void Arrange()
         {
-            // 패드는 늘 화면 아래에 두고, 닫혔을 때는 자기 높이만큼 아래로 내려 둔다 → translate 바뀜이 0.3초 동안 부드럽게 (민지 코멘트 12/9)
+            // 패드는 늘 화면 아래에 두고, 닫혔을 때는 자기 높이만큼 아래로 내려 둔다 → translate 바뀜이 0.3초 동안 부드럽게
             float h = 302f + Mathf.Max(0, SafeB - 34f);
             Pos(_pad, 0, H - h, W, h);
             _pad.style.translate = new Translate(0, _padOpen ? 0 : h + 8);
@@ -594,7 +594,7 @@ namespace Touching.Phone.UI
             _connects = _sender != null ? _sender.QrConnects : 0;
             _code = "";
             _hint.text = Guide; _hint.style.color = Text2;
-            _padOpen = false;     // 민지 코멘트(12/9): 코드 칸을 누르면 그때 패드가 아래에서 올라온다
+            _padOpen = false;     // 코드 칸을 누르면 그때 패드가 아래에서 올라온다
             Arrange();
         }
     }
@@ -605,7 +605,7 @@ namespace Touching.Phone.UI
     /// </summary>
     public class WeivCamera : WeivScreen
     {
-        const float IdleToMount = 15f;      // 12/10 범관: 노트북에 연결돼 보내기 시작한 뒤(또는 마지막으로 만진 뒤) 15초면 거치 모드 (발열)
+        const float IdleToMount = 15f;      // 노트북에 연결돼 보내기 시작한 뒤(또는 마지막으로 만진 뒤) 15초면 거치 모드 (발열)
         readonly PoseSender _sender;
         readonly Action<string> _go;
         readonly Action _mount;
@@ -637,7 +637,7 @@ namespace Touching.Phone.UI
 
             var stop = Put(Button(Ink, 34, Stop, 1, new Color(1, 1, 1, 0.85f)), 162.5f, 686, 68, 68, 'C', 'B');
             PicIn(stop, "circle_stop", 18.5f - 1, 18.5f - 1, 29, 29);
-            // Figma의 오른쪽 아래 기록 버튼(복습)은 뺐다 (12/9 범관: 촬영 중에는 복습으로 빠지지 않게. 복습은 끝난 뒤 처음 화면에서)
+            // Figma의 오른쪽 아래 기록 버튼(복습)은 뺐다 (촬영 중에는 복습으로 빠지지 않게. 복습은 끝난 뒤 처음 화면에서)
             _toast = Toast();
             Root.RegisterCallback<PointerDownEvent>(_ => _lastTouch = Time.unscaledTime, TrickleDown.TrickleDown);
         }
