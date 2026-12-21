@@ -1,4 +1,4 @@
-// QR 글자 → 화면에 넣을 그림 (#172). QR 칸 계산은 Core/Capture/QrCode.cs.
+// QR 글자 → 화면에 넣을 그림. QR 칸 계산은 Core/Capture/QrCode.cs.
 // C의 연결 화면이 쓴다: element.style.backgroundImage = QrTexture.Make(LaptopQr.Text(주소, 확인 번호))
 // 흰 바탕에 검은 칸 + 둘레 흰 여백 4칸(이게 없으면 어두운 화면에서 폰이 못 읽는다). 점 필터라 크게 늘려도 흐려지지 않는다.
 using Touching.Core;

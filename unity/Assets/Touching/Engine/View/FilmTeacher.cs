@@ -1,4 +1,4 @@
-// 촬영용 가짜 강사 (12/15 시연 영상 재촬영, B 개발 도구).
+// 촬영용 가짜 강사 (시연 영상 재촬영, B 개발 도구).
 // 강사가 없는 날, 강사 노트북 앱이 안무가 수업 기록(me.tpl)을 "지금 추는 것처럼" 상대에게 보내고, 강사 조작을 대본대로 한다.
 // 수강생 앱은 아무것도 바꾸지 않는다 — LiveKit으로 진짜 강사가 들어온 것과 똑같이 받는다.
 //
@@ -38,8 +38,8 @@ namespace Touching.View
             public float turnDeg = 110f;                        // 보는 중 · 가리킬 때 옆으로 돌리는 각도
             public float musicStart = 0f;                      // 체크포인트 녹화 때 곡을 몇 초 자리부터 틀까 (안무가가 그 구간을 춘 곡 자리)
             public int character = 1;                          // 강사 캐릭터 (0 = 남 · 1 = 여)
-            public float smoothSec = 0.1f;                     // 녹화 매끄럽게 하는 정도 (초). 12/10 녹화는 팔꿈치가 튀어 기본(0.035)보다 세게
-            public float elbowMinDeg = 35f;                    // 팔꿈치가 이보다 접히지 않게 + 뒤로 꺾이면 앞으로 (12/10 녹화는 2~4°까지 접히고 가끔 뒤로 꺾임). 0 = 끔
+            public float smoothSec = 0.1f;                     // 녹화 매끄럽게 하는 정도 (초). 녹화는 팔꿈치가 튀어 기본(0.035)보다 세게
+            public float elbowMinDeg = 35f;                    // 팔꿈치가 이보다 접히지 않게 + 뒤로 꺾이면 앞으로 (녹화는 2~4°까지 접히고 가끔 뒤로 꺾임). 0 = 끔
             public bool hands = false;                         // 녹화의 손바닥 뒤집힘 · 주먹 값을 쓸까 (튀어서 기본 끔)
             public float zoom = 0.3f;                          // 가리킬 때 확대 (카메라 거리 배율, 작을수록 크게)
         }
@@ -103,7 +103,7 @@ namespace Touching.View
                     track = PoseLogReader.Read(fs, idleFrom - 1f, cpEnd + 4f);
                 if (track == null || track.Count == 0) { message = "강사 녹화를 못 읽음 · " + cfg.track; track = null; return; }
                 PoseTrackSmoother.Smooth(track, new PoseTrackSmoother.Options { Sigma = Mathf.Max(0.01f, cfg.smoothSec) });
-                // 12/10 녹화의 손바닥 방향 값이 튀어 손이 빙글빙글 돈다 → 손은 팔만 따라가게 (film.json "hands": true면 그대로)
+                // 녹화의 손바닥 방향 값이 튀어 손이 빙글빙글 돈다 → 손은 팔만 따라가게 (film.json "hands": true면 그대로)
                 if (!cfg.hands) for (int i = 0; i < track.Count; i++) track.FrameAt(i).HandMask = 0;
                 if (cfg.elbowMinDeg > 0f) for (int i = 0; i < track.Count; i++) FixElbows(track.FrameAt(i).Xyz, cfg.elbowMinDeg);
                 message = $"녹화 준비됨 · {cfg.lesson} · 체크포인트 {cfg.checkpoint} ({cpEnd - cpStart:0}초)";
@@ -248,7 +248,7 @@ namespace Touching.View
             var o = stage.Orbit;
             float y0 = o != null ? o.YawFromStart : 0f, p0 = o != null ? o.Pitch : 10f;
 
-            // 대본 (12/14 다시): 보다가 → 크게 돌리고 → 손목으로 확대 → 멈추고 → 파란 점으로 가리키기 → 풀고 0.5배 · 1배
+            // 대본 (다시): 보다가 → 크게 돌리고 → 손목으로 확대 → 멈추고 → 파란 점으로 가리키기 → 풀고 0.5배 · 1배
             float at = Mathf.Clamp(len * cfg.pauseAt, 6f, Mathf.Max(6f, len - 1f));   // 멈출 자리 (체크포인트 안 초)
             scriptStep = "① 같이 보기";
             while (r.IsViewing && (r.InPreRoll || r.Position < at - 5.5f)) yield return null;

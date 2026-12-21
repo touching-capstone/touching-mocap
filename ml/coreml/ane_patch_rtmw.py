@@ -1,4 +1,4 @@
-"""RTMW ONNX를 아이폰 Neural Engine(ANE)이 전부 계산할 수 있게 고친다 (#31 ANE 실험).
+"""RTMW ONNX를 아이폰 Neural Engine(ANE)이 전부 계산할 수 있게 고친다 (ANE 실험).
 
 아이폰 17 Pro에서 MLComputePlan으로 본 결과(ANE+CPU 설정), 연산 335개 중 6개가 CPU로 빠졌고
 그 6개가 계산량의 62%였다. 아래 두 가지를 결과가 똑같은 모양으로 바꾼다.

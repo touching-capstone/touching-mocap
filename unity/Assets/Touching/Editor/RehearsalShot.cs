@@ -1,4 +1,4 @@
-// 시나리오 리허설 화면 찍어 보기 (12/9): Sandbox_B Play → 리허설(View/ScenarioRehearsal)을 키 대신 함수로 한 바퀴 돌리며 찍는다.
+// 시나리오 리허설 화면 찍어 보기: Sandbox_B Play → 리허설(View/ScenarioRehearsal)을 키 대신 함수로 한 바퀴 돌리며 찍는다.
 // 화면 글씨(IMGUI)는 창 없는 실행에서 안 찍혀서 창을 띄운다 (-batchmode를 붙이지 않는다). 가짜 동작 2개.
 //   <Unity> -projectPath unity -executeMethod Touching.EditorTools.RehearsalShot.Run -logFile data/shots/rehearsal.log
 // 결과: data/shots/reh_01_start … reh_10_solo_play.png

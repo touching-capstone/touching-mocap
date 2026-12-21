@@ -184,7 +184,7 @@ namespace Touching.Phone.UI
         }
 
         /// <summary>왼쪽 위 작은 로고 (Figma "브랜드" 67×57 안 52×36)</summary>
-        /// <param name="onCamera">카메라 화면 위(QR 스캔·후면 카메라): 검은 로고가 어두운 화면에 묻혀서(12/9 폰 확인) 흰 판을 깐다</param>
+        /// <param name="onCamera">카메라 화면 위(QR 스캔·후면 카메라): 검은 로고가 어두운 화면에 묻혀서(폰 확인) 흰 판을 깐다</param>
         protected VisualElement Brand(bool onCamera = false)
         {
             var box = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -196,10 +196,10 @@ namespace Touching.Phone.UI
             var l = Logo(52f);
             UiKit.Pos(l, 7.5f, 10.5f, 52, 36);
             box.Add(l);
-            return Put(box, 306, 18, 67, 57, 'R', 'T');      // 12/10 Figma: 로고는 오른쪽 위 (뒤로는 왼쪽 위)
+            return Put(box, 306, 18, 67, 57, 'R', 'T');      // Figma: 로고는 오른쪽 위 (뒤로는 왼쪽 위)
         }
 
-        /// <summary>왼쪽 위 뒤로 단추 (12/10 Figma: 모든 화면 왼쪽 위 20,24). size · 그림 크기 · 바탕 투명도 · 테두리 색은 화면마다 Figma 값</summary>
+        /// <summary>왼쪽 위 뒤로 단추 (Figma: 모든 화면 왼쪽 위 20,24). size · 그림 크기 · 바탕 투명도 · 테두리 색은 화면마다 Figma 값</summary>
         protected VisualElement Back(Action a, float size = 44, float icon = 19, float alpha = 0.8f, Color? line = null, float x = 20, float y = 24)
         {
             var b = Button(new Color(1, 1, 1, alpha), size / 2f, a, line.HasValue ? 1 : 0, line ?? Color.clear);

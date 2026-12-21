@@ -7,7 +7,7 @@
 //   -uiScene  씬 이름 (기본 Desktop)
 //   -uiOnly practice  나만의 연습실 흐름만 (data/lessons에 기록이 있어야 한다) → ui_p1~p6
 // 결과 (git 제외, data/shots/): ui_01_login · 02_home · 03_code · 04_connect · 05_check · 06~08_calib(준비 · 측정 · 결과) · 09_preview
-//        · 10_lesson · 11_lesson_menu · 12_lesson_chat · 13_take_side · 14_take_overlay · 15_parts · 16_signup (12/10 Figma "시나리오 버전 ui" 기준)
+//        · 10_lesson · 11_lesson_menu · 12_lesson_chat · 13_take_side · 14_take_overlay · 15_parts · 16_signup (Figma "시나리오 버전 ui" 기준)
 // 화면 넘기기는 EntryScreens.ShowScreen (위 메뉴를 누르는 것과 같다). 역할은 EntryScreens.SetRole로 모양만 바꾼다. 방에는 들어가지 않는다.
 using System;
 using System.IO;

@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 가입·로그인 (#48).
+ * 가입·로그인.
  *
  * POST /api/auth/signup  {"username":"minchae","password":"...","role":"student"}  → 201 {"username":"minchae","role":"student"}
  *                        role = "instructor"(강사) | "student"(수강생), 빼면 null (예전 계정처럼 방을 만든 사람이 강사)
@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
  *                        → 401 아이디 또는 비밀번호 틀림
  * GET  /api/auth/me      (Authorization: Bearer <token>)         → 200 {"username":"minchae","role":"student"} · 401
  * POST /api/auth/logout  (Authorization: Bearer <token>)         → 204
- * POST /api/auth/social  {"provider":"apple","token":"<회사 증표>","role":"student","name":""}  (#238)
+ * POST /api/auth/social  {"provider":"apple","token":"<회사 증표>","role":"student","name":""}
  *                        → 200 login과 같은 답. 처음이면 계정을 만든다 (아이디 자동, role은 처음에만)
  *                        → 400 형식 틀림 · 401 틀린 증표 · 503 서버에 그 회사 설정 없음 / 회사 서버 연결 실패
  */

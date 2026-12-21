@@ -1,4 +1,4 @@
-"""RTMW ONNX → Core ML(.mlpackage) 변환 + 원본과 답이 같은지 확인 (실험용, #31 60fps)
+"""RTMW ONNX → Core ML(.mlpackage) 변환 + 원본과 답이 같은지 확인 (실험용, 60fps)
 
 순서: ONNX → (onnx2torch) PyTorch → (torch.jit.trace) → (coremltools) Core ML
 확인: 같은 입력을 ONNX Runtime(정답)과 Core ML에 넣고

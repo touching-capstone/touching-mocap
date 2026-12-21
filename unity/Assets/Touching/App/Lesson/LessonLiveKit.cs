@@ -1,12 +1,12 @@
-// 레슨 룸의 LiveKit 연결 (#41). Sandbox_C의 LiveKitConnectionTest(#29 · #33)에서 화면(IMGUI)을 빼고 옮긴 것.
+// 레슨 룸의 LiveKit 연결. Sandbox_C의 LiveKitConnectionTest에서 화면(IMGUI)을 빼고 옮긴 것.
 //
 // 하는 일
 //   1. 서버 주소 + 입장권(토큰)으로 방에 들어간다
 //   2. (켜면) 내 웹캠 · 마이크를 방에 올린다. 상대 영상은 RemoteVideo로 꺼내 화면이 그리고, 음성은 스피커로
 //   3. 내 캐릭터(myAvatar)에 새 자세가 오면 PoseCodec 222바이트로 보내고(손실 허용), 받은 자세는 상대 캐릭터(peerAvatar)에 넣는다
-//   4. 레슨 신호(멈춤 · 되감기 · 가리키기, 결정 0020): 토픽 "lesson", 확실히 도착하는 전송. SendLesson으로 보내고,
+//   4. 레슨 신호(멈춤 · 되감기 · 가리키기): 토픽 "lesson", 확실히 도착하는 전송. SendLesson으로 보내고,
 //      받은 것은 가장 새 것 하나만 남겨 두었다가 화면이 메인 스레드에서 TryTakeLesson으로 가져간다.
-//      핀(강사가 잡아 올린 자세, 결정 0023)도 같은 토픽: 무대(stage)의 기록이 만든 것을 강사가 보내고, 받은 쪽은 무대에 넣는다
+//      핀(강사가 잡아 올린 자세)도 같은 토픽: 무대(stage)의 기록이 만든 것을 강사가 보내고, 받은 쪽은 무대에 넣는다
 //   5. 채팅: 토픽 "chat", 확실히 도착하는 전송. 글자(UTF-8)만 보내고, 보낸 사람 이름은 LiveKit 참가자 이름(화면 이름)을 쓴다.
 //      받은 글은 줄에 쌓아 두었다가 화면이 메인 스레드에서 TryTakeChat으로 하나씩 가져간다. 저장하지 않는다
 // 화면(LessonRoomScreen)은 Join · Leave를 부르고 Status · 숫자 · 영상을 읽기만 한다.
@@ -40,10 +40,10 @@ namespace Touching.App.Lesson
 
         [Header("내 장치")]
         public bool publishCamera = true;
-        /// <summary>내 영상을 방에 올리지 않고 내 화면에만 보여 준다 (전시 모드: 가상 강사는 영상을 안 본다 → 그래픽카드에서 읽어 오는 일을 아예 안 한다, 12/17)</summary>
+        /// <summary>내 영상을 방에 올리지 않고 내 화면에만 보여 준다 (전시 모드: 가상 강사는 영상을 안 본다 → 그래픽카드에서 읽어 오는 일을 아예 안 한다)</summary>
         [NonSerialized] public bool localVideoOnly;
         bool _localCam;
-        [Tooltip("정면 영상이 없을 때 직접 열 웹캠 이름 (일부만 맞아도 됨). 비우면 동작 인식용 웹캠(Kiyo 등)을 뺀 첫 웹캠 (#218)")]
+        [Tooltip("정면 영상이 없을 때 직접 열 웹캠 이름 (일부만 맞아도 됨). 비우면 동작 인식용 웹캠(Kiyo 등)을 뺀 첫 웹캠")]
         public string cameraDevice = "";
         [Tooltip("두 노트북이 가까이 있으면 끈다 (하울링)")]
         public bool publishMicrophone = false;
@@ -104,7 +104,7 @@ namespace Touching.App.Lesson
             get { foreach (var t in _remoteTextures.Values) if (t != null) return t; return null; }
         }
 
-        // ───── 방 안에서 마이크 · 영상 켜고 끄기 (12/4 레슨 룸 단추). 끄고 들어왔어도 방 안에서 켜면 그때 올린다 ─────
+        // ───── 방 안에서 마이크 · 영상 켜고 끄기 (레슨 룸 단추). 끄고 들어왔어도 방 안에서 켜면 그때 올린다 ─────
         /// <summary>마이크를 방에 올렸나 (들어올 때 켜져 있었나)</summary>
         public bool HasMic => _micTrack != null;
         public bool HasCam => _camTrack != null || _localCam;
@@ -259,12 +259,12 @@ namespace Touching.App.Lesson
             if (publishCamera) yield return PublishCameraOnce();
         }
 
-        /// <summary>동작 인식용 웹캠(결정 0025: Kiyo X 2대, Python 프로그램이 연다)으로 짐작되는 이름.
+        /// <summary>동작 인식용 웹캠(Kiyo X 2대, Python 프로그램이 연다)으로 짐작되는 이름.
         /// Windows에서 Kiyo X는 "USB 비디오 장치"로만 보인다</summary>
         static readonly string[] MocapCameraNames = { "kiyo", "razer", "usb 비디오 장치", "usb video device" };
 
         /// <summary>영상통화에 직접 열 웹캠 이름. <paramref name="preferred"/>가 있으면 그 이름을 포함하는 웹캠만,
-        /// 없으면 동작 인식용 웹캠을 뺀 첫 웹캠. 쓸 웹캠이 없으면 null (#218)</summary>
+        /// 없으면 동작 인식용 웹캠을 뺀 첫 웹캠. 쓸 웹캠이 없으면 null</summary>
         public static string PickCallCamera(string preferred)
         {
             var devices = WebCamTexture.devices;
@@ -286,14 +286,14 @@ namespace Touching.App.Lesson
 
         IEnumerator PublishCamera()
         {
-            // 정면 카메라 영상이 오면 그것을 올린다 (결정 0009). 동작 인식용 웹캠은 Python 프로그램이 이미 열고 있어서
-            // Unity가 또 열면 인식이 60 → 30fps로 떨어진다 (12/9 측정) → 그 프로그램이 보내 주는 장을 쓴다
+            // 정면 카메라 영상이 오면 그것을 올린다. 동작 인식용 웹캠은 Python 프로그램이 이미 열고 있어서
+            // Unity가 또 열면 인식이 60 → 30fps로 떨어진다 (측정) → 그 프로그램이 보내 주는 장을 쓴다
             var front = FrontVideo.Ensure();
             float wait = 0f;
             // 웹캠 프로그램이 도는 중이면 웹캠을 직접 열지 않는다: Unity가 같은 웹캠을 640×480으로 열면 그 프로그램이
-            // 정면 장을 전부 버려서(화면 크기가 바뀜) 정면 카메라가 0fps가 된다 (12/10). 프로그램이 막 켜지는 중일 수 있어 더 기다린다
+            // 정면 장을 전부 버려서(화면 크기가 바뀜) 정면 카메라가 0fps가 된다. 프로그램이 막 켜지는 중일 수 있어 더 기다린다
             var launcher = WebcamLauncher.Instance;
-            // 손으로 켠 웹캠 프로그램도 같다: 웹캠 설정에 --webcam이 있으면 웹캠을 직접 열지 않는다 (12/14 촬영 때 kiyo2를 열어 엉뚱한 화면)
+            // 손으로 켠 웹캠 프로그램도 같다: 웹캠 설정에 --webcam이 있으면 웹캠을 직접 열지 않는다 (촬영 때 kiyo2를 열어 엉뚱한 화면)
             bool SenderOn() => launcher != null && ((launcher.Settings?.args ?? "").Contains("--webcam") || launcher.IsRunning || launcher.State == WebcamLauncher.Status.Starting || launcher.State == WebcamLauncher.Status.Running);
             while (!front.Live && (wait < 3f || (SenderOn() && wait < 60f))) { wait += Time.unscaledDeltaTime; yield return null; }
             if (!front.Live && SenderOn())
@@ -416,7 +416,7 @@ namespace Touching.App.Lesson
             {
                 byte[] d;
                 lock (_pinIn) { if (_pinIn.Count == 0) break; d = _pinIn.Dequeue(); }
-                if (stage.Record.ApplyPinPacket(d, d.Length)) LessonRecv++;   // 12/4: 수강생도 핀을 고친다 → 양쪽 다 받는다
+                if (stage.Record.ApplyPinPacket(d, d.Length)) LessonRecv++;   // 수강생도 핀을 고친다 → 양쪽 다 받는다
             }
             if (!_connected || _lost) { _pinOut.Clear(); return; }
             while (_pinOut.Count > 0) { _room.LocalParticipant.PublishData(_pinOut.Dequeue(), reliable: true, topic: LessonTopic); LessonSent++; }
@@ -436,7 +436,7 @@ namespace Touching.App.Lesson
             _sendFrame.Seq = _poseSeq++;    // 받는 쪽은 이 번호로 늦게 온 프레임을 버린다
             _sendFrame.Time = Time.realtimeSinceStartupAsDouble;
             PoseCodec.Encode(_sendFrame, _poseBuf);
-            _room.LocalParticipant.PublishData(_poseBuf, reliable: false, topic: PoseTopic);   // 손실 허용 (결정 0002)
+            _room.LocalParticipant.PublishData(_poseBuf, reliable: false, topic: PoseTopic);   // 손실 허용
             PoseSent++;
         }
 
@@ -508,7 +508,7 @@ namespace Touching.App.Lesson
             if (topic == LessonTopic)
             {
                 if (data == null || data.Length == 0) return;
-                // 핀(결정 0023)은 같은 토픽으로 온다 → 첫 바이트로 나눠 줄에 쌓고, 강사가 아니면 메인 스레드에서 무대에 넣는다
+                // 핀은 같은 토픽으로 온다 → 첫 바이트로 나눠 줄에 쌓고, 강사가 아니면 메인 스레드에서 무대에 넣는다
                 if (data[0] == PinCodec.Magic) { lock (_pinIn) { if (_pinIn.Count < 64) _pinIn.Enqueue((byte[])data.Clone()); } return; }
                 if (data.Length < LessonSignalCodec.Size) return;
                 lock (_lessonLock) { Buffer.BlockCopy(data, 0, _lessonBuf, 0, LessonSignalCodec.Size); _lessonWaiting = true; }
@@ -527,7 +527,7 @@ namespace Touching.App.Lesson
             if (_camSource != null || _frontSource != null)
             {
                 // LiveKit의 영상 올리기는 그래픽카드가 그림을 읽어 오는 중인 메모리를 기다리지 않고 지운다 (TextureVideoSource.Dispose)
-                // → 방을 나갈 때 빌드한 앱이 통째로 꺼졌다 (12/17 전시 PC, 에디터에서는 "NativeArray … undisposable" 오류로만 보임).
+                // → 방을 나갈 때 빌드한 앱이 통째로 꺼졌다 (전시 PC, 에디터에서는 "NativeArray … undisposable" 오류로만 보임).
                 // 다 읽을 때까지 기다린 뒤에 지운다 (몇 ms)
                 _camSource?.Stop(); _frontSource?.Stop();
                 RenderTexture.active = null;

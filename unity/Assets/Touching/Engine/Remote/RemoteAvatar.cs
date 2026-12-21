@@ -1,7 +1,7 @@
-// 상대(원격) 캐릭터: PoseFrame을 넣으면 움직인다. (B → C, #66)
+// 상대(원격) 캐릭터: PoseFrame을 넣으면 움직인다. (B → C)
 //
 // 사용법 (C)
-//   1) RemoteAvatar.prefab을 씬에 놓는다 (안에 캐릭터 Human_Men이 들어 있음, 12/9)
+//   1) RemoteAvatar.prefab을 씬에 놓는다 (안에 캐릭터 Human_Men이 들어 있음)
 //   2) LiveKit 데이터를 받으면
 //        avatar.TryPush(bytes, length);   // PoseCodec 280바이트 그대로 (터칭 패킷이 아니면 false, 무시됨)
 //      또는 이미 풀어 둔 PoseFrame이면
@@ -9,7 +9,7 @@
 //   3) 끝. 순서가 뒤집힌 프레임은 버리고, 한 화면 프레임에 여러 개가 오면 마지막 것만 쓴다.
 //
 // - 다른 스레드에서 불러도 된다 (최신 값만 보관하고 Update에서 적용)
-// - 멈춤 · 되감기 · 느리게 (#166): 받은 자세를 최근 historySec초 동안 쌓아 둔다 (PoseHistory)
+// - 멈춤 · 되감기 · 느리게: 받은 자세를 최근 historySec초 동안 쌓아 둔다 (PoseHistory)
 //     Pause() = 지금 보이는 자세로 정지 · SeekBehind(초) = 가장 새 기록에서 그만큼 앞 · Play(속도) = 거기서부터 다시 재생 · GoLive() = 실시간으로
 //     멈춰 둔 동안은 기록이 흐르지 않는다 (오래 멈춰 두어도 그 앞 장면이 남는다). 재생 중에는 다시 쌓인다 → 1배로 재생하면 그만큼 늦은 화면이 이어진다
 //     돌려 보는 동안에도 Current(보낼 자세)와 IsConnected는 실시간 그대로다. 화면에 보이는 자세는 Shown
@@ -60,7 +60,7 @@ namespace Touching.Remote
         public bool IsConnected => connected;
 
         /// <summary>
-        /// 캐릭터 바꾸기 (12/8): Humanoid 모델(FBX 프리팹)을 새로 놓고 리타게터 설정을 옮긴 뒤 예전 캐릭터를 지운다.
+        /// 캐릭터 바꾸기: Humanoid 모델(FBX 프리팹)을 새로 놓고 리타게터 설정을 옮긴 뒤 예전 캐릭터를 지운다.
         /// 받는 자세 · 기록은 그대로라 바로 이어서 움직인다. 바꾼 뒤 LessonStage는 색 · 뼈를 다시 읽어야 한다 (stage.SetCharacter가 한다).
         /// </summary>
         public BodycheckRetargeter SetCharacter(GameObject model)
@@ -102,7 +102,7 @@ namespace Touching.Remote
         /// <summary>지금 화면에 보이는 자세 (실시간이면 Current와 같다)</summary>
         public PoseFrame Shown => showRecorded ? recorded : live ? current : review;
 
-        // ───────── 멈춤 · 되감기 · 느리게 (#166) ─────────
+        // ───────── 멈춤 · 되감기 · 느리게 ─────────
         /// <summary>실시간을 보여 주는 중인가 (false = 기록을 돌려 보는 중)</summary>
         public bool IsLive => live;
         /// <summary>기록을 돌려 보다가 멈춰 있는가</summary>
@@ -157,7 +157,7 @@ namespace Touching.Remote
             return true;
         }
 
-        // ── 수업 기록에서 꺼낸 자세 보기 (체크포인트, 결정 0023) ──
+        // ── 수업 기록에서 꺼낸 자세 보기 (체크포인트) ──
         /// <summary>수업 기록에서 꺼낸 자세를 보여 주는 중인가</summary>
         public bool IsRecorded => showRecorded;
 
@@ -333,7 +333,7 @@ namespace Touching.Remote
                 character.mirror = mirror;
                 character.PushLive(joints51, held);
                 character.PushHands(f.Hands, f.HandMask);
-                character.PushExtra(f.Feet, f.FootMask, f.Fingers, f.FingerMask);   // 발 방향 · 손가락별 (12/9)
+                character.PushExtra(f.Feet, f.FootMask, f.Fingers, f.FingerMask);   // 발 방향 · 손가락별
             }
         }
 

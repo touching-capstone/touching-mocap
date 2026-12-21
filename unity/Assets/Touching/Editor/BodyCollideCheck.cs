@@ -1,4 +1,4 @@
-// 팔이 몸통을 뚫는지 확인 (12/17): 녹화에서 뽑은 자세 CSV(시각, 손 있음, 손 14, 관절 51)를 캐릭터에 넣고,
+// 팔이 몸통을 뚫는지 확인: 녹화에서 뽑은 자세 CSV(시각, 손 있음, 손 14, 관절 51)를 캐릭터에 넣고,
 // 밀어내기를 끈 것 · 켠 것에서 아래팔 · 손의 겉면 점이 진짜 몸통 메시 안에 있는지 센다 (밀어낼 때 쓰는 타원과 다른 방법으로 잰다).
 // <Unity> -batchmode -projectPath unity -executeMethod Touching.EditorTools.BodyCollideCheck.Run -bcFiles "a.csv;b.csv" [-bcShot <폴더>] -logFile ...
 using System;

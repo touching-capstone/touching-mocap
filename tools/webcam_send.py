@@ -1,4 +1,4 @@
-"""웹캠 → RTMW → 폰처럼 노트북 엔진에 보내기 (시험용, 결정 0025 · #219). 맥 전용 (Core ML).
+"""웹캠 → RTMW → 폰처럼 노트북 엔진에 보내기 (시험용). 맥 전용 (Core ML).
 폰 1대 + 웹캠 2대가 실제로 3D를 만드는지 보려고 B가 만든 시험판이다. 진짜 보내기 프로그램(ml/webcam, A, Windows)은 이걸 가져다 다듬는다.
 
 폰 앱과 같은 일을 한다:
@@ -9,15 +9,15 @@
 엔진은 이게 폰인지 웹캠인지 모른다 → 엔진 코드를 바꾸지 않는다.
 
   # 웹캠 2대: OpenCV 번호=렌즈 값 이름:카메라 번호. 1번 = 정면(세계 +Z 기준)이어야 한다. 나머지 번호는 이름표일 뿐
-  # (12/8 시험 배치: 정면 웹캠 = 1, 왼쪽 폰 = 2(폰 앱에서 고름), 오른앞 웹캠 = 3). 노트북 앱을 먼저 켠다
+  # (시험 배치: 정면 웹캠 = 1, 왼쪽 폰 = 2(폰 앱에서 고름), 오른앞 웹캠 = 3). 노트북 앱을 먼저 켠다
   .venv/bin/python tools/webcam_send.py --webcam 1=kiyo1:1 --webcam 0=kiyo2:3
   .venv/bin/python tools/webcam_send.py --webcam 1=kiyo1:1 --webcam 0=kiyo2:3 --code 1234   # 노트북 화면의 확인 번호
   .venv/bin/python tools/webcam_send.py --webcam 1=kiyo1:1 --show                           # 뼈대를 그린 웹캠 화면 보기
   python tools/webcam_send.py --webcam 1=kiyo1:1 --webcam 0=kiyo2:3 --exposure -7      # Windows: 노출 고정 (어두워져도 60fps 유지)
   .venv/bin/python tools/webcam_send.py --webcam 1=kiyo1:1 --dry                            # 보내지 않고 모델만 (속도 · 인식 확인)
 
-화면용 영상 (결정 0009 · 0019): 이미 읽은 장을 작은 JPEG로 줄여 TCP 9871로도 보낸다 (webcam_video.py, 정면은 영상통화에도 쓴다)
-(폰 VideoSender와 같은 형식). 같은 웹캠을 다른 프로그램이 또 열면 60 → 30fps로 떨어져서(12/9 측정) 이 길로 넘긴다.
+화면용 영상: 이미 읽은 장을 작은 JPEG로 줄여 TCP 9871로도 보낸다 (webcam_video.py, 정면은 영상통화에도 쓴다)
+(폰 VideoSender와 같은 형식). 같은 웹캠을 다른 프로그램이 또 열면 60 → 30fps로 떨어져서(측정) 이 길로 넘긴다.
 인식과 다른 스레드에서 돌고, 인사 승인 뒤에만 보낸다. --video 0 = 끔, --video-fps · --video-width로 조절
 
 필요: .venv에 opencv · numpy · coremltools · pillow, 모델 data/models/rtmw-l-384/rtmw-l-384x288-img.mlpackage (ml/coreml/README.md)
@@ -120,9 +120,9 @@ class Framing:
 
 
 def lock_exposure(cap, index, exposure, gain):
-    """자동 노출 끄고 고정 (12/8 kiyo3: 사람이 들어와 어두워지면 노출이 1/60초를 넘어 30fps로 떨어졌다).
+    """자동 노출 끄고 고정 (kiyo3: 사람이 들어와 어두워지면 노출이 1/60초를 넘어 30fps로 떨어졌다).
     값은 OpenCV(DirectShow) 단위 = 2의 지수 초: -7 = 1/128초, -6 = 1/64초. 60fps는 -6 이하여야 한다.
-    Windows(DirectShow)에서만 된다. 맥 OpenCV(AVFoundation)는 노출 조절이 없다 (12/8 확인: set이 모두 False)."""
+    Windows(DirectShow)에서만 된다. 맥 OpenCV(AVFoundation)는 노출 조절이 없다 (확인: set이 모두 False)."""
     if sys.platform == "darwin":
         print(f"[웹캠 {index}] 맥에서는 노출 고정이 안 됩니다 (OpenCV가 지원 안 함) → 조명을 밝게 하거나 웹캠 설정 앱으로 고정하세요")
         return
@@ -182,7 +182,7 @@ class Grabber(threading.Thread):
 
 
 class Smoother:
-    """도착 시각의 흔들림(맥에서 최대 8ms, #219) 다듬기: 고른 간격 줄에 붙이되 천천히 따라간다"""
+    """도착 시각의 흔들림(맥에서 최대 8ms) 다듬기: 고른 간격 줄에 붙이되 천천히 따라간다"""
 
     def __init__(self, period):
         self.p, self.s = period, None
@@ -240,11 +240,11 @@ class Link:
         except (BlockingIOError, ConnectionRefusedError, ConnectionResetError):
             pass
         if not self.joined:
-            if t >= self.next_hello:                   # 거절돼도 2초마다 다시 (프로그램을 바로 다시 켜면 앱이 2초 동안 '다른 폰이 쓰는 중'으로 본다, 12/17)
+            if t >= self.next_hello:                   # 거절돼도 2초마다 다시 (프로그램을 바로 다시 켜면 앱이 2초 동안 '다른 폰이 쓰는 중'으로 본다)
                 self.next_hello = t + (2.0 if self.status.startswith("거절") else 0.5)
                 self._to(HELLO.pack(H_MAGIC, H_VERSION, 0, self.cam, self.room, self.code or 0, self.nonce))
             return
-        # 노트북 앱이 켜지는 순간에 인사하면 세션 번호가 아직 0이다 → 그대로 보내면 앱이 프레임을 다 버린다 (12/11). 번호를 받을 때까지 다시 묻는다
+        # 노트북 앱이 켜지는 순간에 인사하면 세션 번호가 아직 0이다 → 그대로 보내면 앱이 프레임을 다 버린다. 번호를 받을 때까지 다시 묻는다
         if self.code is not None and self.session == 0 and t >= self.next_hello:
             self.next_hello = t + 1.0
             self._to(HELLO.pack(H_MAGIC, H_VERSION, 0, self.cam, self.room, self.code, self.nonce))

@@ -1,4 +1,4 @@
-// 웹캠 자동 켜기 자동 확인 (#241): 진짜 웹캠 대신 가짜 파이썬 스크립트를 켜고 끈다.
+// 웹캠 자동 켜기 자동 확인: 진짜 웹캠 대신 가짜 파이썬 스크립트를 켜고 끈다.
 // 켜기 · 확인 번호 넘기기 · 번호가 바뀌면 다시 켜기 · 죽으면 다시 켜기 · 계속 죽으면 멈춤 · 끄기 · 앱이 죽어 남은 프로그램 정리
 // 실행 (Unity를 닫고): Unity -batchmode -projectPath unity -executeMethod Touching.EditorTools.WebcamLaunchCheck.Run -logFile -
 //   → 로그의 "[웹캠 실행기 확인]" 줄, 다 통과하면 종료 코드 0

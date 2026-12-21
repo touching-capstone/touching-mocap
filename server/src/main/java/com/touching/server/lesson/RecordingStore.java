@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * 수업 기록 파일을 디스크에 두는 곳 (결정 0023). 위치 = touching.lesson.dir (기본 ./data/lessons, git 제외).
+ * 수업 기록 파일을 디스크에 두는 곳. 위치 = touching.lesson.dir (기본 ./data/lessons, git 제외).
  * 파일 형식 "TPL1"(Unity의 Core/Lesson/PoseLog.cs와 같다): 머리 16바이트 + 같은 크기의 칸 반복. 관절 좌표만 들어 있다 (영상 아님).
  * 올라온 것이 그 형식인지 머리와 크기만 확인한다. 임시 파일에 다 받은 뒤에 바꿔치기해서, 받다가 끊겨도 예전 파일이 남는다.
  */

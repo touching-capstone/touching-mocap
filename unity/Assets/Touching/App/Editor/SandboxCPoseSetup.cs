@@ -1,9 +1,9 @@
-// C 개발용: Sandbox_C 에 #33 관절 전송 시험 장면을 코드로 만든다 (손으로 배치하지 않음).
+// C 개발용: Sandbox_C 에 관절 전송 시험 장면을 코드로 만든다 (손으로 배치하지 않음).
 //
 //   왼쪽  "내 캐릭터 (보냄)"   ← FakePoseSource 가 춤추게 함 → 이 자세를 LiveKit 으로 보낸다
 //   오른쪽 "상대 캐릭터 (받음)" ← 상대 노트북이 보낸 관절로 움직인다
 //
-// 노트북 A 의 왼쪽 캐릭터와 노트북 B 의 오른쪽 캐릭터가 같은 동작을 하면 #33 통과.
+// 노트북 A 의 왼쪽 캐릭터와 노트북 B 의 오른쪽 캐릭터가 같은 동작을 하면 통과.
 // 메뉴를 다시 누르면 이전에 만든 캐릭터를 지우고 새로 만든다.
 
 using Touching.App.Dev;
@@ -17,7 +17,7 @@ namespace Touching.App.Editor
     static class SandboxCPoseSetup
     {
         const string Scene = "Assets/Touching/Scenes/Sandbox_C.unity";
-        const string PrefabPath = "Assets/Touching/Engine/Remote/RemoteAvatar.prefab";   // B 가 만든 프리팹 (#66)
+        const string PrefabPath = "Assets/Touching/Engine/Remote/RemoteAvatar.prefab";   // B 가 만든 프리팹
 
         [MenuItem("Touching/개발 (C)/Sandbox_C에 #33 관절 시험 장면 만들기", priority = 210)]
         static void Setup()

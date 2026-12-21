@@ -1,4 +1,4 @@
-// #34 앱 서버(Spring Boot)에서 LiveKit 입장권(토큰) 받기 — 개발용 패널.
+// 앱 서버(Spring Boot)에서 LiveKit 입장권(토큰) 받기 — 개발용 패널.
 // LiveKitConnectionTest 가 자동으로 붙인다. 화면 오른쪽 아래에 보이고, 방에 들어가면 숨는다.
 //
 //   앱 서버 주소(예: http://192.168.0.10:8080) + 방 + 내 이름 → POST /api/livekit/token

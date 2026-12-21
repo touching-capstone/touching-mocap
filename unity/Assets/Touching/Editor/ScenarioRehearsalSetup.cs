@@ -1,4 +1,4 @@
-// Sandbox_B에 시나리오 리허설(View/ScenarioRehearsal)을 놓는다 (12/9). 이미 있으면 프리팹 연결만 다시 한다.
+// Sandbox_B에 시나리오 리허설(View/ScenarioRehearsal)을 놓는다. 이미 있으면 프리팹 연결만 다시 한다.
 // 실행 (Unity를 닫고): Unity -batchmode -projectPath unity -executeMethod Touching.EditorTools.ScenarioRehearsalSetup.Run -logFile -
 using Touching.View;
 using UnityEditor;

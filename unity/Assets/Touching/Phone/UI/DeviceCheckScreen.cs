@@ -10,10 +10,10 @@ namespace Touching.Phone.UI
     /// <summary>
     /// 07 장비 확인 (Figma 세로 29:54 · 가로 500:938). 거치하기 전, 폰을 손에 들고 마지막으로 보는 화면.
     ///
-    /// - 내 카메라: 센터 스테이지 영상(사람만 잘라 낸 480p, #145)에 내 뼈대를 겹쳐 실시간으로. 영상이 없으면(에디터) 옅은 예시 자세
-    /// - 카메라·마이크 스위치: 06과 같음 (카메라 Off = 카메라·인식·전송 모두 멈춤). 마이크·입력 레벨은 실제 폰 마이크 (표시만, 보내지 않음 · 결정 0015 보류)
+    /// - 내 카메라: 센터 스테이지 영상(사람만 잘라 낸 480p)에 내 뼈대를 겹쳐 실시간으로. 영상이 없으면(에디터) 옅은 예시 자세
+    /// - 카메라·마이크 스위치: 06과 같음 (카메라 Off = 카메라·인식·전송 모두 멈춤). 마이크·입력 레벨은 실제 폰 마이크 (표시만, 보내지 않음 · 보류)
     /// - 레슨 녹화 동의: 이 폰에만 저장, 기본 Off (서버·강사 쪽 연결은 C와 정함)
-    /// - 노트북 연결 (Figma "호스트 승인" 자리): 실제 전송 상태. 결정 0012 hello가 들어오면 "승인"이 실제 값이 된다
+    /// - 노트북 연결 (Figma "호스트 승인" 자리): 실제 전송 상태. hello가 들어오면 "승인"이 실제 값이 된다
     /// - 레슨 룸 입장 → 거치 모드 (화면 끔. 거치하면 폰 화면은 아무도 안 봄)
     /// 세로는 한 줄 스크롤 + 아래 고정 버튼·메뉴, 가로는 Figma 두 칸 배치 (Figma 가로엔 입장 버튼이 없어 오른쪽 칸 맨 아래에 둠)
     /// </summary>
@@ -25,7 +25,7 @@ namespace Touching.Phone.UI
         // 가로 화면은 영상도 가로(16:9)라 Figma 크기 그대로
         const float StageW = 356.35f, StageHLand = 267.26f, StageHPort = 354.31f * 4f / 3f + 2.04f;
         // 가로: 위 메뉴·내 카메라·노트북 연결 세 칸을 같은 너비(왼쪽 칸 396)로 맞추고, 카메라 칸은 영상과 같은 16:9
-        // 왼쪽 칸 너비 396 (오른쪽 칸 앞까지 다 씀, 11/21 "내 카메라가 너무 작아" → 312.7에서 넓힘) = 356.35 × 1.1113
+        // 왼쪽 칸 너비 396 (오른쪽 칸 앞까지 다 씀, "내 카메라가 너무 작아" → 312.7에서 넓힘) = 356.35 × 1.1113
         const float LandScale = 396f / 356.35f, StageHWide = 354.31f * 9f / 16f + 2.04f;
         const float PortGrow = StageHPort - StageHLand;     // 세로에서 아래 칸들이 내려가는 만큼 (약 207)
         VisualElement _stageBg;
@@ -47,7 +47,7 @@ namespace Touching.Phone.UI
         int _lastCount = -1;
         float _lastVideoTime = -10f;
 
-        // 마이크 (입력 레벨 표시만 · 결정 0015 보류)
+        // 마이크 (입력 레벨 표시만 · 보류)
         readonly VisualElement[] _mic = new VisualElement[20];
         readonly Label _db;
 
@@ -55,7 +55,7 @@ namespace Touching.Phone.UI
         readonly Label _hostSub, _hostChip;
         readonly VisualElement _hostDot;
 
-        // #119 QR 찾는 중 안내 (내 카메라 칸 아래쪽 띠)
+        // QR 찾는 중 안내 (내 카메라 칸 아래쪽 띠)
         readonly VisualElement _qrBar;
         readonly Label _qrText;
 
@@ -98,7 +98,7 @@ namespace Touching.Phone.UI
             _demo.SetDemoTPose();
             _videoBox = Box(_stageInner, 0, 0, 10, 10);
             _video = new Image { scaleMode = ScaleMode.StretchToFill, pickingMode = PickingMode.Ignore }; Fill(_video); _videoBox.Add(_video);
-            // Swift(Core Image)가 위 줄부터 쓴 Metal 그림을 Unity는 아래부터 읽어서 위아래가 뒤집혀 보인다 → 영상만 위아래로 다시 뒤집음 (11/21 폰 확인)
+            // Swift(Core Image)가 위 줄부터 쓴 Metal 그림을 Unity는 아래부터 읽어서 위아래가 뒤집혀 보인다 → 영상만 위아래로 다시 뒤집음 (폰 확인)
             _video.style.scale = new Scale(new Vector3(1, -1, 1));
             _overlay = new VideoSkeleton(new Color(0.85f, 0.85f, 0.85f, 0.9f), 0.016f); Fill(_overlay); _videoBox.Add(_overlay);
             _videoBox.style.display = DisplayStyle.None;
@@ -114,7 +114,7 @@ namespace Touching.Phone.UI
             chip.style.justifyContent = Justify.Center;
             _stageChip = Lbl("내 카메라 · 시뮬레이션", "r", 10.89f, Color.white, -0.13f); chip.Add(_stageChip);
 
-            // #119 QR 찾는 중: 카메라 칸 아래쪽 띠 (안내 + 취소). 칸 높이가 세로·가로에서 달라 bottom으로 붙임
+            // QR 찾는 중: 카메라 칸 아래쪽 띠 (안내 + 취소). 칸 높이가 세로·가로에서 달라 bottom으로 붙임
             _qrBar = new VisualElement { pickingMode = PickingMode.Position };
             _qrBar.style.position = Position.Absolute;
             _qrBar.style.left = 12; _qrBar.style.right = 12; _qrBar.style.bottom = 12; _qrBar.style.height = 54;
@@ -159,11 +159,11 @@ namespace Touching.Phone.UI
             _host = Section(null, 356.35f, 73);
             var hc = Box(_host, 0, 0, 356.35f, 73, "glass"); Radius(hc, 26.47f); hc.style.backgroundColor = GlassBg; Border(hc, 1, GlassLine);
             T(_host, 20, 19.5f, "노트북 연결", "r", 12.31f, Ink2Alpha(0.95f), -0.148f);
-            T(_host, 96, 21, "눌러서 자리 바꾸기 · QR", "r", 9.5f, Dim, -0.11f);   // #178 · #119 Figma에 없음 (11/23 촬영용)
+            T(_host, 96, 21, "눌러서 자리 바꾸기 · QR", "r", 9.5f, Dim, -0.11f);   // Figma에 없음 (촬영용)
             hc.pickingMode = PickingMode.Position;
             Click(hc, ShowCamPicker);
             _hostSub = T(_host, 20, 41, "", "r", 11.36f, Dim, -0.136f);
-            // 오른쪽 상태 칩(약 x 247~) 밑으로 들어가지 않게 폭을 정하고, 넘치면 "…" (#178, 11/23 에디터)
+            // 오른쪽 상태 칩(약 x 247~) 밑으로 들어가지 않게 폭을 정하고, 넘치면 "…" (에디터)
             _hostSub.style.width = 222; _hostSub.style.overflow = Overflow.Hidden;
             _hostSub.style.whiteSpace = WhiteSpace.NoWrap; _hostSub.style.textOverflow = TextOverflow.Ellipsis;
             var hchip = Box(_host, 0, 21, -1, 30.54f); hchip.style.right = 18.85f; hchip.style.left = StyleKeyword.Auto;
@@ -229,7 +229,7 @@ namespace Touching.Phone.UI
                 Put(_nav, 18, 70, 1, _mainPage);
                 Put(_header, 18, 134, 1, _mainPage);
                 Put(_stage, 18, 197, 1, _mainPage);
-                // #178 노트북 연결 칸을 카메라·마이크 칸 위로 (연결·자리 고르기가 먼저). 전체 높이는 그대로 (끝 915)
+                // 노트북 연결 칸을 카메라·마이크 칸 위로 (연결·자리 고르기가 먼저). 전체 높이는 그대로 (끝 915)
                 Put(_host, 18, 479 + PortGrow, 1, _mainPage);
                 Put(_settings, 18, 567 + PortGrow, 1, _mainPage);
                 Put(_consent, 18, 815 + PortGrow, 1, _mainPage);
@@ -259,17 +259,17 @@ namespace Touching.Phone.UI
             sv.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             sv.touchScrollBehavior = ScrollView.TouchScrollBehavior.Elastic;
             // 넘치는 부분 자르기: 코드로 만든 PanelSettings에 Unity 기본 테마가 없어 ScrollView 기본 스타일이 빠져 있음
-            // (Console "No Theme Style Sheet" 경고, 11/21 가로 05에서 칸 아래가 안 잘림)
+            // (Console "No Theme Style Sheet" 경고, 가로 05에서 칸 아래가 안 잘림)
             sv.style.overflow = Overflow.Hidden;
             sv.contentViewport.style.overflow = Overflow.Hidden;
         }
 
         static VisualElement Page(ScrollView sv, float w, float h)
         {
-            // 터치를 받아야 한다: ScrollView는 내용판(contentContainer) 안에서 시작한 터치로만 스크롤한다 (11/21 폰: Ignore면 안 내려감)
+            // 터치를 받아야 한다: ScrollView는 내용판(contentContainer) 안에서 시작한 터치로만 스크롤한다 (폰: Ignore면 안 내려감)
             var p = new VisualElement();
             p.style.width = w; p.style.height = h;
-            p.style.flexShrink = 0;   // 안 그러면 화면 높이에 맞춰 줄어들어 맨 아래 칸이 고정 버튼 뒤에서 스크롤이 멈춤 (11/21 폰 확인)
+            p.style.flexShrink = 0;   // 안 그러면 화면 높이에 맞춰 줄어들어 맨 아래 칸이 고정 버튼 뒤에서 스크롤이 멈춤 (폰 확인)
             sv.Add(p);
             return p;
         }
@@ -325,7 +325,7 @@ namespace Touching.Phone.UI
             Mic();
         }
 
-        /// <summary>#119 QR 찾는 중이면 카메라 칸 아래에 안내 띠</summary>
+        /// <summary>QR 찾는 중이면 카메라 칸 아래에 안내 띠</summary>
         void QrBar()
         {
             bool on = _sender != null && _sender.Scanning;
@@ -334,7 +334,7 @@ namespace Touching.Phone.UI
             _qrText.text = RtmwCoreMLRunner.CameraOff ? "카메라가 꺼져 있어요 · 아래 카메라 스위치를 켜 주세요" : _sender.QrMessage;
         }
 
-        /// <summary>#119 QR로 노트북 찾기 시작 (카메라 자리 창의 버튼)</summary>
+        /// <summary>QR로 노트북 찾기 시작 (카메라 자리 창의 버튼)</summary>
         void StartQr()
         {
             ClosePicker();
@@ -389,7 +389,7 @@ namespace Touching.Phone.UI
             _overlay.SetFromSensor(_runner.Points, _info[2], min, size, CameraPrepScreen.VisibleScore);
         }
 
-        // ───────────── #178 카메라 자리 고르기 (노트북 연결 칸을 누르면) ─────────────
+        // ───────────── 카메라 자리 고르기 (노트북 연결 칸을 누르면) ─────────────
         VisualElement _picker;
 
         void ShowCamPicker()
@@ -407,10 +407,10 @@ namespace Touching.Phone.UI
             _picker.Add(dim);
             Click(dim, ClosePicker);
 
-            // 줄 수 = PoseSender.MaxCam (#189: 4번은 카메라 수 실험의 오른앞 45°). 4줄이면 높이 330 → 가로 화면 393에도 들어감
+            // 줄 수 = PoseSender.MaxCam (4번은 카메라 수 실험의 오른앞 45°). 4줄이면 높이 330 → 가로 화면 393에도 들어감
             const float w = 330, rowH = 54, gap = 8, top = 72;
             const int n = PoseSender.MaxCam;
-            const float qrH = 46;   // #119 맨 아래 "QR로 노트북 찾기"
+            const float qrH = 46;   // 맨 아래 "QR로 노트북 찾기"
             float h = top + n * rowH + (n - 1) * gap + 12 + qrH + 14;
             var sheet = new VisualElement { pickingMode = PickingMode.Position };  // 창 안을 눌러도 닫히지 않게 (dim과 형제)
             sheet.style.position = Position.Absolute;
@@ -440,7 +440,7 @@ namespace Touching.Phone.UI
                 Click(row, () => { ClosePicker(); _sender.ChooseCam(cam); Host(); });
             }
 
-            // #119 QR: 노트북 화면의 QR을 비추면 주소·확인 번호를 채우고 지금 고른 번호로 바로 연결
+            // QR: 노트북 화면의 QR을 비추면 주소·확인 번호를 채우고 지금 고른 번호로 바로 연결
             var qr = Box(sheet, 14, top + n * rowH + (n - 1) * gap + 12, w - 28, qrH);
             qr.pickingMode = PickingMode.Position;
             Radius(qr, 18); qr.style.backgroundColor = IsLight ? C(0x0E0F12) : C(0xF6ECF2);
@@ -487,7 +487,7 @@ namespace Touching.Phone.UI
             }
             else if (link == PoseSender.LinkState.Rejected)
             {
-                // 결정 0012 인사 거절 (확인 번호·카메라 번호). 번호를 고쳐서 다시 시작해야 함
+                // 인사 거절 (확인 번호·카메라 번호). 번호를 고쳐서 다시 시작해야 함
                 _hostChip.text = "거절"; _hostChip.style.color = C(0xFF4D6D); _hostDot.style.backgroundColor = C(0xFF4D6D);
                 _hostSub.text = ShortReject(_sender.RejectResult) + " · " + cam;
             }

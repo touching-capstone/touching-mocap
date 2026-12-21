@@ -1,14 +1,14 @@
-"""가짜 폰: 폰 없이 노트북 수신기(Engine/Sources/PhoneReceiver, #32)를 시험한다. 파이썬 기본 기능만 사용.
+"""가짜 폰: 폰 없이 노트북 수신기(Engine/Sources/PhoneReceiver)를 시험한다. 파이썬 기본 기능만 사용.
 
 시계가 일부러 틀린 가짜 폰이 진짜 폰 앱과 같은 순서로 동작한다:
   Ping → Pong으로 시계 맞추기(1초에 4번) → 133점 Frame2D(709바이트)를 노트북 시계로 바꾼 촬영 시각과 함께 전송
-형식은 Core/Capture/Frame2DCodec.cs, ClockSync.cs (결정 0004)와 같다. 바뀌면 같이 고친다.
+형식은 Core/Capture/Frame2DCodec.cs, ClockSync.cs와 같다. 바뀌면 같이 고친다.
 
   python3 tools/fake_phone.py                      # 같은 컴퓨터의 수신기로 카메라 1번 1대
   python3 tools/fake_phone.py --cams 1,2,3         # 폰 3대
   python3 tools/fake_phone.py --drop 0.1           # 10%를 일부러 안 보냄 (빠짐 표시 확인)
   python3 tools/fake_phone.py --host 192.168.0.12  # 다른 컴퓨터의 수신기로
-  python3 tools/fake_phone.py --cams 1,2,3 --code 1234   # 인사(HELLO)부터: 노트북 화면의 확인 번호 (#116, 결정 0012)
+  python3 tools/fake_phone.py --cams 1,2,3 --code 1234   # 인사(HELLO)부터: 노트북 화면의 확인 번호
   python3 tools/fake_phone.py --cams 1,2,3 --scene # 정답을 아는 3D 사람을 카메라 3대에서 본 2D로 보냄 (삼각측량 시험, fake_scene.py)
 
 수신기에 이렇게 보이면 정상: fps ≈ --fps, 시계 ±1ms 안쪽, 지연 ≈ --process(폰 처리 시간)보다 조금 큼.
@@ -33,7 +33,7 @@ H_MAGIC, H_VERSION = 0x48, 1
 H_RETRY, H_GIVE_UP = 0.5, 3.0               # Hello.RetrySec, GiveUpSec
 H_MESSAGE = {0: "연결됐어요", 1: "확인 번호가 달라요", 2: "이 카메라 번호는 다른 폰이 쓰고 있어요", 3: "방 번호가 달라요",
              4: "카메라 번호는 1, 2, 3 중에서", 5: "노트북과 다시 연결하는 중", 6: "폰 앱과 노트북 앱의 버전이 달라요"}
-W, H = 1920, 1440                           # 센서 가로 (결정 0006)
+W, H = 1920, 1440                           # 센서 가로
 WINDOW = 16                                 # ClockSync.Window
 
 now = time.perf_counter
@@ -41,7 +41,7 @@ now = time.perf_counter
 
 def phone(cam, host, fps, offset, drop, process_ms, session, seconds, score, scene=None, noise=0.0, code=None, room=0):
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    sock.bind(("", 0))  # Windows는 포트를 잡기 전에 recv하면 멈춘다 (WinError 10022, #132)
+    sock.bind(("", 0))  # Windows는 포트를 잡기 전에 recv하면 멈춘다 (WinError 10022)
     sock.setblocking(False)
     dst = (host, PORT)
     phone_now = lambda: now() - offset      # 폰 시계는 노트북보다 offset초 느리다

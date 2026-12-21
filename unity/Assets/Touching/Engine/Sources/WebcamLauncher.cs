@@ -1,4 +1,4 @@
-// 웹캠 보내기 프로그램을 노트북 앱이 직접 켜고 끈다 (#241, 결정 0025 "나중에 앱이 켜 주게").
+// 웹캠 보내기 프로그램을 노트북 앱이 직접 켜고 끈다 ("나중에 앱이 켜 주게").
 // 웹캠 2대는 따로 도는 Python 프로그램(맥 시험판 tools/webcam_send.py, Windows는 A의 ml/webcam)이 RTMW를 돌려
 // 폰과 같은 Frame2D로 수신기(9870)에 넣는다. 예전에는 사람이 터미널에서 .venv로 켰다.
 //
@@ -138,7 +138,7 @@ namespace Touching.Sources
                     state = Status.Failed;
                     message = "웹캠 프로그램이 계속 꺼져요 (" + exit + ") · " + LastLine();
                     Debug.LogWarning("[웹캠 실행기] " + message + " · 기록: " + Path.Combine(LogDir, "webcam_launch.log"));
-                    restartAt = Time.unscaledTime + failedRetrySec;   // 웹캠을 다시 꽂으면 저절로 살아나게 (12/17)
+                    restartAt = Time.unscaledTime + failedRetrySec;   // 웹캠을 다시 꽂으면 저절로 살아나게
                     return;
                 }
                 state = Status.Starting;

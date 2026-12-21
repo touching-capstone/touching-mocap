@@ -7,7 +7,7 @@ using UnityEngine.XR.ARSubsystems;
 namespace Touching.Phone.Probe
 {
     /// <summary>
-    /// #65 (PR #80 확인용): AR Foundation이 프레임마다 주는 값을 화면에 띄운다.
+    /// (PR 확인용): AR Foundation이 프레임마다 주는 값을 화면에 띄운다.
     /// XR Origin 안의 카메라(ARCameraManager가 있는 오브젝트)에 붙인다.
     ///
     /// 확인하는 것
@@ -84,7 +84,7 @@ namespace Touching.Phone.Probe
             if (showText && _frames % 30 == 1) UnityEngine.Debug.Log(_text.Replace("\n", " | "));
         }
 
-        /// <summary>예전 확인용 흰 글씨 (#65). 다른 화면과 겹쳐서 기본은 숨김. Inspector에서 켤 수 있음</summary>
+        /// <summary>예전 확인용 흰 글씨. 다른 화면과 겹쳐서 기본은 숨김. Inspector에서 켤 수 있음</summary>
         public bool showText = false;
 
         void OnGUI()

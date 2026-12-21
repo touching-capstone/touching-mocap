@@ -7,7 +7,7 @@
 // 화면
 //   - 지금은 엔진이 직접 그리는 임시 창(왼쪽 아래, F7로 숨김·보임). 키(cm)를 넣고 "시작"
 //   - C가 디자인된 화면에 넣을 때: Begin(키cm, 초) · Cancel() · State · Message · Remaining · ErrorPx 를 쓰고 showOnScreen을 끈다
-//   - 위치 맞추기 화면 (12/4, #46): 걷는 동안 = 폰마다 CamConnected · CamSees · CamX(화면 가로 자리) · CamCoverage(지나간 칸) + SeenAllSeconds(3대가 같이 본 시간)
+//   - 위치 맞추기 화면: 걷는 동안 = 폰마다 CamConnected · CamSees · CamX(화면 가로 자리) · CamCoverage(지나간 칸) + SeenAllSeconds(3대가 같이 본 시간)
 //                                  끝난 뒤 = ResultCams(계산된 폰 자리 · 방향) · WalkPath(걸은 경로, PathReady가 true가 되면) — 위에서 본 그림용
 //     "지난번 위치 그대로 쓰기"는 ShowExisting() → ResultCams · LastCreated · ErrorPx (지금 PhoneMocap이 쓰는 보정 파일)
 // 한계
@@ -87,7 +87,7 @@ namespace Touching.Triangulate
         public bool ShowExisting()
         {
             if (mocap == null) mocap = GetComponent<PhoneMocap>();
-            // Play를 켠 뒤에 생긴 보정 파일도 찾게, 아직 읽은 것이 없으면 다시 찾아 읽는다 (12/10)
+            // Play를 켠 뒤에 생긴 보정 파일도 찾게, 아직 읽은 것이 없으면 다시 찾아 읽는다
             if (mocap != null && string.IsNullOrEmpty(mocap.LoadedCamerasPath)) mocap.LoadCameras();
             string file = mocap != null ? mocap.LoadedCamerasPath : "";
             walkPath.Clear(); PathReady = false;
@@ -96,7 +96,7 @@ namespace Touching.Triangulate
             return true;
         }
 
-        // ───────── 추천 위치 (12/16): 같은 날 · 같은 배치로 잰 것 중 오차가 가장 작은 것 ─────────
+        // ───────── 추천 위치: 같은 날 · 같은 배치로 잰 것 중 오차가 가장 작은 것 ─────────
         public string RecommendedFile { get; private set; } = "";
         public string RecommendedCreated { get; private set; } = "";
         public float RecommendedErrorPx { get; private set; } = -1f;

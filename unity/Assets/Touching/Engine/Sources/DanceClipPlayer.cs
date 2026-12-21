@@ -1,4 +1,4 @@
-// 영상에서 뽑은 3D 춤(CSV) → 캐릭터 (#162)
+// 영상에서 뽑은 3D 춤(CSV) → 캐릭터
 //
 // 흐름: 춤 영상 → tools/video_to_3d.py(모델이 3D를 뽑음) → CSV → 이 컴포넌트 → PoseFrame → RemoteAvatar
 // 폰 3대 경로(PhoneMocap)와 같은 출구(RemoteAvatar.Push, OnPose)라서 캐릭터·3D 보기·상대에게 보내기가 그대로 이어진다.

@@ -1,5 +1,5 @@
 // 캐릭터 FBX 가져오기 설정: Engine/TestAssets/Human_*.fbx 를 처음 가져올 때 Humanoid로 맞춘다.
-// 12/9: 디자이너 최종 모델(Male/Female_Final_Humanoid → Human_Men / Human_Women)로 바꿈. 뼈 이름이 예전(mixamorig:)과 달라
+// 디자이너 최종 모델(Male/Female_Final_Humanoid → Human_Men / Human_Women)로 바꿈. 뼈 이름이 예전(mixamorig:)과 달라
 //       .meta를 새로 만들어 자동 뼈 연결을 다시 하고, 키는 Fit으로 잰 뒤 사람 키에 맞춘다 (모델마다 단위가 달라 고정 배율을 쓰지 않는다).
 // 처음 한 번만 정한다 (importSettingsMissing) → Inspector에서 고친 값은 그대로 둔다.
 // 키 맞추기 (Unity를 닫고): Unity -batchmode -projectPath unity -executeMethod Touching.EditorTools.CharacterImport.Fit -logFile -

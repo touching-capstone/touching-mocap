@@ -1,4 +1,4 @@
-// 복습 흐름 자동 확인 (12/17): 수업 카드를 누르면 카메라 연결 → 측정 → 미리보기 → 강사 녹화 + 실시간 나. 수업 자리는 -lessons로 준다
+// 복습 흐름 자동 확인: 수업 카드를 누르면 카메라 연결 → 측정 → 미리보기 → 강사 녹화 + 실시간 나. 수업 자리는 -lessons로 준다
 //   <Unity> -projectPath unity -executeMethod Touching.EditorTools.PracticeShot.Run -lessons <폴더> -logFile <로그>  (창을 띄운다) → "[복습 확인]" 줄 · data/shots/prac_*.png
 using System.IO;
 using Touching.App.UI;

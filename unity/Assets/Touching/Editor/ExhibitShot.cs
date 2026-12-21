@@ -1,4 +1,4 @@
-// 전시 모드 흐름 자동 확인 (12/16): Desktop 씬 Play → 방 입장(코드) → 연결 → 미리보기 → 레슨룸에서 가상 강사의 관절값이 오는지 재고 화면을 찍는다.
+// 전시 모드 흐름 자동 확인: Desktop 씬 Play → 방 입장(코드) → 연결 → 미리보기 → 레슨룸에서 가상 강사의 관절값이 오는지 재고 화면을 찍는다.
 // 먼저 켤 것: .venv/bin/python tools/exhibit_teacher.py · data/exhibit.json. 창을 띄운다 (-batchmode 없이)
 //   <Unity> -projectPath unity -executeMethod Touching.EditorTools.ExhibitShot.Run -logFile <로그>
 // 결과: data/shots/exh_*.png + 로그의 "[전시 확인]" 줄

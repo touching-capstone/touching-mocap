@@ -15,7 +15,7 @@ namespace Touching.EditorTools
         const string PhoneScene = SceneDir + "/Phone.unity";       // 주인: A
         const string DesktopScene = SceneDir + "/Desktop.unity";   // 주인: C
         static readonly string[] Sandboxes = { "Sandbox_A", "Sandbox_B", "Sandbox_C" };
-        // 통로 확인용 시험 빌드 (#125): LiveKit 연결 화면(Sandbox_C) + 폰 수신 상태를 한 화면에
+        // 통로 확인용 시험 빌드: LiveKit 연결 화면(Sandbox_C) + 폰 수신 상태를 한 화면에
         const string PathCheckScene = SceneDir + "/Sandbox_C.unity";
         static readonly string[] PathCheckDefines = { "TOUCHING_PATHCHECK" };   // Engine/Sources/PhoneReceiverPathCheck.cs를 켠다
 
@@ -32,7 +32,7 @@ namespace Touching.EditorTools
 
             // 2) 앱 정보 (번들 ID는 팀에서 정하면 바꿔도 됨 — 바꾸면 PR로 공유)
             PlayerSettings.companyName = "Touching";
-            PlayerSettings.productName = "WEIV";   // 앱(서비스) 이름. 팀 이름 Touching은 companyName·메뉴·번들 ID에 그대로 둔다 (#108)
+            PlayerSettings.productName = "WEIV";   // 앱(서비스) 이름. 팀 이름 Touching은 companyName·메뉴·번들 ID에 그대로 둔다
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.iOS, "com.touching.app");
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.touching.app");
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, "com.touching.app");
@@ -98,7 +98,7 @@ namespace Touching.EditorTools
         [MenuItem("Touching/빌드/노트북 앱 - Windows", priority = 81)]
         static void BuildDesktopWin() => Build(DesktopScene, BuildTarget.StandaloneWindows64, BuildTargetGroup.Standalone, "Builds/Windows/WEIV.exe");
 
-        // 12/15 시연 영상 재촬영: 같은 맥에서 수강생(에디터)과 같이 띄우는 "촬영용 강사" 앱 (Engine/View/FilmTeacher).
+        // 시연 영상 재촬영: 같은 맥에서 수강생(에디터)과 같이 띄우는 "촬영용 강사" 앱 (Engine/View/FilmTeacher).
         // 이름이 같으면 로그인 · 설정(PlayerPrefs)을 두 앱이 같이 써서 같은 사람으로 들어간다 → 이름만 바꿔 빌드하고 되돌린다
         [MenuItem("Touching/빌드/촬영용 강사 앱 - Mac", priority = 90)]
         public static void BuildFilmTeacherMac()
@@ -108,7 +108,7 @@ namespace Touching.EditorTools
             var arch = UnityEditor.OSXStandalone.UserBuildSettings.architecture;
             try
             {
-                // 유니버설로 빌드하면 LiveKit 맥 라이브러리(CPU별로 하나씩)가 빠져서 방에 못 들어간다 (12/14 확인) → Apple 실리콘만
+                // 유니버설로 빌드하면 LiveKit 맥 라이브러리(CPU별로 하나씩)가 빠져서 방에 못 들어간다 (확인) → Apple 실리콘만
                 UnityEditor.OSXStandalone.UserBuildSettings.architecture = OSArchitecture.ARM64;
                 PlayerSettings.productName = "WEIV Film Teacher";
                 PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, "com.touching.weiv.filmteacher");

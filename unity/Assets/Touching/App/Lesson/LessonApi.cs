@@ -1,4 +1,4 @@
-// 앱 서버의 수업 API 부르기 (결정 0023). 서버 쪽 설명: server/README.md "수업 · 수업 기록 · 체크포인트 · 핀 · 연습"
+// 앱 서버의 수업 API 부르기. 서버 쪽 설명: server/README.md "수업 · 수업 기록 · 체크포인트 · 핀 · 연습"
 //
 // 쓰는 법
 //   var api = new LessonApi { BaseUrl = "http://192.168.0.12:8080" };
@@ -45,7 +45,7 @@ namespace Touching.App.Lesson
         [Serializable] class ErrorBody { public string message; }
         [Serializable] class Nothing { }
 
-        // ── 로그인 · 방 (#48) ──
+        // ── 로그인 · 방 ──
         public async Task<bool> Signup(string username, string password)
             => await Send<Nothing>(HttpMethod.Post, "/api/auth/signup", new Credentials { username = username, password = password }, false) != null;
 

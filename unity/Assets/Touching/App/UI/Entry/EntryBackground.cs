@@ -1,4 +1,4 @@
-// 디자인 배경 (#142): 흐린 색 빛 3개 + 점 무늬.
+// 디자인 배경: 흐린 색 빛 3개 + 점 무늬.
 // Figma 는 흐림 효과(feGaussianBlur stdDeviation 65)로 그렸는데 UI Toolkit 은 흐림을 못 그린다 →
 // 같은 모양의 "가운데가 진하고 바깥으로 흐려지는 원" 그림을 코드로 한 번 만들어 쓴다. 값은 Figma 그대로.
 
@@ -13,7 +13,7 @@ namespace Touching.App.UI
         static readonly (float x, float y, float size, Color c, float a)[] Glows =
         {
             // 투명도: Figma 값은 0.40 · 0.34 · 0.26인데 그대로 쓰면 2배쯤 밝게 나온다 (이 프로젝트는 색을 선형으로 섞는다).
-            // Figma 그림과 같은 밝기가 되도록 맞춘 값이다 (≈ Figma 값의 2.2제곱). 11/23 UiShot으로 Figma와 픽셀 비교
+            // Figma 그림과 같은 밝기가 되도록 맞춘 값이다 (≈ Figma 값의 2.2제곱). UiShot으로 Figma와 픽셀 비교
             (-150, -100, 340, Hex("#BCD77A"), 0.125f),  // 왼쪽 위 초록 (Green glow)
             ( 890,  120, 320, Hex("#3A63FF"), 0.095f),  // 오른쪽 위 파랑 (Blue glow)
             ( -80,  620, 360, Hex("#F46AAC"), 0.055f),  // 왼쪽 아래 분홍 (Pink glow)

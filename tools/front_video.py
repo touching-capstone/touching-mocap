@@ -1,8 +1,8 @@
-"""녹화 때 같이 저장한 정면 폰 영상(.front.vid) → mp4 → (선택) 1대 3D CSV (11/26 카메라 수 실험, 1대 = MediaPipe)
+"""녹화 때 같이 저장한 정면 폰 영상(.front.vid) → mp4 → (선택) 1대 3D CSV (카메라 수 실험, 1대 = MediaPipe)
 
 실험 녹화 화면(Engine/View/ExperimentScreen)이 녹화 중에 폰 1 영상을 <녹화>.front.vid로 저장한다.
 형식: "TVID" + [길이 4][찍은 시각 8][JPEG] 반복, 리틀 엔디언. 시각 = 녹화(.tmr)와 같은 노트북 시계(초)
-영상은 data/ 아래에만 두고 커밋하지 않는다 (참가자 영상, 결정 0009의 실험용 예외 — 팀 동의).
+영상은 data/ 아래에만 두고 커밋하지 않는다 (참가자 영상, 실험용 예외 — 팀 동의).
 
   .venv/bin/python tools/front_video.py data/recordings/rec_..._A_dance.front.vid            # → 같은 이름 .mp4
   .venv/bin/python tools/front_video.py data/recordings/*_A_*.front.vid --to3d               # → mp4 + data/video3d/A_dance.csv (MediaPipe)

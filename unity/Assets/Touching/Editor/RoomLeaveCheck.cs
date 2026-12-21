@@ -1,4 +1,4 @@
-// 방 나가기 자동 확인 (12/17): 정면 영상을 영상통화로 올리는 중에 들어갔다 나갔다를 되풀이한다 (전시에서 나가기를 누르자 앱이 꺼졌다).
+// 방 나가기 자동 확인: 정면 영상을 영상통화로 올리는 중에 들어갔다 나갔다를 되풀이한다 (전시에서 나가기를 누르자 앱이 꺼졌다).
 //   가상 강사(tools/exhibit_teacher.py)를 먼저 켜고: <Unity> -projectPath unity -executeMethod Touching.EditorTools.RoomLeaveCheck.Run [-rlPublish 1] -logFile <로그>
 //   로그의 "[나가기 확인] 확인 번호 NNNN"을 보고 fake_phone.py + 시험 영상(TCP 9871)을 보낸다. -rlPublish 1 = 전시 모드라도 영상을 방에 올린다
 using System;

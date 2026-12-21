@@ -1,4 +1,4 @@
-// 손바닥 방향 확인 (12/17): 보정용 녹화를 앱의 3D 계산에 그대로 흘려 손 값을 CSV로 남긴다. 예전 방식 · 새 방식 두 번.
+// 손바닥 방향 확인: 보정용 녹화를 앱의 3D 계산에 그대로 흘려 손 값을 CSV로 남긴다. 예전 방식 · 새 방식 두 번.
 // Unity를 닫고: <Unity> -batchmode -projectPath unity -executeMethod Touching.EditorTools.HandCheck.Run -hcOut <폴더> -hcFiles "a.tmr;b.tmr" -logFile ...
 using System;
 using System.Collections.Generic;

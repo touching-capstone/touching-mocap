@@ -1,4 +1,4 @@
-// 폰 수신기를 켜고 상태를 화면에 보여 주는 컴포넌트 (#32)
+// 폰 수신기를 켜고 상태를 화면에 보여 주는 컴포넌트
 //
 // 사용법
 //   1) 빈 오브젝트에 이 컴포넌트 추가 → Play
@@ -7,7 +7,7 @@
 // 폰 없이 시험: python3 tools/fake_phone.py (같은 컴퓨터에서 가짜 폰 실행)
 // 받기와 Pong 응답은 별도 스레드라 Unity 창이 뒤에 있어도 시계 맞추기는 계속된다.
 //
-// 녹화 (#117): 화면의 "● 녹화 시작" → "■ 녹화 끝". 파일은 저장소의 data/recordings/ (git 제외)에 .tmr + .json으로 남는다
+// 녹화: 화면의 "● 녹화 시작" → "■ 녹화 끝". 파일은 저장소의 data/recordings/ (git 제외)에 .tmr + .json으로 남는다
 // 다시 틀기:   Inspector의 Replay File에 .tmr 경로를 넣고 Play → 폰 없이 그 녹화가 들어온다 (끝나면 처음부터)
 using System.IO;
 using System.Net.NetworkInformation;
@@ -20,7 +20,7 @@ namespace Touching.Sources
 {
     public class PhoneReceiverView : MonoBehaviour
     {
-        [Tooltip("폰이 보내는 포트 (결정 0004). 폰 앱과 같아야 한다")]
+        [Tooltip("폰이 보내는 포트. 폰 앱과 같아야 한다")]
         public int port = PhoneReceiver.DefaultPort;
         [Tooltip("0이면 모든 세션을 받는다. QR 단계에서 세션 코드를 넣는다")]
         public int session;
@@ -31,17 +31,17 @@ namespace Touching.Sources
         [Tooltip("상태 글씨 크기")]
         public int fontSize = 16;
 
-        [Header("폰 연결 (#116)")]
+        [Header("폰 연결")]
         [Tooltip("비우면 인사 없이 다 받는다 (지금까지처럼). 숫자를 넣으면 이 확인 번호로 인사(HELLO)한 폰만 받는다. 연결 화면(C)은 SetConfirmCode로 넣는다")]
         public string confirmCode = "";
 
-        [Header("녹화 (#117)")]
+        [Header("녹화")]
         [Tooltip("녹화 파일 이름에 붙일 말 (예: 댄스1, 슈트_T자). 화면에서도 고칠 수 있다")]
         public string recordLabel = "";
         [Tooltip("저장 폴더. 비우면 저장소의 data/recordings (git 제외). 빌드한 앱에서는 앱 데이터 폴더")]
         public string recordFolder = "";
 
-        [Header("다시 틀기 (#117)")]
+        [Header("다시 틀기")]
         [Tooltip("녹화 파일(.tmr) 경로를 넣으면 포트를 여는 대신 이 파일을 튼다. 저장소 맨 위 기준 경로도 된다 (예: data/recordings/rec_....tmr)")]
         public string replayFile = "";
         public bool replayLoop = true;

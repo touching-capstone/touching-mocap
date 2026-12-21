@@ -1,4 +1,4 @@
-// 폰 연결 인사 (HELLO) — 결정 0012, #116. 폰 → 노트북 같은 UDP 포트(9870)로 주고받는다.
+// 폰 연결 인사 (HELLO). 폰 → 노트북 같은 UDP 포트(9870)로 주고받는다.
 //
 // 순서: 폰이 인사 → 노트북이 답장(승인/거절 + 세션 번호) → 시계 맞추기(ClockSync) → 관절 전송(Frame2D, Session 칸 = 받은 세션 번호)
 // 연결 방법(IP 입력 · QR · 방 코드 · 같은 계정)이 달라도 마지막은 모두 이 인사 하나다.
@@ -22,7 +22,7 @@ namespace Touching.Core
         WrongCode = 1,
         /// <summary>그 카메라 번호를 다른 폰이 쓰는 중</summary>
         CamInUse = 2,
-        /// <summary>방 번호가 다름 (방 코드 단계, #120)</summary>
+        /// <summary>방 번호가 다름 (방 코드 단계)</summary>
         WrongRoom = 3,
         /// <summary>카메라 번호가 범위 밖</summary>
         BadCam = 4,

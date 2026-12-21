@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * 가입·로그인·로그아웃·출입증 확인 (#48).
+ * 가입·로그인·로그아웃·출입증 확인.
  *
  * 출입증(토큰): 로그인하면 무작위 32바이트를 앱에 준다. 앱은 다음 요청마다 "Authorization: Bearer <출입증>"으로 보낸다.
  * 서버에는 출입증의 SHA-256 값만 저장하고, 기간(touching.auth.session-days)이 지나면 다시 로그인해야 한다.
@@ -89,7 +89,7 @@ public class AuthService {
     }
 
     /**
-     * 소셜 로그인으로 처음 온 사람의 계정 (#238). 아이디는 자동(예: kakao_3f9a1c07b2e4),
+     * 소셜 로그인으로 처음 온 사람의 계정. 아이디는 자동(예: kakao_3f9a1c07b2e4),
      * 비밀번호는 아무도 모르는 무작위 값 → 이 계정은 소셜 로그인으로만 들어온다
      */
     @Transactional

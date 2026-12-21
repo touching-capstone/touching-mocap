@@ -1,4 +1,4 @@
-// 전시 시작 화면 자동 확인 (12/17): 처음 = "오늘은 무엇을 할까요?" → 레슨 → 나가기 → 복습 → 나가기 → 다시 레슨. 한 앱에서 오가도 앞의 것이 남지 않는지.
+// 전시 시작 화면 자동 확인: 처음 = "오늘은 무엇을 할까요?" → 레슨 → 나가기 → 복습 → 나가기 → 다시 레슨. 한 앱에서 오가도 앞의 것이 남지 않는지.
 //   가상 강사를 먼저 켜고: <Unity> -projectPath unity -executeMethod Touching.EditorTools.HomeFlowCheck.Run -lessons <폴더> -logFile <로그>
 using System;
 using System.IO;

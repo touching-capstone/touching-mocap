@@ -1,8 +1,8 @@
-// ⓪ 로그인 · 가입 화면 (#48, 결정 0022). 모양은 Entry/EntryScreens.uxml 의 "screen-login" + Theme/WeivTheme.uss
+// ⓪ 로그인 · 가입 화면. 모양은 Entry/EntryScreens.uxml 의 "screen-login" + Theme/WeivTheme.uss
 //
 // 흐름: 앱 시작 → 저장된 출입증이 있으면 서버에 "나 누구?"(/api/auth/me)로 확인 → 쓸 수 있으면 바로 ① 폰 연결 화면
 //       없거나 만료 → 이 화면에서 아이디 · 비밀번호로 로그인 (가입하기를 누르면 가입 → 바로 로그인)
-// 가입할 때 수강생 · 강사를 고른다 (12/4). 레슨 방에서는 수강생 계정이면 항상 수강생, 강사 계정은 내가 만든 방에서 강사
+// 가입할 때 수강생 · 강사를 고른다. 레슨 방에서는 수강생 계정이면 항상 수강생, 강사 계정은 내가 만든 방에서 강사
 // 전시: 팀원 계정 2개(강사용 · 학생용)로 노트북마다 미리 로그인해 둔다 → 체험객은 레슨 룸에서 이름만 넣는다.
 // "로그인 없이 (개발용)"은 예전처럼 개발용 입장권(/api/livekit/token)으로 들어간다. 전시에서는 숨긴다 (showDevLogin 기본 꺼짐)
 
@@ -16,9 +16,9 @@ namespace Touching.App.UI
     public class LoginScreen : MonoBehaviour
     {
         [SerializeField] EntryScreens entry;
-        [Tooltip("\"로그인 없이 (개발용)\" 단추를 보인다. 전시에서는 끈다 (체험객이 누르면 로그인 흐름을 벗어난다, 12/4). 개발할 때만 Inspector에서 켠다")]
+        [Tooltip("\"로그인 없이 (개발용)\" 단추를 보인다. 전시에서는 끈다 (체험객이 누르면 로그인 흐름을 벗어난다). 개발할 때만 Inspector에서 켠다")]
         [SerializeField] bool showDevLogin;
-        [Tooltip("앱 서버 주소 칸을 보인다. 기본은 숨김 = 인터넷 앱 서버(AppServerClient.DefaultServer)로 바로 간다 (12/4). 맥에서 서버를 켜고 시험할 때만 켠다. 주소 파일(Resources/weiv_server.txt)이 없으면 꺼 두어도 보인다")]
+        [Tooltip("앱 서버 주소 칸을 보인다. 기본은 숨김 = 인터넷 앱 서버(AppServerClient.DefaultServer)로 바로 간다. 맥에서 서버를 켜고 시험할 때만 켠다. 주소 파일(Resources/weiv_server.txt)이 없으면 꺼 두어도 보인다")]
         [SerializeField] bool showServerField;
 
         TextField _user, _pass, _server;
@@ -55,7 +55,7 @@ namespace Touching.App.UI
             _switchLead = root.Q<Label>("login-switch-lead");
             _userHint = root.Q<Label>("login-user-hint");
             _passHint = root.Q<Label>("login-pass-hint");
-            // 칸 안내 글자는 placeholder 대신 칸 위에 얹은 글 (placeholder가 켜진 빈 칸에서 한글 조합을 시작하면 오류, 12/4)
+            // 칸 안내 글자는 placeholder 대신 칸 위에 얹은 글 (placeholder가 켜진 빈 칸에서 한글 조합을 시작하면 오류)
             WatchHint(_user, _userHint);
             WatchHint(_pass, _passHint);
             _go.clicked += Submit;

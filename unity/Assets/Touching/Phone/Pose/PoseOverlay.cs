@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Touching.Phone.Pose
 {
     /// <summary>
-    /// #31 4단계: RTMW 133점을 카메라 화면 위에 점·뼈대로 그리고, 전신이 들어왔는지 표시한다.
+    /// 4단계: RTMW 133점을 카메라 화면 위에 점·뼈대로 그리고, 전신이 들어왔는지 표시한다.
     /// RtmwCoreMLRunner가 같은 오브젝트에 자동으로 붙인다 (씬에서 따로 붙일 필요 없음).
     /// 좌표: 결과는 센서 1920×1440 기준. ① 지금 <b>화면</b> 방향대로 돌리고 (AR 배경도 이 식으로 직접 맞춘다, LateUpdate)
     /// ② AR 배경처럼 화면을 꽉 채우고 넘치는 쪽을 잘라낸다(가운데 맞춤).
@@ -88,7 +88,7 @@ namespace Touching.Phone.Pose
         int _csLastCount, _csFrames; float _csSecond, _csFps;
 
         // AR 배경 방향 고치기: AR Foundation(ARKit 6.3.5)이 가로 화면에서도 세로용 행렬을 줘서 배경이 90° 돌아가 보였다
-        // (진단 11/18: Screen.orientation LandscapeLeft인데 행렬 [0 −1 / −0.34 0] = 세로 화면용과 정확히 같음).
+        // (진단 Screen.orientation LandscapeLeft인데 행렬 [0 −1 / −0.34 0] = 세로 화면용과 정확히 같음).
         // 뼈대와 같은 식(Fit + 화면 방향)으로 행렬을 만들어 덮어쓴다 → 배경·뼈대·모델이 늘 같은 방향.
         // AR Foundation이 카메라 화면마다(Update) 다시 쓰므로 그 뒤인 LateUpdate에서 쓴다.
         UnityEngine.XR.ARFoundation.ARCameraBackground _arBg;
@@ -129,7 +129,7 @@ namespace Touching.Phone.Pose
             }
         }
 
-        // #136 AV 카메라일 때 폰 화면 배경 (AR 배경 대신). Swift가 센서 방향 그대로 960×720으로 그린 Metal 텍스처를
+        // AV 카메라일 때 폰 화면 배경 (AR 배경 대신). Swift가 센서 방향 그대로 960×720으로 그린 Metal 텍스처를
         // 뼈대와 같은 식(Fit + 화면 방향)으로 돌려 꽉 채워 그린다 → 배경·뼈대가 늘 같은 자리
         Texture2D _pvTex;
         IntPtr _pvPtr;
@@ -181,7 +181,7 @@ namespace Touching.Phone.Pose
         }
 
         /// <summary>
-        /// 화면 전체를 센터 스테이지 영상으로 (= 노트북·상대가 볼 영상, #102). 영상은 중력 기준으로 똑바로 만들어져 있어서,
+        /// 화면 전체를 센터 스테이지 영상으로 (= 노트북·상대가 볼 영상). 영상은 중력 기준으로 똑바로 만들어져 있어서,
         /// 화면 방향(회전 잠금 등)과 다르면 그만큼 돌려 그린다.
         /// </summary>
         void DrawCenterStageView()
@@ -216,7 +216,7 @@ namespace Touching.Phone.Pose
             if (!Touching.Phone.UI.PhoneScreens.DevHud) return;   // 디자인 화면일 땐 시험용 화면을 숨김 (세 손가락 톡으로 전환)
             if (_runner == null || Event.current.type != EventType.Repaint) return;
             GUI.depth = 1;                                   // 버튼(깊이 0)보다 뒤에 그림
-            if (RtmwCoreMLRunner.UsingAv && !_runner.CenterStageView) DrawPreview();   // #136 AR 배경 대신
+            if (RtmwCoreMLRunner.UsingAv && !_runner.CenterStageView) DrawPreview();   // AR 배경 대신
             if (_runner.Seq == 0) return;
             if (_runner.CenterStageView) { DrawCenterStageView(); return; }
             var p = _runner.Points;

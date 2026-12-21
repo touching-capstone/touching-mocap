@@ -8,7 +8,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 
 /**
- * 레슨 방 하나 (#48). 강사가 만들면 6자리 방 코드가 생기고, 학생은 그 코드로 들어온다.
+ * 레슨 방 하나. 강사가 만들면 6자리 방 코드가 생기고, 학생은 그 코드로 들어온다.
  * LiveKit 방 이름 = "lesson-" + 방 코드.
  */
 @Entity

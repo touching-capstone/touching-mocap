@@ -1,4 +1,4 @@
-// 수정안 5 수업 흐름 자동 확인 (12/9): 3·2·1 체크포인트 · 따라 추기(강사 녹화 + 수강생 실시간) · 준비 1초 · 시도 기록 · 동시 멈춤 · 혼자 모드.
+// 수정안 5 수업 흐름 자동 확인: 3·2·1 체크포인트 · 따라 추기(강사 녹화 + 수강생 실시간) · 준비 1초 · 시도 기록 · 동시 멈춤 · 혼자 모드.
 // 무대 2개(강사 · 수강생)를 레슨 신호로 이어서 Play 안에서 돌린다. 가짜 동작(FakePoseSource)을 쓴다.
 // 실행 (Unity를 닫고): Unity -batchmode -projectPath unity -executeMethod Touching.EditorTools.LessonFlowCheck.Run -logFile -
 //   → 로그의 "[수업 흐름 확인]" 줄, 다 통과하면 종료 코드 0

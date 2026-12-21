@@ -1,4 +1,4 @@
-// 12/10 화면 녹화의 강사 캐릭터만 어깨를 고쳐 다시 그리기 (데모 영상용, 개발 도구). 투명 배경 PNG로 뽑고, 원본에 끼우는 건 파이썬이 한다.
+// 화면 녹화의 강사 캐릭터만 어깨를 고쳐 다시 그리기 (데모 영상용, 개발 도구). 투명 배경 PNG로 뽑고, 원본에 끼우는 건 파이썬이 한다.
 // Unity를 닫고: <Unity> -batchmode -projectPath unity -executeMethod Touching.EditorTools.ShoulderRender.Run -srLesson <수업 폴더> -srFrom 90 -srStart 100 -srEnd 125 -srSize 3000x1540 -srOut <폴더> -srGain 1.2,0 -logFile ...
 using System;
 using System.Globalization;
@@ -56,7 +56,7 @@ namespace Touching.EditorTools
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Touching/Engine/View/LessonStage.prefab");
             var go = UnityEngine.Object.Instantiate(prefab, new Vector3(100f, 0f, 0f), Quaternion.identity);
             stage = go.GetComponent<LessonStage>();
-            stage.keepInPlace = true; stage.fixedCamera = false; stage.floorMarks = false;   // 12/10 그날 설정
+            stage.keepInPlace = true; stage.fixedCamera = false; stage.floorMarks = false;   // 그날 설정
             stage.background = new Color(0f, 0f, 0f, 0f);
         }
 

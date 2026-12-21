@@ -1,8 +1,8 @@
-// Desktop.unity (노트북 앱 본 씬, 주인 C) 에 로그인(#48) + 입장 준비 화면(#142) + 레슨 룸(#41)을 코드로 놓는다 — 손으로 배치하지 않는다.
+// Desktop.unity (노트북 앱 본 씬, 주인 C) 에 로그인 + 입장 준비 화면 + 레슨 룸을 코드로 놓는다 — 손으로 배치하지 않는다.
 //   - UI: UIDocument + EntryScreens(① 연결 ② 미리보기) + LessonRoomScreen(③ 레슨 룸) + LessonLiveKit(방 연결)
 //         (모양: App/UI/Entry/EntryScreens.uxml, Theme/WeivTheme.uss)
-//   - PhoneConnect: B 수신기(PhoneReceiverView) + 연결 로직(PhoneConnectPanel, #116)
-//   - 3D 무대: B의 LessonStage 프리팹 (#168) 하나. 화면 밖(x=+100)에 두고 그림을 미리보기 · 레슨 룸 칸에 넣는다
+//   - PhoneConnect: B 수신기(PhoneReceiverView) + 연결 로직(PhoneConnectPanel)
+//   - 3D 무대: B의 LessonStage 프리팹 하나. 화면 밖(x=+100)에 두고 그림을 미리보기 · 레슨 룸 칸에 넣는다
 //     (예전의 "내 캐릭터 + 카메라 + FakePoseSource"는 지운다 — 무대 안에 내 캐릭터 · 상대 캐릭터 · 카메라가 있다)
 // 메뉴를 다시 누르면 같은 이름의 오브젝트를 지우고 새로 만든다.
 
@@ -24,8 +24,8 @@ namespace Touching.App.Editor
         const string Scene = "Assets/Touching/Scenes/Desktop.unity";
         const string Uxml = "Assets/Touching/App/UI/Entry/EntryScreens.uxml";
         const string PanelSettingsPath = "Assets/Touching/App/UI/WeivPanelSettings.asset";
-        const string AvatarPrefab = "Assets/Touching/Engine/Remote/RemoteAvatar.prefab";   // B (#66), 3D 무대가 없을 때만
-        const string StagePrefab = "Assets/Touching/Engine/View/LessonStage.prefab";       // B (#168)
+        const string AvatarPrefab = "Assets/Touching/Engine/Remote/RemoteAvatar.prefab";   // B, 3D 무대가 없을 때만
+        const string StagePrefab = "Assets/Touching/Engine/View/LessonStage.prefab";       // B
 
         const string NameUi = "UI (입장 준비 #142)";
         const string NameConnect = "PhoneConnect (#116)";
@@ -52,7 +52,7 @@ namespace Touching.App.Editor
                 if (old != null) Object.DestroyImmediate(old);
             }
 
-            // 연결 로직 (B 수신기 + #116)
+            // 연결 로직 (B 수신기 +)
             var conn = new GameObject(NameConnect);
             conn.AddComponent<PhoneReceiverView>();
             var panelLogic = conn.AddComponent<PhoneConnectPanel>();
@@ -105,17 +105,17 @@ namespace Touching.App.Editor
             var so = new SerializedObject(entry);
             so.FindProperty("connect").objectReferenceValue = panelLogic;
             so.FindProperty("myCharacterCamera").objectReferenceValue = charCam;
-            // 전시 설정 (12/3): 폰 3대가 모두 붙어야 "다음"이 눌린다. 폰 없는 노트북(원격 수강생)은 "폰 없이 레슨 룸으로"를 쓴다
+            // 전시 설정: 폰 3대가 모두 붙어야 "다음"이 눌린다. 폰 없는 노트북(원격 수강생)은 "폰 없이 레슨 룸으로"를 쓴다
             so.FindProperty("allowWithoutPhones").boolValue = false;
             var cso = new SerializedObject(panelLogic);
-            cso.FindProperty("requireHello").boolValue = true;   // 확인 번호로 인사한 폰만 받는다 (#160 · #171)
+            cso.FindProperty("requireHello").boolValue = true;   // 확인 번호로 인사한 폰만 받는다
             cso.ApplyModifiedPropertiesWithoutUndo();
             so.ApplyModifiedPropertiesWithoutUndo();
 
-            // 레슨 룸 (#41)
+            // 레슨 룸
             var link = ui.AddComponent<LessonLiveKit>();
             if (stage != null) { link.myAvatar = stage.myAvatar; link.peerAvatar = stage.peerAvatar; }
-            // 로그인 · 가입 (#48): 화면 파일의 screen-login 을 맡는다
+            // 로그인 · 가입: 화면 파일의 screen-login 을 맡는다
             var login = ui.AddComponent<LoginScreen>();
             var gso = new SerializedObject(login);
             gso.FindProperty("entry").objectReferenceValue = entry;

@@ -13,10 +13,10 @@ using Debug = UnityEngine.Debug;
 namespace Touching.Phone.Net
 {
     /// <summary>
-    /// #32: RTMW 133점을 노트북으로 UDP 전송 (Frame2D, 결정 0004) + 노트북 시계 맞추기 (ClockSync Ping/Pong).
-    /// 노트북 주소·확인 번호는 개발자 화면에서 직접 넣거나, "QR 읽기"로 노트북 화면의 QR을 비추면 채워지고 바로 시작한다 (#119).
+    /// RTMW 133점을 노트북으로 UDP 전송 (Frame2D) + 노트북 시계 맞추기 (ClockSync Ping/Pong).
+    /// 노트북 주소·확인 번호는 개발자 화면에서 직접 넣거나, "QR 읽기"로 노트북 화면의 QR을 비추면 채워지고 바로 시작한다.
     ///
-    /// #170 연결 인사 (HELLO, 결정 0012): 보내기를 시작하면 먼저 인사(확인 번호 + 희망 카메라 번호)를 보내고,
+    /// 연결 인사 (HELLO): 보내기를 시작하면 먼저 인사(확인 번호 + 희망 카메라 번호)를 보내고,
     /// 노트북이 승인해야 시계 맞추기·관절 전송을 시작한다. 받은 세션 번호를 Frame2D.Session에 넣는다.
     /// - 답이 올 때까지 0.5초마다 같은 인사. 3초 동안 답이 없으면 "노트북을 찾지 못함"을 보여 주고, 1초마다 계속 찾는다
     ///   (노트북 앱을 나중에 켜도 저절로 붙게)
@@ -24,14 +24,14 @@ namespace Touching.Phone.Net
     /// - 전송 중 "다시 인사하세요"(SessionEnded)가 오면 노트북이 다시 켜진 것 → 같은 값으로 스스로 다시 인사
     /// - 확인 번호를 비워 두면 0으로 인사한다. 노트북이 확인 번호를 안 켰으면 그래도 승인된다
     ///
-    /// 기준 (결정 0006)
+    /// 기준
     /// - 좌표·렌즈 정보·해상도 = 센서 원래 방향 CPU 이미지 (아이폰 1920×1440 가로). Runner 결과가 이미 이 좌표라 그대로 넣는다
     ///   (폰을 세로·가로 어떻게 들어도 같음. 돌리기·잘라 넣기는 Swift가 하고 되돌려 준다, RtmwFraming.swift)
     /// - 시계 = Stopwatch. ARKit 촬영 시각(초)도 같은 시계라 그대로 ClockSync로 노트북 시각으로 바꾼다.
     /// - 실시간 경로: 새 결과마다 한 번 보내고, 밀린 것은 보내지 않는다 (쌓지 않음).
     ///
-    /// #36 전송 전용 스레드: 화면 프레임(Update)과 상관없이 약 2ms마다 Swift 결과를 직접 확인해서 바로 보낸다.
-    /// 11/16 스튜디오 녹화에서 폰이 따뜻해지면 화면이 정확히 30fps로 떨어지고(iOS 열 관리), 전송도 따라서 30fps ·
+    /// 전송 전용 스레드: 화면 프레임(Update)과 상관없이 약 2ms마다 Swift 결과를 직접 확인해서 바로 보낸다.
+    /// 스튜디오 녹화에서 폰이 따뜻해지면 화면이 정확히 30fps로 떨어지고(iOS 열 관리), 전송도 따라서 30fps ·
     /// 시계 오차 8 → 16ms · 지연 60 → 120ms가 됐다. Pong도 받자마자 시각을 찍어 시계 오차가 화면 속도와 무관해진다.
     /// </summary>
     public class PoseSender : MonoBehaviour
@@ -40,7 +40,7 @@ namespace Touching.Phone.Net
         const float PingInterval = 0.25f;          // 1초에 4번 (ClockSync.Window 16개 ≈ 4초)
         const double SearchRetrySec = 1.0;         // "노트북을 찾지 못함" 뒤에는 1초마다 인사
 
-        /// <summary>노트북과의 연결 단계 (#170 인사)</summary>
+        /// <summary>노트북과의 연결 단계 (인사)</summary>
         public enum LinkState { Off, Hello, NotFound, Rejected, Joined }
 
         /// <summary>
@@ -48,7 +48,7 @@ namespace Touching.Phone.Net
         /// 임시값: 점수/10. 엔진 쪽 기준과 B와 정해야 함 (STATUS A "신뢰도가 0~1이 아님").
         /// </summary>
         public float scoreScale = 10f;
-        /// <summary>몸 17점 평균 점수가 이 값 이상이면 "사람 찾음" 표시(Flags)만 켠다. 신뢰도 값은 지우지 않는다 (#139)</summary>
+        /// <summary>몸 17점 평균 점수가 이 값 이상이면 "사람 찾음" 표시(Flags)만 켠다. 신뢰도 값은 지우지 않는다</summary>
         public float personConf = 4f;
 
         ARCameraManager _camera;
@@ -62,7 +62,7 @@ namespace Touching.Phone.Net
         EndPoint _from = new IPEndPoint(IPAddress.Any, 0);
 
         string _host;
-        string _code;                            // 확인 번호 (노트북 화면의 4자리, 결정 0012)
+        string _code;                            // 확인 번호 (노트북 화면의 4자리)
         int _cam;
         // 인사: 전송 스레드가 쓰고 화면이 읽는다
         volatile int _link;                      // LinkState
@@ -81,8 +81,8 @@ namespace Touching.Phone.Net
         // 렌즈 정보: ARCameraManager는 메인 스레드에서만 읽을 수 있어서 Update에서 읽어 두고 스레드가 쓴다
         readonly object _lensLock = new object();
         float _fx, _fy, _cx, _cy;
-        // 렌즈 값을 한 번 읽기 전에는 관절을 보내지 않는다 (PR #146 리뷰: fx = 0이면 노트북이 0으로 나눠 3D가 깨짐)
-        RtmwCoreMLRunner.CamSource _lensSource;   // 렌즈 값을 읽은 카메라. 카메라를 바꾸면 값을 비우고 새로 읽을 때까지 기다림 (#136)
+        // 렌즈 값을 한 번 읽기 전에는 관절을 보내지 않는다 (PR 리뷰: fx = 0이면 노트북이 0으로 나눠 3D가 깨짐)
+        RtmwCoreMLRunner.CamSource _lensSource;   // 렌즈 값을 읽은 카메라. 카메라를 바꾸면 값을 비우고 새로 읽을 때까지 기다림
         int _noLens;                              // 렌즈 값이 없어서 안 보낸 결과 수 (화면 표시용)
 
         /// <summary>
@@ -97,13 +97,13 @@ namespace Touching.Phone.Net
 
         const int PollMicros = 2000;            // 새 결과·Pong을 확인하는 간격 (2ms → 전송이 늦어지는 건 최대 2ms)
 
-        // #102 VideoSender가 같은 노트북 주소·카메라 번호·시계를 쓴다 (전송 스레드에서 불러도 됨)
+        // VideoSender가 같은 노트북 주소·카메라 번호·시계를 쓴다 (전송 스레드에서 불러도 됨)
         public string Host => (_host ?? "").Trim();
         public int Cam => _cam;
         public bool ClockSynced => _clock.Synced;
         /// <summary>노트북으로 보내기를 시작했는지 (07 장비 확인의 연결 상태 표시용)</summary>
         public bool Running => _running;
-        /// <summary>노트북 승인까지 받았는지. 영상(#102)은 이때만 보낸다 (결정 0012)</summary>
+        /// <summary>노트북 승인까지 받았는지. 영상은 이때만 보낸다</summary>
         public bool Joined => _running && _link == (int)LinkState.Joined;
         public LinkState Link => _running ? (LinkState)_link : LinkState.Off;
         /// <summary>거절됐을 때 화면에 보여 줄 말 (Core의 Hello.Message, 가짜 폰과 같은 말)</summary>
@@ -115,8 +115,8 @@ namespace Touching.Phone.Net
         public string LastError => _lastError;
 
         /// <summary>
-        /// 고를 수 있는 카메라 번호 1~MaxCam. 1~3 = 기본 배치(결정 0009·0025).
-        /// 카메라는 3대로 하므로 4번(카메라 수 실험의 오른앞 45°, #189, docs/experiments/2026-11-26-camera-count.md)은
+        /// 고를 수 있는 카메라 번호 1~MaxCam. 1~3 = 기본 배치.
+        /// 카메라는 3대로 하므로 4번(카메라 수 실험의 오른앞 45°, docs/experiments/2026-11-26-camera-count.md)은
         /// 고르는 칸에서 뺐다. 다시 필요하면 MaxCam을 4로 올린다 (이름은 CamName에 남아 있음). 노트북(엔진·녹화)은 1~7번까지 받는다.
         /// </summary>
         public const int MaxCam = 3;
@@ -128,7 +128,7 @@ namespace Touching.Phone.Net
         };
 
         /// <summary>
-        /// #178 사용자 화면(07)에서 카메라 자리 고르기: 저장하고, 노트북 주소가 있으면 바로 인사부터 (다시) 시작.
+        /// 사용자 화면(07)에서 카메라 자리 고르기: 저장하고, 노트북 주소가 있으면 바로 인사부터 (다시) 시작.
         /// 노트북 주소·확인 번호는 개발자 화면에서 넣어 둔 값(폰에 저장됨)을 쓴다. 반환 = 연결을 시작했는지
         /// </summary>
         public bool ChooseCam(int cam)
@@ -151,7 +151,7 @@ namespace Touching.Phone.Net
             PlayerPrefs.Save();
         }
 
-        // #119 QR 읽기 (Swift RtmwQr: 카메라 화면에서 Vision으로 찾음)
+        // QR 읽기 (Swift RtmwQr: 카메라 화면에서 Vision으로 찾음)
 #if UNITY_IOS && !UNITY_EDITOR
         [DllImport("__Internal")] static extern void Rtmw_QrScan(int on);
         [DllImport("__Internal")] static extern int Rtmw_QrTake(byte[] buf, int cap, out int other);
@@ -328,7 +328,7 @@ namespace Touching.Phone.Net
             }
             if (RtmwCoreMLRunner.UsingAv)
             {
-                // #136 AV 카메라: 렌즈 값은 Swift가 그림마다 받은 값 (이미 1920×1440 기준). 멈춘 AR 카메라 값은 쓰지 않는다
+                // AV 카메라: 렌즈 값은 Swift가 그림마다 받은 값 (이미 1920×1440 기준). 멈춘 AR 카메라 값은 쓰지 않는다
                 if (RtmwCoreMLRunner.TryGetAvIntrinsics(out var afx, out var afy, out var acx, out var acy))
                     lock (_lensLock) { _fx = afx; _fy = afy; _cx = acx; _cy = acy; }
             }
@@ -497,7 +497,7 @@ namespace Touching.Phone.Net
             catch (SocketException e) { Interlocked.Increment(ref _errors); _lastError = e.SocketErrorCode.ToString(); return false; }
         }
 
-        /// <summary>Runner 결과(센서 가로 1920×1440) → Frame2D (결정 0006). 전송 스레드에서 부른다</summary>
+        /// <summary>Runner 결과(센서 가로 1920×1440) → Frame2D. 전송 스레드에서 부른다</summary>
         void Fill(float[] p, double captureTime)
         {
             const int W = 1920, H = 1440;      // 센서 원래 방향
@@ -510,14 +510,14 @@ namespace Touching.Phone.Net
             {
                 _frame.Kp[i * 3] = p[i * 3];
                 _frame.Kp[i * 3 + 1] = p[i * 3 + 1];
-                // #139: "사람 없음"이어도 점마다 신뢰도는 그대로 보낸다. 몸 평균이 기준(4) 근처를 오르내려
+                // "사람 없음"이어도 점마다 신뢰도는 그대로 보낸다. 몸 평균이 기준(4) 근처를 오르내려
                 // 잘 보이는 순간에도 카메라가 통째로 빠지고 3D가 튀었다. 관절별 거르기는 노트북이 한다(기준 0.3)
                 float sc = p[i * 3 + 2] / scoreScale;
                 _frame.Kp[i * 3 + 2] = sc < 0f ? 0f : sc > 1f ? 1f : sc;   // Mathf 대신 (스레드에서 안전하게)
             }
 
             _frame.Cam = (byte)_cam;
-            _frame.Session = _session;             // 인사 승인 때 노트북이 준 세션 번호 (결정 0012)
+            _frame.Session = _session;             // 인사 승인 때 노트북이 준 세션 번호
             _frame.Seq = ++_seq;
             _frame.PersonFound = found;
             _frame.ClockSynced = _clock.Synced;
@@ -526,7 +526,7 @@ namespace Touching.Phone.Net
             _frame.ProcessMs = (float)((Now() - captureTime) * 1000.0);
             _frame.Width = W; _frame.Height = H;
 
-            // 렌즈 정보: 매 프레임 (자동 초점으로 fx가 바뀜, 결정 0006). Update가 읽어 둔 값
+            // 렌즈 정보: 매 프레임 (자동 초점으로 fx가 바뀜). Update가 읽어 둔 값
             lock (_lensLock)
             {
                 _frame.Fx = _fx; _frame.Fy = _fy; _frame.Cx = _cx; _frame.Cy = _cy;

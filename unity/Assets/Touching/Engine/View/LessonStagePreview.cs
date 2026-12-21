@@ -36,7 +36,7 @@ namespace Touching.View
         Vector2 pressAt;
         bool pressed;
 
-        // 가리키기 (#46): 3D 칸을 누른 자리에서 거의 안 움직이고 떼면 그 관절을 가리킨다 (움직였으면 돌려 보기). 빈 곳을 누르면 지운다
+        // 가리키기: 3D 칸을 누른 자리에서 거의 안 움직이고 떼면 그 관절을 가리킨다 (움직였으면 돌려 보기). 빈 곳을 누르면 지운다
         void ReadClick()
         {
             var mouse = Mouse.current;
@@ -84,7 +84,7 @@ namespace Touching.View
             if (Button(ref x, 80, "처음 각도", false)) stage.Orbit.ResetView();
             if (stage.characters.Length > 1 && Button(ref x, 120, "캐릭터: " + stage.CharacterName, false)) stage.NextCharacter();
             x += 12f;
-            // 멈춤 · 되감기 · 느리게 (#166). C의 조작 막대가 부를 함수 그대로
+            // 멈춤 · 되감기 · 느리게. C의 조작 막대가 부를 함수 그대로
             if (Button(ref x, 50, "◀ 2초", false)) stage.Rewind(2f);
             if (Button(ref x, 56, stage.IsPaused ? "▶ 재생" : "❚❚ 멈춤", stage.IsPaused)) { if (stage.IsPaused) stage.Play(1f); else stage.Pause(); }
             if (Button(ref x, 50, "2초 ▶", false)) stage.Forward(2f);

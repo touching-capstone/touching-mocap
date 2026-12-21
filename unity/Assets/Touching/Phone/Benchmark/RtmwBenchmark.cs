@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Touching.Phone.Benchmark
 {
     /// <summary>
-    /// #27 RTMW 폰 속도 측정. Sandbox_A 씬의 빈 오브젝트에 붙이고 폰에서 실행한다.
+    /// RTMW 폰 속도 측정. Sandbox_A 씬의 빈 오브젝트에 붙이고 폰에서 실행한다.
     /// 모델: modelAsset(에디터에서 넣은 onnx) 또는 StreamingAssets/Models/{fileName}(.sentis).
     /// 결과는 화면 왼쪽 위와 로그에 표시. 추론 시간 = 입력 넣기 ~ 출력 읽기 완료(동기화 포함).
     /// </summary>

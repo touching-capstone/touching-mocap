@@ -1,4 +1,4 @@
-// 폰 3대의 2D → 실시간 3D → 17관절 → 캐릭터 (#39)
+// 폰 3대의 2D → 실시간 3D → 17관절 → 캐릭터
 //
 // 흐름: PhoneReceiver(폰 UDP 또는 녹화 다시 틀기) → FrameBundler(같은 순간으로 묶기) → Triangulator(133점 3D)
 //       → SingleViewFill(한 카메라만 본 몸 관절을 뼈 길이로 채움) → MocapJoints(133 → 17관절, 빈 관절 유지·길이 검사) → 떨림 줄이기 → PoseFrame → RemoteAvatar
@@ -28,7 +28,7 @@ namespace Touching.Triangulate
         public RemoteAvatar target;
 
         [Header("삼각측량")]
-        [Tooltip("이 신뢰도보다 낮은 2D 점은 쓰지 않는다 (패킷 값 0~1. 11/12 회의 시작값 0.4, 녹화를 보고 정한다)")]
+        [Tooltip("이 신뢰도보다 낮은 2D 점은 쓰지 않는다 (패킷 값 0~1. 회의 시작값 0.4, 녹화를 보고 정한다)")]
         [Range(0f, 1f)] public float minScore = 0.3f;
         [Tooltip("구한 3D를 카메라에 다시 비췄을 때 이보다 어긋나면 그 카메라를 빼거나 점을 버린다 (px)")]
         public float maxErrorPx = 40f;
@@ -36,15 +36,15 @@ namespace Touching.Triangulate
         [Range(0f, 2f)] public float switchBlendSec = 0.5f;
 
         [Header("빈 관절 채우기")]
-        [Tooltip("카메라 한 대만 본 몸 관절을 그 카메라 시선 + 뼈 길이로 채운다 (#141). 끄면 그 관절은 직전 값에 멈춘다")]
+        [Tooltip("카메라 한 대만 본 몸 관절을 그 카메라 시선 + 뼈 길이로 채운다. 끄면 그 관절은 직전 값에 멈춘다")]
         public bool singleViewFill = true;
         [Tooltip("채운 점이 직전 자세에서 이보다 멀면 쓰지 않는다 (m). 녹화로 정한 값 0.12")]
         [Range(0.05f, 0.5f)] public float fillGuard = 0.12f;
         [Tooltip("3D 계산에서 뺄 카메라 (비트 = 카메라 번호, 예: 1<<2 = 폰 2). 수신 · 녹화는 그대로 — 대수 비교 · 데모용")]
         public int skipCams;
 
-        [Header("다리 곧게 펴기 (12/8)")]
-        [Tooltip("무릎 · 발목을 카메라 2대 이상이 못 보는 동안 그 다리를 곧게 선 자세로 천천히 돌려놓는다. 노트북 앞에 서서 책상이 다리를 가릴 때 무릎이 기괴하게 꺾이던 것 (12/8 스튜디오)")]
+        [Header("다리 곧게 펴기")]
+        [Tooltip("무릎 · 발목을 카메라 2대 이상이 못 보는 동안 그 다리를 곧게 선 자세로 천천히 돌려놓는다. 노트북 앞에 서서 책상이 다리를 가릴 때 무릎이 기괴하게 꺾이던 것 (스튜디오)")]
         public bool straightenLegs = true;
         [Tooltip("못 본 지 이만큼(초) 지나야 펴기 시작한다 (발차기 · 돌기처럼 잠깐 가려지는 건 그대로)")]
         [Range(0f, 2f)] public float straightenAfter = 0.3f;
@@ -58,20 +58,20 @@ namespace Touching.Triangulate
         [Tooltip("높을수록 빠른 동작을 덜 늦게 따라온다")]
         public float beta = 1.5f;
 
-        [Header("손 (결정 0021: 손바닥 뒤집힘 + 주먹)")]
+        [Header("손 (손바닥 뒤집힘 + 주먹)")]
         [Tooltip("손 값을 계산해 자세에 넣는다")]
         public bool hands = true;
-        [Tooltip("손바닥 방향을 카메라마다 따로 견줘 정한다 (12/17, PalmRoll). 끄면 예전처럼 3D 손 점 세 개로 바로 구한다")]
+        [Tooltip("손바닥 방향을 카메라마다 따로 견줘 정한다 (PalmRoll). 끄면 예전처럼 3D 손 점 세 개로 바로 구한다")]
         public bool palmVote = true;
         [Tooltip("손 방향 떨림 줄이기 (낮을수록 부드럽지만 늦게 따라온다). 손 점은 몸보다 많이 튄다")]
         public float handCutoff = 1.5f;
         public float handBeta = 0.3f;
         [Tooltip("손을 못 잡았을 때 직전 값을 유지하는 시간(초). 넘으면 손은 팔만 따라간다")]
-        public float handHoldSec = 1f;   // 12/9: 0.5초는 손이 자꾸 끊겼다
-        [Tooltip("손가락별 굽힘 (12/9, Version 3). 끄면 받는 쪽은 주먹 값 하나로 다섯 손가락을 같이 굽힌다")]
-        public bool fingers = false;   // 12/9 시험: 손가락 하나하나는 못 따라가서 끔 (주먹 값만)
+        public float handHoldSec = 1f;   // 0.5초는 손이 자꾸 끊겼다
+        [Tooltip("손가락별 굽힘 (Version 3). 끄면 받는 쪽은 주먹 값 하나로 다섯 손가락을 같이 굽힌다")]
+        public bool fingers = false;   // 시험: 손가락 하나하나는 못 따라가서 끔 (주먹 값만)
 
-        [Header("발 방향 (12/9)")]
+        [Header("발 방향")]
         [Tooltip("발뒤꿈치 → 발가락 방향을 계산해 자세에 넣는다. 끄면 받는 쪽 발은 골반 방향만 따라간다")]
         public bool feet = true;
         public float footCutoff = 1.5f, footBeta = 0.3f;
@@ -86,7 +86,7 @@ namespace Touching.Triangulate
         public int bodyPoints;
         [Tooltip("다시 비춘 오차 평균 (px)")]
         public float errorPx;
-        // 위치 맞추기가 지금도 맞는지 보는 숫자 (12/10): 최근 약 1초의 다시 비춘 오차 · 3대가 다 쓰인 점의 비율.
+        // 위치 맞추기가 지금도 맞는지 보는 숫자: 최근 약 1초의 다시 비춘 오차 · 3대가 다 쓰인 점의 비율.
         // 카메라가 밀리거나 측정이 나빴으면 오차가 커지고, 맞지 않는 카메라가 빠져 3대 비율이 떨어진다
         public float LiveErrorPx { get; private set; } = -1f;
         public float LiveAllCams { get; private set; } = -1f;
@@ -217,7 +217,7 @@ namespace Touching.Triangulate
         public string LoadedCamerasPath => loadedPath;
 
         /// <summary>
-        /// 이 녹화(.tmr)를 찍을 때의 보정 파일을 찾는다 (#54 녹화 재생). 못 찾으면 빈 문자열.
+        /// 이 녹화(.tmr)를 찍을 때의 보정 파일을 찾는다 (녹화 재생). 못 찾으면 빈 문자열.
         ///   1) 녹화 옆의 같은 이름: rec_….tmr → rec_….cameras.json (비상용으로 짝지어 둔 것, tools/replay_pack.py)
         ///   2) 같은 폴더에서 이름의 시각(rec_날짜_시각)이 녹화보다 앞선 보정 중 가장 늦은 것 (촬영 순서: 보정 → 동작)
         /// 녹화와 다른 날 · 다른 배치의 보정으로 틀면 3D가 엉망이 된다 → 재생할 때는 가장 최근 보정이 아니라 이것을 쓴다
@@ -241,7 +241,7 @@ namespace Touching.Triangulate
             return best;
         }
 
-        /// <summary>사람이 바뀌었다: 앞사람에게서 배운 뼈 길이 · 직전 자세를 잊는다. 카메라 위치는 그대로 (12/11 전시)</summary>
+        /// <summary>사람이 바뀌었다: 앞사람에게서 배운 뼈 길이 · 직전 자세를 잊는다. 카메라 위치는 그대로 (전시)</summary>
         public void ForgetPerson()
         {
             fill.Reset();
@@ -421,7 +421,7 @@ namespace Touching.Triangulate
 
         Vector3 P17(int j) => new Vector3(frame.Xyz[j * 3], frame.Xyz[j * 3 + 1], frame.Xyz[j * 3 + 2]);
 
-        // 손바닥 방향 (12/17): 카메라마다 본 2D 손을 따로 견준다
+        // 손바닥 방향: 카메라마다 본 2D 손을 따로 견준다
         bool Palm(int side, Vector3 hand, float dt, out Vector3 n)
         {
             n = default;
@@ -485,7 +485,7 @@ namespace Touching.Triangulate
                 handSeen[side] = time;
                 frame.SetHand(side, true, false);
 
-                // 손가락별 굽힘 (12/9): 못 구한 손가락(NaN)은 필터가 직전 값을 준다. 처음부터 없으면 주먹 값
+                // 손가락별 굽힘: 못 구한 손가락(NaN)은 필터가 직전 값을 준다. 처음부터 없으면 주먹 값
                 int fo = side * PoseFrame.Fingers5;
                 bool fok = fingers && MocapJoints.Fingers(layout, xyz, side == PoseFrame.RightHand, fingerRaw, fo);
                 if (fok || fingerHas[side])
@@ -502,7 +502,7 @@ namespace Touching.Triangulate
             }
         }
 
-        // 발 방향 (12/9): 잡히면 떨림을 줄여 넣고, 잠깐 못 잡으면 직전 값, 오래 못 잡으면 뺀다 (받는 쪽 발은 골반 방향만 따라간다)
+        // 발 방향: 잡히면 떨림을 줄여 넣고, 잠깐 못 잡으면 직전 값, 오래 못 잡으면 뺀다 (받는 쪽 발은 골반 방향만 따라간다)
         void SolveFeet(double time, float dt)
         {
             const int F = PoseFrame.FootFloats;
@@ -530,7 +530,7 @@ namespace Touching.Triangulate
         }
 
         /// <summary>
-        /// 다리 곧게 펴기 (12/8): 무릎 · 발목을 2대 이상이 못 본 지 after초가 지나면, 그 다리를 골반에서 바로 아래로 편 자세 쪽으로
+        /// 다리 곧게 펴기: 무릎 · 발목을 2대 이상이 못 본 지 after초가 지나면, 그 다리를 골반에서 바로 아래로 편 자세 쪽으로
         /// sec초에 걸쳐 섞는다. 다시 보이면 같은 속도로 실제 값으로 돌아온다. 뼈 길이는 잘 보일 때 잰 값(없으면 지금 값).
         /// 17관절 좌표(미터, +Y 위)를 그 자리에서 고친다 → 상대에게 가는 자세에도 들어간다.
         /// </summary>

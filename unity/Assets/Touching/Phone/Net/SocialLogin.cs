@@ -9,7 +9,7 @@ using UnityEngine;
 namespace Touching.Phone.Net
 {
     /// <summary>
-    /// 로그인 화면(Figma 903:1535)의 카카오 · 구글 · 애플 버튼 (12/9). 순서:
+    /// 로그인 화면(Figma 903:1535)의 카카오 · 구글 · 애플 버튼. 순서:
     ///   ① 폰에서 그 회사 로그인 창 (Plugins/iOS/RtmwLogin.swift) → ② 증표(토큰) 받기 → ③ 우리 서버 POST /api/auth/social → 출입증 저장 (LessonClient)
     /// - 애플: 애플 창이 identityToken을 바로 준다
     /// - 카카오 · 구글: 회사 SDK 없이 웹 로그인 창 + PKCE(일회용 비밀값)로 코드를 받고, 그 코드를 토큰으로 바꾼다 (비밀 키 없이 되는 방식)

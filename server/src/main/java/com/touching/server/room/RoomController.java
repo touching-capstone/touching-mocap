@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * 레슨 방 만들기·입장 (#48). 모두 로그인 필요 (Authorization: Bearer <출입증>).
+ * 레슨 방 만들기·입장. 모두 로그인 필요 (Authorization: Bearer <출입증>).
  *
  * POST /api/rooms                 → 201 {"code":"482913","createdAt":"..."}   강사가 방을 만든다 (수강생 계정은 403)
  * GET  /api/rooms/mine            → 200 [{"code":...}, ...]                  내가 만든 방 (최근 순)

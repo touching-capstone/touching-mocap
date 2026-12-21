@@ -6,7 +6,7 @@ livekit:
   # 앱에게 알려 줄 LiveKit 주소 (LiveKit Cloud 를 쓰면 wss://<프로젝트>.livekit.cloud)
   public-url: ws://127.0.0.1:7880
 
-# 소셜 로그인 (#238). 비밀 키가 아니라 앱 이름표. 비워 두면 그 회사 로그인은 "설정이 아직 없어요"(503)
+# 소셜 로그인. 비밀 키가 아니라 앱 이름표. 비워 두면 그 회사 로그인은 "설정이 아직 없어요"(503)
 touching:
   social:
     # 애플: 앱 번들 ID (기본값이 이미 com.touching.app 이라 보통 안 넣어도 됨)

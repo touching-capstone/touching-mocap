@@ -18,7 +18,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
-/** 가입 → 로그인 → 방 만들기 → 방 코드로 입장 → LiveKit 입장권 (#48). 메모리 DB로 서버 전체를 돌린다 */
+/** 가입 → 로그인 → 방 만들기 → 방 코드로 입장 → LiveKit 입장권. 메모리 DB로 서버 전체를 돌린다 */
 @SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:flow")
 class LoginRoomFlowTests {
 
