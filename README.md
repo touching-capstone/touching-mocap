@@ -1,12 +1,24 @@
-# WEIV — 스마트폰과 웹캠으로 하는 실시간 3D 댄스 레슨
+<p align="center">
+  <img src="docs/images/weiv-banner.png" alt="WEIV — 스마트폰과 웹캠으로 하는 실시간 3D 댄스 레슨" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://drive.google.com/file/d/134cEQJjluXApZ2zgjdpmgse7-emZ4mCX/view"><b>▶ 시연 영상</b></a>
+  &nbsp;·&nbsp;
+  <a href="docs/FEATURES.md">기능 목록</a>
+  &nbsp;·&nbsp;
+  <a href="docs/pipeline.md">기술 파이프라인</a>
+  &nbsp;·&nbsp;
+  <a href="docs/decisions/README.md">결정 기록</a>
+</p>
+
+# WEIV
 
 **WEIV**는 떨어져 있는 강사와 수강생이 서로의 춤을 **3D 캐릭터**로 보면서 수업하는 서비스입니다.
 모션캡처 슈트나 전용 카메라 없이 스마트폰 1대와 웹캠 2대로 몸의 관절을 3D로 복원하고, 영상 대신 **관절 좌표**를 주고받습니다.
 그래서 상대의 동작을 원하는 각도로 돌려 보고, 멈추고, 겹쳐서 어디가 다른지 짚어 줄 수 있습니다.
 
 > 팀 **터칭(Touching)** · 2026 캡스톤 디자인
-
-**[▶ 시연 영상 보기](https://drive.google.com/file/d/134cEQJjluXApZ2zgjdpmgse7-emZ4mCX/view)**
 
 ## 무엇이 다른가
 
