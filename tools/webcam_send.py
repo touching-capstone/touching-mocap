@@ -16,6 +16,10 @@
   python tools/webcam_send.py --webcam 1=kiyo1:1 --webcam 0=kiyo2:3 --exposure -7      # Windows: 노출 고정 (어두워져도 60fps 유지)
   .venv/bin/python tools/webcam_send.py --webcam 1=kiyo1:1 --dry                            # 보내지 않고 모델만 (속도 · 인식 확인)
 
+화면용 영상 (결정 0009 · 0019): 이미 읽은 장을 작은 JPEG로 줄여 TCP 9871로도 보낸다 (webcam_video.py, 정면은 영상통화에도 쓴다)
+(폰 VideoSender와 같은 형식). 같은 웹캠을 다른 프로그램이 또 열면 60 → 30fps로 떨어져서(12/9 측정) 이 길로 넘긴다.
+인식과 다른 스레드에서 돌고, 인사 승인 뒤에만 보낸다. --video 0 = 끔, --video-fps · --video-width로 조절
+
 필요: .venv에 opencv · numpy · coremltools · pillow, 모델 data/models/rtmw-l-384/rtmw-l-384x288-img.mlpackage (ml/coreml/README.md)
 """
 import argparse
@@ -30,6 +34,8 @@ import time
 
 import cv2
 import numpy as np
+
+from webcam_video import VIDEO_PORT, VideoSender
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CAL = os.path.join(ROOT, "data", "calibration")
@@ -148,11 +154,17 @@ class Grabber(threading.Thread):
         self.index, self.size, self.bad = index, (h, w), 0       # 크기가 바뀐 장 수 (다른 프로그램이 같은 웹캠을 다른 해상도로 열면)
 
     def run(self):
+        last_ok = now()
         while self.run_flag:
             ok, img = self.cap.read()
             t = now()
             if not ok:
+                if t - last_ok > 3:                                    # 저절로 다시 열지 않는다: 뽑히면 번호가 밀려 엉뚱한 카메라를 잡을 수 있다
+                    print(f"[웹캠 {self.index}] 끊김 — 다시 꽂고, 앱에서 카메라 연결 화면을 나갔다가 다시 들어가세요", flush=True)
+                    last_ok = t
+                time.sleep(0.01)
                 continue
+            last_ok = t
             if img.shape[:2] != self.size:                            # 렌즈 값(1280×720 기준)과 안 맞는 장은 버린다 → 3D가 틀어지지 않게
                 if self.bad % 300 == 0:
                     print(f"[웹캠 {self.index}] 경고: 화면 크기가 {img.shape[1]}×{img.shape[0]}로 바뀜 (기대 {self.size[1]}×{self.size[0]}) "
@@ -211,7 +223,7 @@ class Link:
                         self.joined, self.samples = False, []
                         self.nonce = random.getrandbits(32) or 1
                         self.hello_start, self.status = t, "다시 인사 중"
-                    elif not self.joined and got_nonce == self.nonce:
+                    elif (not self.joined or self.session == 0) and got_nonce == self.nonce:
                         if result == 0:
                             self.joined, self.session, self.cam = True, got_session, got_cam
                             self.status = f"승인 · 세션 {got_session}"
@@ -228,13 +240,23 @@ class Link:
         except (BlockingIOError, ConnectionRefusedError, ConnectionResetError):
             pass
         if not self.joined:
-            if t >= self.next_hello and not self.status.startswith("거절"):
-                self.next_hello = t + 0.5
-                self.sock.sendto(HELLO.pack(H_MAGIC, H_VERSION, 0, self.cam, self.room, self.code or 0, self.nonce), self.dst)
+            if t >= self.next_hello:                   # 거절돼도 2초마다 다시 (프로그램을 바로 다시 켜면 앱이 2초 동안 '다른 폰이 쓰는 중'으로 본다, 12/17)
+                self.next_hello = t + (2.0 if self.status.startswith("거절") else 0.5)
+                self._to(HELLO.pack(H_MAGIC, H_VERSION, 0, self.cam, self.room, self.code or 0, self.nonce))
             return
+        # 노트북 앱이 켜지는 순간에 인사하면 세션 번호가 아직 0이다 → 그대로 보내면 앱이 프레임을 다 버린다 (12/11). 번호를 받을 때까지 다시 묻는다
+        if self.code is not None and self.session == 0 and t >= self.next_hello:
+            self.next_hello = t + 1.0
+            self._to(HELLO.pack(H_MAGIC, H_VERSION, 0, self.cam, self.room, self.code, self.nonce))
         if t >= self.next_ping:
             self.next_ping = t + 0.25
-            self.sock.sendto(PING.pack(C_MAGIC, VERSION, 0, self.cam, now()), self.dst)
+            self._to(PING.pack(C_MAGIC, VERSION, 0, self.cam, now()))
+
+    def _to(self, data):
+        try:
+            self.sock.sendto(data, self.dst)
+        except OSError:
+            pass                                       # 앱이 꺼져 있을 때 오류가 나도 계산은 계속한다
 
     def send(self, seq, shot, pts, found, w, h, K):
         if not self.joined:
@@ -251,7 +273,7 @@ class Link:
         y = np.clip(pts[:, 1], 0, h) / h * 65535
         s = np.clip(pts[:, 2] / SCORE_SCALE, 0, 1) * 255
         body = b"".join(struct.pack("<HHB", int(round(a)), int(round(b)), int(round(c))) for a, b, c in zip(x, y, s))
-        self.sock.sendto(head + body, self.dst)
+        self._to(head + body)
         return True
 
 
@@ -312,6 +334,7 @@ class Worker(threading.Thread):
         self.a, self.run_flag = a, True
         self.view, self.stats = None, {"n": 0, "found": 0, "ms": [], "fps": 0.0}
         self.log = None                                             # main()이 넣는다: (파일, 잠금) — 1초마다 한 줄
+        self.video = None                                           # main()이 넣는다: 이 웹캠이 영상통화용 영상도 보내면
 
     def run(self):
         self.grab.start()
@@ -371,7 +394,8 @@ class Worker(threading.Thread):
         ms = np.array(st["ms"][-120:]) if st["ms"] else np.array([0.0])
         link = "보내지 않음(--dry)" if not self.link else self.link.status + (f" · 시계 ±{min(self.link.samples)[0] * 500:.1f}ms" if self.link.samples else " · 시계 맞추는 중")
         return (f"  카메라 {self.cam} ({self.label}, 웹캠 {self.index}번): {st['fps']:.1f}fps · 모델 {np.median(ms):.1f}ms (p90 {np.percentile(ms, 90):.1f})"
-                f" · 사람 {100 * st['found'] / max(1, st['n']):.0f}% · {link}")
+                f" · 사람 {100 * st['found'] / max(1, st['n']):.0f}% · {link}"
+                + (f" · {self.video.status} ({self.video.sent}장)" if self.video else ""))
 
 
 def main():
@@ -384,6 +408,10 @@ def main():
     ap.add_argument("--exposure", type=float, help="노출 고정 (자동 노출 끔, Windows만). 2의 지수 초: -7 = 1/128초 (60fps 유지 추천), -6 = 1/64초. 어두우면 --gain을 올리거나 조명")
     ap.add_argument("--gain", type=float, help="밝기 증폭 고정 (Windows만, 웹캠마다 범위가 다름 — 보통 0~255)")
     ap.add_argument("--latency", type=float, help="늦음(ms)을 직접 줄 때. 기본: webcam_<label>.latency.json, 없으면 50")
+    ap.add_argument("--video", type=int, default=1, help="화면에 보여 줄 웹캠 영상 (기본 1 = 웹캠 모두, 0 = 보내지 않음)")
+    ap.add_argument("--video-fps", type=float, help="영상 fps (기본 정면 20 · 옆 10)")
+    ap.add_argument("--video-width", type=int, help="영상 너비 (기본 정면 640 · 옆 480)")
+    ap.add_argument("--video-quality", type=int, default=70, help="JPEG 품질 (기본 70)")
     ap.add_argument("--show", action="store_true", help="뼈대를 그린 웹캠 화면")
     ap.add_argument("--dry", action="store_true", help="보내지 않고 모델만 돌린다")
     ap.add_argument("--seconds", type=float, default=0, help="이 시간 뒤 끝냄 (0 = 계속)")
@@ -402,13 +430,28 @@ def main():
         print(f"[웹캠 보내기] 웹캠 {w.index}번 → 카메라 {w.cam} ({w.label}) · fx {w.K[0, 0]:.0f} · 늦음 {w.lat * 1000:.1f}ms"
               + ("" if a.dry else f" → {a.host}:{PORT}"))
         w.start()
+    if a.video and not a.dry:
+        for w in workers:
+            def latest(g=w.grab):
+                with g.cond:
+                    return g.img, g.t, g.n
+            w.video = VideoSender(latest, lambda w=w: w.link, w.cam, w.lat, now, a.host, a.video_fps, a.video_width, a.video_quality)
+            w.video.start()
+            print(f"[웹캠 보내기] 화면용 영상: 카메라 {w.cam} → {a.host}:{VIDEO_PORT} · {w.video.width}px · {w.video.fps:g}fps")
     start, next_print = now(), now() + 2
     try:
         while a.seconds <= 0 or now() - start < a.seconds:
             if a.show:
-                for w in workers:
+                for n, w in enumerate(workers):
                     if w.view is not None:
-                        cv2.imshow(f"cam{w.cam}", cv2.resize(w.view, (640, 360)))
+                        title = f"{w.label}  cam{w.cam} " + {1: "FRONT", 2: "LEFT-BACK", 3: "RIGHT-BACK"}.get(w.cam, "")
+                        v = cv2.resize(w.view, (640, 360))
+                        cv2.rectangle(v, (0, 0), (640, 36), (0, 0, 0), -1)
+                        cv2.putText(v, title, (12, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
+                        cv2.imshow(title, v)
+                        if not getattr(w, "placed", False):
+                            cv2.moveWindow(title, 40 + n * 660, 80)
+                            w.placed = True
                 if cv2.waitKey(15) & 0xFF == 27:
                     break
             else:
@@ -421,6 +464,8 @@ def main():
         pass
     for w in workers:
         w.run_flag = False; w.grab.run_flag = False
+        if w.video:
+            w.video.run_flag = False
     print("끝")
     for w in workers:
         print(w.line())

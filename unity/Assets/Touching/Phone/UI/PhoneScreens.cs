@@ -55,7 +55,7 @@ namespace Touching.Phone.UI
         bool _usesCamera;   // 지금 화면이 카메라·관절 계산을 쓰는가 (06·07·거치 모드)
 
         /// <summary>
-        /// true = 라이트 모드. 아이폰 설정(다크/라이트)을 따른다 (11/21 범관 결정). 에디터는 F2로 바꿔 본다.
+        /// true = 라이트 모드. 아이폰 설정(다크/라이트)을 따른다. 에디터는 F2로 바꿔 본다.
         /// 화면 루트에 .light / .dark를 붙이고(USS), 코드로 쌓는 화면은 UiKit.Light로 색을 고른 뒤 다시 그린다
         /// </summary>
         public static bool Light { get; private set; }

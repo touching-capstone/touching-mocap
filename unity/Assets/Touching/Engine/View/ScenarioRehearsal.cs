@@ -2,7 +2,7 @@
 // Sandbox_B를 열고 Play만 누르면 된다 (장면에 놓여 있음, 메뉴 Touching > 엔진 > Sandbox_B에 시나리오 리허설 놓기).
 //   왼쪽 = 강사 화면, 오른쪽 = 수강생 화면. 두 무대(LessonStage)를 LiveKit 대신 이 안에서 이어 준다:
 //   자세(내 것 → 상대 칸) · 레슨 신호(강사 → 수강생, 실제 앱과 같은 32바이트 형식으로 바꿨다 되돌림).
-//   움직이는 것: 가짜 동작 · 폰 3대(+웹캠) 실시간 · 영상 춤 · 폰 녹화(.tmr). 폰 실시간은 한쪽에만 (수신 포트가 하나).
+//   움직이는 것: 가짜 동작 · 폰 3대(+웹캠, 웹캠 프로그램은 스스로 켠다 #241) 실시간 · 영상 춤 · 폰 녹화(.tmr). 폰 실시간은 한쪽에만 (수신 포트가 하나).
 // 키: Space = 강사 버튼(3·2·1 녹화 / 끝 · 재생 / 멈춤 · 다음 시도) · T = 체크포인트 열기 · L = 실시간 · ← → = 2초
 //     F / S / B = 정면 / 옆 / 뒤 · M = 거울 · V = 겹쳐/나란히 · C = 캐릭터 · 1 / 2 = 강사 / 수강생 움직이는 것 바꾸기
 //     F10 = 혼자 연습(전시 체험, 오른쪽 칸) · F11 = 다음 곡 · H = 도움말
@@ -11,6 +11,7 @@
 using System.IO;
 using Touching.Core;
 using Touching.Remote;
+using Touching.Sources;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -136,6 +137,9 @@ namespace Touching.View
             if (kb.f10Key.wasPressedThisFrame) ToggleSolo();
             if (kb.f11Key.wasPressedThisFrame) { teacher.Music?.Next(); student.Music?.Next(); Toast("다음 곡을 읽어요"); }
             if (kb.hKey.wasPressedThisFrame) showHelp = !showHelp;
+
+            // 폰·웹캠 실시간을 쓰는 칸이 있으면 웹캠 보내기 프로그램도 켠다 (#241, 설정 data/webcam.json)
+            WebcamLauncher.Instance.Want(teacherMover == Mover.Mocap || studentMover == Mover.Mocap);
 
             var tm = teacher.Music; var sm = student.Music;
             if (tm != null) tm.mute = solo;
@@ -289,6 +293,8 @@ namespace Touching.View
             float w = sw / 2f, top = 60f, h = sh - 150f;
             Panel(new Rect(0, top, w, h), teacher, "강사 화면", teacherMover);
             Panel(new Rect(w, top, w, h), student, student.Record.Solo ? "전시 체험 (혼자 연습)" : "수강생 화면", studentMover);
+            var wl = WebcamLauncher.Instance;
+            if (wl.State != WebcamLauncher.Status.Off) GUI.Label(new Rect(10, sh - 112, sw - 20, 24), "웹캠: " + wl.State + " · " + wl.Message, small);
 
             // 위: 진행판
             string ck(bool b, string s) => (b ? "<color=#9BE36A>✓</color> " : "<color=#777777>○</color> ") + s;

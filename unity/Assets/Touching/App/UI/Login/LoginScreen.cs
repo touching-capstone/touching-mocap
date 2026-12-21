@@ -22,7 +22,7 @@ namespace Touching.App.UI
         [SerializeField] bool showServerField;
 
         TextField _user, _pass, _server;
-        Label _title, _desc, _message;
+        Label _title, _desc, _message, _switchLead, _userHint, _passHint;
         Button _go, _switch, _roleStudent, _roleTeacher;
         VisualElement _roleBox;
         bool _signup, _busy, _signupTeacher;
@@ -52,6 +52,12 @@ namespace Touching.App.UI
             var serverBox = root.Q("login-server-box");
             if (serverBox != null) serverBox.style.display = showServerField ? DisplayStyle.Flex : DisplayStyle.None;
             _user.SetValueWithoutNotify(AppServerClient.Username);
+            _switchLead = root.Q<Label>("login-switch-lead");
+            _userHint = root.Q<Label>("login-user-hint");
+            _passHint = root.Q<Label>("login-pass-hint");
+            // 칸 안내 글자는 placeholder 대신 칸 위에 얹은 글 (placeholder가 켜진 빈 칸에서 한글 조합을 시작하면 오류, 12/4)
+            WatchHint(_user, _userHint);
+            WatchHint(_pass, _passHint);
             _go.clicked += Submit;
             _switch.clicked += () => SetSignup(!_signup);
             var dev = root.Q<Button>("login-dev");
@@ -72,6 +78,7 @@ namespace Touching.App.UI
 
         void Start()
         {
+            if (ExhibitMode.On) { entry?.ShowScreen("login"); return; }   // 전시 모드: 로그인 화면 대신 정해 둔 처음 화면으로 (EntryScreens가 바꾼다)
             if (!AppServerClient.LoggedIn) return;
             // 저장된 출입증이 아직 되는지 확인 → 되면 로그인 화면을 건너뛴다
             _busy = true;
@@ -92,16 +99,24 @@ namespace Touching.App.UI
             _message.text = "로그아웃했어요";
         }
 
+        static void WatchHint(TextField field, Label hint)
+        {
+            if (field == null || hint == null) return;
+            void Refresh(bool focused) => hint.style.display = focused || !string.IsNullOrEmpty(field.value) ? DisplayStyle.None : DisplayStyle.Flex;
+            field.RegisterValueChangedCallback(_ => Refresh(true));
+            field.RegisterCallback<FocusInEvent>(_ => Refresh(true));
+            field.RegisterCallback<FocusOutEvent>(_ => Refresh(false));
+            Refresh(false);
+        }
+
         void SetSignup(bool signup)
         {
             _signup = signup;
-            _title.text = signup ? "가입하기" : "로그인";
-            _desc.text = signup
-                ? "아이디는 영문 소문자 · 숫자 · _ 3~20자, 비밀번호는 8자 이상이에요."
-                : "강사 · 수강생 계정으로 로그인하세요. 한 번 로그인하면 다음에도 그대로예요.";
-            _go.text = signup ? "가입하고 로그인" : "로그인";
-            _switch.text = signup ? "이미 계정이 있어요 · 로그인" : "계정이 없어요 · 가입하기";
-            if (_roleBox != null) _roleBox.style.display = signup ? DisplayStyle.Flex : DisplayStyle.None;
+            if (_title != null) _title.text = signup ? "회원가입" : "로그인";
+            if (_desc != null) _desc.text = signup ? "회원가입: 아이디는 영문 소문자 · 숫자 · _ 3~20자, 비밀번호는 8자 이상이에요. 수강생 · 강사를 골라 주세요." : "";
+            _go.tooltip = signup ? "가입하고 로그인" : "로그인";
+            _switch.text = signup ? "로그인" : "회원가입";
+            if (_switchLead != null) _switchLead.text = signup ? "이미 계정이 있으신가요?" : "아직 계정이 없으신가요?";
             _message.text = "";
         }
 
@@ -150,6 +165,10 @@ namespace Touching.App.UI
                     _pass.SetValueWithoutNotify("");   // 비밀번호는 화면에도 남기지 않는다
                     _message.text = "";
                     SetSignup(false);
+                    // 로그인 화면의 수강생 · 강사는 가입할 때만 정해진다. 고른 것과 계정이 다르면 알려 준다
+                    AppServerClient.SetRoleChoice(_signupTeacher);   // 역할 없는 예전 계정은 여기서 고른 대로
+                    var acc = AppServerClient.IsInstructor;
+                    if (acc.HasValue && acc.Value != _signupTeacher) entry?.Toast(acc.Value ? "이 계정은 강사 계정이에요" : "이 계정은 수강생 계정이에요");
                     entry?.ShowScreen("home");
                 }
                 else _message.text = r.Error;

@@ -1,349 +1,549 @@
-/* WEIV 노트북 앱 모양 (12/4 다시 짬). 기준 = HTML 프로토타입 data/prototype/weiv-desktop.html 의 <style>
-   색 이름도 HTML과 같다. 수강생 = 라임, 강사 = 핑크 (app-root의 role-teacher). USS에는 grid · gap · 그라데이션이 없어서 flex + 여백으로 같은 모양을 낸다 */
+/* WEIV 노트북 앱 모양 (12/10 다시 짬). 기준 = Figma "시나리오 버전 ui" 데스크톱(수강생) 1440×900
+   밝은 파스텔 바탕 · 흰 유리 카드 · 검은 알약 단추 · 어두운 도구막대. 아이콘 · 배경 · 카드 색 번짐은 Theme/Icons 의 PNG (Figma에서 받음)
+   USS에는 그라데이션이 없어서 색 번짐은 작은 그림(grad-*.png)을 늘려 쓴다. 아이콘은 흰색 그림에 색(tint)을 입힌다 */
 
 :root {
-    --bg: #06080E;
-    --card: #11131B;
-    --card-border: #30333E;
-    --viewport: #0C1120;
-    --chip: #252934;
-    --text: #F4F4F6;
-    --muted: #A4A6B0;
-    --soft: #C4C6CF;
-    --lime: #B9D96E;
-    --lime-ink: #171910;
-    --pink: #F0569F;
-    --red: #FF4D5E;
-    --accent: #B9D96E;
-    --accent-ink: #171910;
-    --accent-dim: rgba(185, 217, 110, 0.18);
+    --ink: #29353D;
+    --ink2: #1E1F22;
+    --black: #050505;
+    --muted: #68746F;
+    --line: #D9E0D7;
+    --card: rgba(255, 255, 255, 0.79);
+    --pink: #F46AAC;
+    --lime: #BCD77A;
+    --success: #3D735C;
+    --red: #E5484D;
     -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Regular.otf");
-    color: var(--text);
+    color: var(--ink);
     font-size: 15px;
 }
 
-.role-teacher {
-    --accent: #F0569F;
-    --accent-ink: #FFFFFF;
-    --accent-dim: rgba(240, 86, 159, 0.18);
-}
-
-.role-teacher .only-student { display: none; }
-.role-student .only-teacher { display: none; }
-
-.unity-label { margin: 0; padding: 0; }
-.bold, .h1, .h2, .h3, .cta__text, .chip--fill, .seg__item--on, .nav__item--on, .label {
+Button { margin: 0; padding: 0; border-width: 0; background-color: rgba(0, 0, 0, 0); color: var(--ink); }
+Label { margin: 0; padding: 0; }
+.bold, .h2, .page-title, .cta Label, .seg__item--on, .name-chip, .choose__title, .code-card__title, .qr-code, .calib-side__count, .calib-ring__num, .height-chip__num, .badge-dark, .check-card__title {
     -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf");
 }
-.sub { color: var(--muted); font-size: 13px; white-space: normal; }
-.accent { color: var(--accent); }
-.grow { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; }
-.h1 { font-size: 30px; -unity-font-style: bold; }
-.h2 { font-size: 22px; -unity-font-style: bold; }
-.h3 { font-size: 16px; -unity-font-style: bold; margin-bottom: 6px; }
-.label { font-size: 14px; margin-bottom: 8px; }
-.row { flex-direction: row; flex-wrap: wrap; }
-.row > * { margin-right: 12px; }
-.row--tight > * { margin-right: 6px; }
-.row--center { align-items: center; }
-.row--between { justify-content: space-between; align-items: center; }
-.row--nowrap { flex-wrap: nowrap; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.tiny { font-size: 11px; }
+.pink { color: var(--pink); }
+.h2 { font-size: 24px; }
+.fill { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.row-center { flex-direction: row; align-items: center; justify-content: center; }
+.row-between { flex-direction: row; align-items: center; justify-content: space-between; }
 
 /* ── 화면 전체 ── */
-.app-root { flex-grow: 1; background-color: var(--bg); overflow: hidden; }
-.glow-layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
-.screen { position: absolute; left: 0; top: 76px; right: 0; bottom: 0; padding: 0 32px 28px 32px; }
-.screen--hidden { display: none; }
-.screen__scroll { flex-grow: 1; }
-.screen-desc { margin: 4px 0 18px 0; }
-.title { flex-direction: row; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
-.title > * { margin-right: 12px; }
-.title__end { margin-left: auto; margin-right: 0; }
+.app-root { flex-grow: 1; overflow: hidden; background-color: #F1EDEF; background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/bg.png"); -unity-background-scale-mode: scale-and-crop; }
+.glow-layer { display: none; }
+.screen { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.center-col { align-items: center; justify-content: center; }
+.page-title { position: absolute; left: 145px; top: 44px; font-size: 24px; }
 
-/* ── 위쪽 줄 ── */
-.topbar { position: absolute; left: 32px; right: 32px; top: 20px; height: 48px; flex-direction: row; align-items: center; justify-content: space-between; }
-.topbar--hidden { display: none; }
-.nav { flex-direction: row; padding: 5px; border-width: 1px; border-color: var(--card-border); border-radius: 26px; background-color: rgba(255, 255, 255, 0.06); }
-.nav__item { margin: 0 2px; padding: 8px 24px; border-radius: 18px; border-width: 0; background-color: rgba(0, 0, 0, 0); color: rgba(244, 244, 241, 0.55); font-size: 15px; }
-.nav__item:hover { color: var(--text); }
-.nav__item--on { background-color: #F4F4F1; color: #050505; }
-.topbar__right { flex-direction: row; align-items: center; }
-.topbar__right > * { margin-left: 8px; }
+/* ── 아이콘 ── */
+.ic { width: 24px; height: 24px; flex-shrink: 0; -unity-background-scale-mode: scale-to-fit; }
+.ic--18 { width: 18px; height: 18px; }
+.ic--20 { width: 20px; height: 20px; }
+.ic--22 { width: 22px; height: 22px; }
+.ic--30 { width: 30px; height: 30px; }
+.ic--white { -unity-background-image-tint-color: #FFFFFF; }
+.ic--ink { -unity-background-image-tint-color: #283631; }
+.ic--pink { -unity-background-image-tint-color: #F46AAC; }
+.ic-arrow-left { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-arrow-left.png"); }
+.ic-arrow-right { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-arrow-right.png"); }
+.ic-bookmark-check { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-bookmark-check.png"); }
+.ic-check { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-check.png"); }
+.ic-chevron-left { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-chevron-left.png"); }
+.ic-chevron-right { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-chevron-right.png"); }
+.ic-human { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-human.png"); }
+.ic-laptop { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-laptop.png"); }
+.ic-list-music { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-list-music.png"); }
+.ic-log-out { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-log-out.png"); }
+.ic-message { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-message.png"); }
+.ic-mic { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-mic.png"); }
+.ic-mic-off { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-mic-off.png"); }
+.ic-minus { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-minus.png"); }
+.ic-music { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-music.png"); }
+.ic-pause { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-pause.png"); }
+.ic-play { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-play.png"); }
+.ic-plus { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-plus.png"); }
+.ic-profile { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-profile.png"); }
+.ic-repeat { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-repeat.png"); }
+.ic-ruler { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-ruler.png"); }
+.ic-send { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-send.png"); }
+.ic-settings { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-settings.png"); }
+.ic-sliders { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-sliders.png"); }
+.ic-smartphone { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-smartphone.png"); }
+.ic-swap { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-swap.png"); }
+.ic-video { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-video.png"); }
+.ic-video-off { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-video-off.png"); }
+.ic-webcam { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-webcam.png"); }
+.ic-x { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-x.png"); }
 
-/* ── 공용 조각 ── */
-.card { background-color: var(--card); border-width: 1px; border-color: var(--card-border); border-radius: 28px; padding: 18px; }
-.ghost { padding: 8px 14px; margin: 0; border-width: 1px; border-color: var(--card-border); border-radius: 17px; background-color: rgba(255, 255, 255, 0.06); color: var(--text); font-size: 13px; }
-.ghost:hover { border-color: var(--accent); }
-.ghost:disabled { opacity: 0.4; }
-.ghost--label { -unity-text-align: middle-center; }
-.ghost--wide { margin-top: 10px; }
-.chip { flex-direction: row; align-items: center; padding: 6px 14px; border-radius: 15px; background-color: var(--chip); font-size: 13px; border-width: 1px; border-color: rgba(0, 0, 0, 0); }
-.chip--line { background-color: rgba(0, 0, 0, 0); border-color: var(--card-border); }
-.chip--acc { color: var(--accent); border-color: var(--accent); background-color: rgba(0, 0, 0, 0); }
-.chip--fill { background-color: var(--accent); color: var(--accent-ink); }
-.dot { width: 7px; height: 7px; border-radius: 4px; background-color: var(--accent); margin-right: 6px; }
-.avatar { width: 44px; height: 44px; padding: 0; -unity-text-align: middle-center; }
-.cta { flex-direction: row; align-items: center; justify-content: space-between; padding: 10px 10px 10px 24px; margin: 0; border-radius: 26px; border-width: 0; background-color: var(--accent); color: var(--accent-ink); }
-.cta:hover { opacity: 0.92; }
-.cta:disabled { opacity: 0.35; }
-.cta__text { font-size: 16px; color: var(--accent-ink); }
-.cta__arrow { width: 40px; height: 40px; border-radius: 20px; background-color: #0B0C10; color: #FFFFFF; -unity-text-align: middle-center; font-size: 16px; margin-left: 16px; }
-.cta--plain { justify-content: center; padding: 14px 24px; -unity-font-style: bold; font-size: 16px; }
-.cta--fixed { width: 300px; }
-.field { margin: 0; }
-.field > .unity-base-text-field__input { padding: 10px 14px; border-radius: 18px; background-color: #0A0C12; border-width: 1px; border-color: var(--card-border); color: var(--text); font-size: 15px; }
-.field:focus > .unity-base-text-field__input { border-color: var(--accent); }
-.field--short { width: 110px; margin: 8px 8px 0 0; }
-.code-in > .unity-base-text-field__input { font-size: 26px; -unity-text-align: middle-center; letter-spacing: 8px; -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); }
-.tog { flex-direction: row; justify-content: space-between; align-items: center; padding: 12px 18px; border-radius: 24px; background-color: var(--card); border-width: 1px; border-color: var(--card-border); }
-.tog--mini { padding: 6px 12px; font-size: 13px; margin-bottom: 6px; }
-.sw { width: 48px; height: 26px; margin: 0 0 0 10px; padding: 0; border-radius: 13px; border-width: 0; background-color: var(--accent); flex-shrink: 0; }
-.sw__knob { position: absolute; top: 3px; left: 25px; width: 20px; height: 20px; border-radius: 10px; background-color: #FFFFFF; transition-property: left; transition-duration: 0.15s; }
-.sw--off { background-color: var(--chip); }
+/* ── 공통 부품 ── */
+.round { align-items: center; justify-content: center; border-radius: 50%; flex-shrink: 0; }
+.round--white { background-color: #FFFFFF; border-width: 1px; border-color: var(--line); }
+.round--white:hover { background-color: #F4F6F2; }
+.round--dark { background-color: var(--ink2); }
+.round--dark:hover { background-color: #33363B; }
+.round--32 { width: 32px; height: 32px; }
+.round--36 { width: 36px; height: 36px; }
+.round--40 { width: 40px; height: 40px; }
+.round--42 { width: 42px; height: 42px; }
+.round--56 { width: 56px; height: 56px; }
+.round--72 { width: 72px; height: 72px; }
+.back-btn { position: absolute; left: 44px; top: 33px; width: 55px; height: 55px; }
+.brand { position: absolute; right: 51px; top: 37px; width: 68px; height: 47px; background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/logo.png"); -unity-background-scale-mode: scale-to-fit; }
+.go-circle { width: 64px; height: 64px; border-radius: 32px; background-color: var(--black); align-items: center; justify-content: center; }
+.go-circle:hover { background-color: #2A2C30; }
+.go-circle:disabled { opacity: 0.35; }
+.cta { height: 52px; min-width: 204px; padding: 0 24px; border-radius: 24px; background-color: var(--black); flex-direction: row; align-items: center; justify-content: center; }
+.cta:hover { background-color: #2A2C30; }
+.cta:disabled { opacity: 0.4; }
+.cta Label { color: #FFFFFF; font-size: 16px; }
+.cta .ic { margin-right: 10px; }
+.cta--tall { height: 64px; border-radius: 32px; }
+.link { color: var(--ink); font-size: 13px; padding: 4px 8px; -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); }
+.link:hover { color: var(--pink); }
+.link:disabled { opacity: 0.45; }
+.link--dim { color: var(--muted); -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Regular.otf"); }
+.pill-btn { height: 44px; padding: 0 22px; border-radius: 22px; background-color: #FFFFFF; border-width: 1px; border-color: var(--line); font-size: 14px; }
+.pill-dark { height: 52px; padding: 0 22px; border-radius: 26px; background-color: var(--ink2); flex-direction: row; align-items: center; }
+.pill-dark Label { color: #FFFFFF; font-size: 15px; margin-left: 8px; }
+.chip-white { height: 40px; padding: 0 18px; border-radius: 20px; background-color: rgba(255, 255, 255, 0.95); -unity-text-align: middle-center; font-size: 14px; }
+.chip-btn { height: 42px; padding: 0 18px; border-radius: 18px; background-color: rgba(255, 255, 255, 0.95); border-width: 1px; border-color: rgba(203, 213, 226, 0.86); color: #354251; font-size: 14px; }
+.chip-btn:hover { background-color: #FFFFFF; }
+.chip-btn:disabled { opacity: 0.5; }
+.chip-btn--dark { background-color: var(--ink2); color: #FFFFFF; border-color: #434A54; }
+.chip-btn--dark:hover { background-color: #33363B; }
+.chip-btn--on { background-color: var(--ink2); color: #FFFFFF; }
+.badge-dark { align-self: flex-start; height: 44px; padding: 0 20px; border-radius: 22px; background-color: var(--black); color: #F4F4F1; font-size: 16px; -unity-text-align: middle-center; }
+.card-glass { background-color: var(--card); border-width: 1.5px; border-color: #FFFFFF; border-radius: 28px; overflow: hidden; }
+.tile { border-width: 1px; border-color: rgba(255, 255, 255, 0.95); border-radius: 28px; overflow: hidden; -unity-background-scale-mode: stretch-to-fill; }
+.tile--peach { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/grad-peach.png"); }
+.tile--sage { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/grad-sage.png"); }
+.tile--lilac { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/grad-lilac.png"); }
+.tile--rose { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/grad-rose.png"); }
+.tile--cream { background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/grad-cream.png"); }
+.avatar { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 120px; height: 120px; background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-profile.png"); -unity-background-scale-mode: scale-to-fit; }
+.avatar--peach { -unity-background-image-tint-color: rgba(206, 150, 120, 0.55); }
+.avatar--sage { -unity-background-image-tint-color: rgba(139, 151, 120, 0.5); }
+.avatar--lilac { -unity-background-image-tint-color: rgba(160, 138, 184, 0.5); }
+.avatar--fit { width: 286px; height: 286px; }
+.avatar--70 { width: 70px; height: 70px; }
+.avatar--44 { width: 44px; height: 44px; }
+.avatar--gone { display: none; }
+.state { height: 26px; padding: 0 10px; border-radius: 13px; background-color: var(--card); color: var(--muted); font-size: 11px; -unity-text-align: middle-center; -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); }
+.state--ok { color: var(--success); }
+.state--warn { color: #B26A1E; }
+.state--off { color: var(--red); }
+.bar { height: 6px; border-radius: 3px; background-color: #FFFFFF; overflow: hidden; }
+.bar--big { height: 8px; border-radius: 4px; background-color: #F4F4F1; margin: 9px 0; }
+.bar__fill { height: 100%; width: 0; border-radius: 4px; background-color: var(--ink); }
+.bar__fill--pink { background-color: var(--pink); }
+.dot { width: 8px; height: 8px; border-radius: 4px; margin: 0 5px 0 10px; }
+.dot--gray { background-color: #9AA3AE; }
+.dot--lime { background-color: #9BBF45; }
+.dot--red { background-color: var(--red); }
+.role-teacher .dot--lime { background-color: var(--pink); }
+
+/* 고르기 줄 (나란히 · 겹쳐 보기 …) */
+.seg { flex-direction: row; padding: 4px; border-radius: 26px; }
+.seg__item { height: 42px; padding: 0 22px; border-radius: 21px; font-size: 16px; color: #454248; }
+.seg__item--on { background-color: var(--ink2); color: #FFFFFF; }
+.seg--white { background-color: rgba(255, 254, 252, 0.95); border-width: 1px; border-color: rgba(122, 109, 126, 0.19); }
+.seg--track, .seg--light { background-color: #E3E5E7; border-radius: 24px; }
+.seg--track .seg__item, .seg--light .seg__item { height: 40px; flex-grow: 1; flex-basis: 0; color: #808080; }
+.seg--track .seg__item--on, .seg--light .seg__item--on { background-color: var(--black); color: #FFFFFF; }
+
+/* 켜고 끄기 */
+.sw { width: 44px; height: 26px; border-radius: 13px; background-color: var(--ink2); }
+.sw__knob { position: absolute; left: 21px; top: 3px; width: 20px; height: 20px; border-radius: 10px; background-color: #FFFFFF; }
+.sw--off { background-color: #CFD4D8; }
 .sw--off .sw__knob { left: 3px; }
-.sw:disabled { opacity: 0.4; }
-.bar { height: 6px; border-radius: 4px; background-color: var(--chip); overflow: hidden; margin: 6px 0; }
-.bar__fill { height: 100%; background-color: var(--accent); }
-.pbar { height: 8px; border-radius: 4px; background-color: var(--chip); overflow: hidden; margin-top: 8px; }
-.pbar__fill { height: 100%; width: 0; background-color: var(--accent); }
-.mono-big { font-size: 34px; -unity-font-style: bold; margin-right: 14px; }
-.state { font-size: 11px; padding: 3px 9px; border-radius: 10px; background-color: var(--chip); color: var(--text); }
-.state--ok { background-color: var(--accent); color: var(--accent-ink); }
-.state--warn { background-color: #D8C56A; color: #221D05; }
-.state--off { background-color: #3A2228; color: #FF9AA5; }
-.toast { position: absolute; bottom: 28px; left: 35%; right: 35%; padding: 12px 20px; border-radius: 22px; background-color: #F4F4F1; color: #111111; -unity-text-align: middle-center; -unity-font-style: bold; opacity: 0; transition-property: opacity; transition-duration: 0.2s; }
-.toast--on { opacity: 1; }
-.waitbox { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgba(6, 8, 14, 0.78); color: var(--soft); font-size: 13px; -unity-text-align: middle-center; white-space: normal; padding: 16px; display: none; }
-.waitbox--on { display: flex; }
+.sw:disabled { opacity: 0.45; }
 
-/* ── 단계 표시 ── */
-.stepper { flex-direction: row; margin: 8px 0 4px 0; }
-.step { flex-direction: row; align-items: center; padding: 4px 12px 4px 4px; margin-right: 8px; border-radius: 16px; background-color: var(--chip); }
-.step__no { width: 22px; height: 22px; border-radius: 11px; background-color: #0A0C12; -unity-text-align: middle-center; font-size: 12px; -unity-font-style: bold; margin-right: 8px; }
-.step__text { font-size: 13px; color: var(--muted); }
-.step--done .step__no, .step--now .step__no { background-color: var(--accent); color: var(--accent-ink); }
-.step--done .step__text { color: var(--soft); }
-.step--now { border-width: 1px; border-color: var(--accent); }
-.step--now .step__text { color: var(--text); }
-.bottom-row { margin-top: 22px; }
-.bottom-row__note { margin: 0 16px; }
-.bottom-row__note--right { -unity-text-align: middle-right; }
+/* 글 칸 */
+.field > .unity-base-text-field__input { padding: 8px 14px; border-radius: 16px; background-color: #FFFFFF; border-width: 1px; border-color: var(--line); color: var(--ink); font-size: 14px; }
+TextField { margin: 0; }
+
+/* 알림 */
+.toast { position: absolute; left: 50%; translate: -50% 0; top: 104px; max-width: 760px; padding: 14px 26px; border-radius: 26px; background-color: rgba(30, 31, 34, 0.94); color: #FFFFFF; font-size: 14px; white-space: normal; -unity-text-align: middle-center; display: none; }
+.toast--on { display: flex; }
 
 /* ── 로그인 ── */
-.login-screen { top: 0; align-items: center; justify-content: center; }
-.login-card { width: 460px; padding: 32px; }
-.login-card__logo { color: var(--lime); font-size: 15px; -unity-font-style: bold; letter-spacing: 3px; margin-bottom: 6px; }
-.login-card__desc { margin: 6px 0 18px 0; }
-.login-card .label { margin-top: 10px; }
-.login-card__go { margin-top: 20px; }
-.login-card__msg { margin-top: 10px; min-height: 18px; }
-.login-card__links { margin-top: 8px; }
-.login-card__server { margin-top: 18px; }
+.logo-big { width: 200px; height: 138px; margin-bottom: 36px; background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/logo.png"); -unity-background-scale-mode: scale-to-fit; }
+.login-form { width: 360px; align-items: stretch; }
+.line-field { height: 52px; margin-bottom: 14px; border-bottom-width: 1.5px; border-color: #B9C2BC; justify-content: center; }
+.line-field__in { flex-grow: 1; }
+.line-field__in > .unity-base-text-field__input { background-color: rgba(0, 0, 0, 0); border-width: 0; padding: 0 4px; font-size: 17px; color: var(--ink); }
+.line-field__hint { position: absolute; left: 4px; top: 14px; font-size: 16px; color: #8C9792; }
+.login-desc { font-size: 12px; color: var(--muted); white-space: normal; min-height: 0; }
+.login-message { font-size: 13px; color: #C2356B; white-space: normal; min-height: 20px; margin: 4px 0 10px 0; }
+.login-role { align-self: center; width: 220px; margin-bottom: 26px; }
+.login-go { align-self: center; margin-bottom: 26px; }
+.login-links { flex-wrap: wrap; }
+.login-server { margin-top: 18px; }
 
-/* ── 홈 ── */
-.home { flex-direction: row; }
-.home > * { margin-right: 20px; }
-.home__col { flex-grow: 1; flex-basis: 0; }
-.home--bottom { margin-top: 28px; }
-.home__wide { flex-grow: 1.5; flex-basis: 0; }
-.home__narrow { flex-grow: 1; flex-basis: 0; }
-.home__goal { margin-top: 12px; }
-.home__head { margin-bottom: 10px; }
-.stats { flex-direction: row; margin-top: 10px; }
-.stat { flex-grow: 1; flex-basis: 0; border-radius: 18px; padding: 12px; margin-right: 10px; background-color: #F4F4F1; color: #111111; }
-.stat--acc { background-color: var(--accent); color: var(--accent-ink); }
-.stat--dark { background-color: var(--card); color: var(--text); border-width: 1px; border-color: var(--card-border); }
-.stat__label { font-size: 12px; }
-.stat__value { font-size: 26px; -unity-font-style: bold; }
-.stat__note { font-size: 11px; opacity: 0.75; }
-.next { flex-direction: column; align-items: flex-start; padding: 18px; margin: 0; border-radius: 28px; border-width: 0; background-color: #A9C25F; color: #171910; }
-.next:hover { background-color: #B9D96E; }
-.next__eyebrow { font-size: 11px; letter-spacing: 2px; color: #171910; }
-.next__time { font-size: 52px; -unity-font-style: bold; margin: 8px 0 12px 0; color: #171910; }
-.next__title { font-size: 16px; -unity-font-style: bold; color: #171910; }
-.next__desc { font-size: 12px; opacity: 0.75; color: #171910; }
-.todo { margin-top: 12px; }
-.todo__item { flex-direction: row; align-items: center; margin-bottom: 12px; }
-.todo__check { width: 18px; height: 18px; border-radius: 9px; border-width: 1.5px; border-color: var(--muted); margin-right: 10px; }
-.todo__item--done .todo__check { background-color: var(--accent); border-color: var(--accent); }
-.todo__item--done .todo__text { color: var(--muted); }
-.tiles { flex-direction: row; margin-top: 12px; }
-.tile { width: 160px; height: 200px; border-radius: 18px; padding: 14px; margin-right: 12px; justify-content: space-between; }
-.tile__name { font-size: 17px; -unity-font-style: bold; color: #FFFFFF; white-space: normal; }
-.tile__time { font-size: 26px; -unity-font-style: bold; color: rgba(255, 255, 255, 0.9); }
-.notes { flex-direction: row; flex-wrap: wrap; margin-top: 12px; }
-.note { flex-grow: 1; flex-basis: 45%; min-height: 110px; border-radius: 18px; padding: 14px; margin: 0 12px 12px 0; background-color: #F4F4F1; }
-.note--acc { background-color: var(--accent); }
-.note__title { -unity-font-style: bold; color: #111111; margin-bottom: 6px; white-space: normal; }
-.note__text { color: #111111; font-size: 13px; white-space: normal; }
+/* ── 오늘은 무엇을 할까요? ── */
+.choose { width: 420px; }
+.choose__title { font-size: 34px; margin-bottom: 36px; white-space: normal; }
+.choose__item { height: 84px; margin-bottom: 16px; padding: 0 22px; border-radius: 42px; background-color: var(--card); border-width: 1px; border-color: #FFFFFF; flex-direction: row; align-items: center; }
+.choose__item:hover { background-color: #FFFFFF; }
+.choose__dot { width: 48px; height: 48px; border-radius: 24px; align-items: center; justify-content: center; margin-right: 18px; }
+.choose__dot--lime { background-color: #A9C861; }
+.choose__dot--pink { background-color: var(--pink); }
+.choose__text { flex-grow: 1; font-size: 19px; -unity-text-align: middle-left; -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); }
+.choose__logout { align-self: flex-start; margin-top: 8px; }
 
-/* ── ① 폰 연결 ── */
-.phones { flex-direction: row; }
-.phones > * { margin-right: 20px; }
-.phone { flex-grow: 1; flex-basis: 0; }
-.phone--qr { flex-grow: 1.1; }
-.phone__head { flex-direction: row; justify-content: space-between; align-items: center; }
-.phone__view { height: 300px; border-radius: 18px; background-color: #090B10; margin: 12px 0; align-items: center; justify-content: center; overflow: hidden; }
-.phone__hint { color: var(--muted); font-size: 12px; -unity-text-align: middle-center; white-space: normal; }
+/* ── 초대 코드 ── */
+.code-card { width: 560px; padding: 36px 44px 44px 44px; border-radius: 36px; background-color: #262B34; border-width: 1px; border-color: #424A57; align-items: center; }
+.code-card__title { font-size: 24px; margin-bottom: 26px; color: #FFFFFF; }
+.code-card__boxes { flex-direction: row; }
+.code-box { width: 64px; height: 84px; margin: 0 6px; border-radius: 16px; background-color: #F4F4F1; border-width: 2px; border-color: #F4F4F1; font-size: 34px; -unity-text-align: middle-center; -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); }
+.code-box--now { border-color: #BCD5FF; background-color: #FFFFFF; }
+.code-card__hidden { position: absolute; left: 0; top: 0; right: 0; bottom: 0; opacity: 0; }
+.code-hint { min-height: 22px; margin-top: 18px; font-size: 14px; color: #C2356B; white-space: normal; -unity-text-align: middle-center; max-width: 560px; }
+.code-create { margin-top: 8px; }
+.code-next { margin-top: 22px; }
+
+/* ── QR 연결 ── */
+.qr-col { position: absolute; left: 0; right: 0; top: 0; bottom: 0; align-items: center; justify-content: center; }
+.qr-card { width: 300px; height: 300px; padding: 22px; border-radius: 36px; background-color: #FFFFFF; border-width: 1px; border-color: var(--line); margin-bottom: 26px; }
+.qr-card__img { flex-grow: 1; -unity-background-scale-mode: scale-to-fit; }
+.qr-desc { font-size: 15px; color: var(--muted); margin-bottom: 14px; white-space: normal; -unity-text-align: middle-center; max-width: 520px; }
+.qr-code { font-size: 44px; letter-spacing: 10px; margin-bottom: 6px; }
+.qr-addr { margin-bottom: 4px; }
+.qr-hint { min-height: 18px; margin-bottom: 22px; white-space: normal; -unity-text-align: middle-center; max-width: 560px; }
+.qr-toggle > * { margin: 0 8px; }
+
+/* ── 연결 확인 ── */
+.check-row { position: absolute; left: 0; right: 0; top: 150px; height: 500px; flex-direction: row; align-items: center; justify-content: center; }
+.check-card { width: 300px; height: 420px; margin: 0 14px; padding: 18px; }
+.check-card--main { width: 340px; height: 480px; }
+.check-card__head { flex-direction: row; align-items: center; }
+.check-card__title { flex-grow: 1; margin-left: 8px; font-size: 16px; }
+.check-card__view { flex-grow: 1; margin: 10px 0; border-radius: 18px; overflow: hidden; }
+.check-card__hint { position: absolute; left: 0; right: 0; bottom: 8px; font-size: 12px; color: var(--muted); -unity-text-align: middle-center; white-space: normal; }
+.check-card__info { font-size: 12px; color: var(--muted); }
 .cam-card__skeleton { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
-.stick-icon { width: 64px; height: 88px; margin-bottom: 6px; }
-.stick-icon--dim { opacity: 0.35; }
-.qr-row { flex-direction: row; align-items: center; margin: 12px 0; }
-.qr { width: 120px; height: 120px; border-radius: 12px; background-color: #FFFFFF; margin-right: 14px; flex-shrink: 0; }
-.manual-addr { font-size: 17px; -unity-font-style: bold; margin-top: 4px; }
-.manual-code { font-size: 17px; -unity-font-style: bold; color: var(--accent); margin-top: 4px; }
-.live { flex-direction: row; align-items: center; }
-.live__dot { width: 7px; height: 7px; border-radius: 4px; background-color: var(--accent); margin-right: 6px; }
-.live__dot--off { background-color: var(--muted); }
-.live__text { font-size: 13px; color: var(--accent); }
+.check-foot { position: absolute; left: 0; right: 0; bottom: 70px; flex-direction: row; align-items: center; justify-content: center; }
+.check-next { margin: 0 24px; }
+.check-next:disabled { opacity: 0.35; }
 
-/* ── ② 위치 맞추기 ── */
-.calib { flex-direction: row; }
-.calib__left { flex-grow: 1.15; flex-basis: 0; margin-right: 20px; }
-.calib__right { flex-grow: 1; flex-basis: 0; min-width: 300px; }
-.calib__top { display: none; }
-.calib--map .calib__top { display: flex; }
-.calib--map .calib__views { display: none; }
-.calib__note { margin-top: 10px; }
-.camviews { flex-direction: row; margin-top: 12px; }
-.cv { flex-grow: 1; flex-basis: 0; margin-right: 10px; }
-.cv__head { flex-direction: row; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-.cv__view { height: 230px; border-radius: 10px; background-color: #090B10; overflow: hidden; }
-.covbar { flex-direction: row; margin-top: 6px; }
-.covbar__cell { flex-grow: 1; height: 6px; border-radius: 3px; background-color: rgba(255, 255, 255, 0.07); margin-right: 2px; }
-.covbar__cell--on { background-color: var(--accent); }
-.cv__dot { position: absolute; bottom: 8px; width: 10px; height: 10px; margin-left: -5px; border-radius: 5px; background-color: var(--accent); }
-.allseen { margin-top: 14px; padding: 12px 14px; border-radius: 18px; background-color: #0A0C12; }
-.topview { height: 330px; margin-top: 12px; border-radius: 18px; background-color: var(--viewport); }
-.cstep { flex-direction: row; align-items: flex-start; padding: 12px 0; border-top-width: 1px; border-color: var(--card-border); }
-.cstep--first { border-top-width: 0; padding-top: 0; }
-.cstep__no { width: 24px; height: 24px; border-radius: 12px; background-color: var(--chip); -unity-text-align: middle-center; font-size: 12px; -unity-font-style: bold; margin-right: 12px; flex-shrink: 0; }
-.cstep--on .cstep__no { background-color: var(--accent); color: var(--accent-ink); }
-.result { padding: 14px; border-radius: 18px; background-color: #0A0C12; min-height: 84px; justify-content: center; white-space: normal; }
-.result > .unity-label { white-space: normal; }
-.calib__btn { margin-top: 14px; }
+/* ── 준비 · 측정 · 위치 보정 ── */
+.calib { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.when-ready, .when-measure, .when-result { display: none; }
+.calib--ready .when-ready, .calib--measure .when-measure, .calib--result .when-result { display: flex; }
+.calib-side { position: absolute; left: 42px; top: 280px; width: 172px; height: 218px; padding: 18px 0; border-radius: 24px; background-color: var(--card); border-width: 1px; border-color: #FFFFFF; align-items: center; justify-content: space-between; }
+.calib-side__label { font-size: 13px; }
+.calib-side__ok { width: 60px; height: 60px; border-radius: 30px; background-color: #F4F4F1; align-items: center; justify-content: center; }
+.calib-side__count { font-size: 22px; }
+.calib-ring { width: 124px; height: 124px; flex-direction: row; align-items: center; justify-content: center; }
+.calib-ring__num { font-size: 44px; color: var(--pink); }
+.calib-ring__unit { font-size: 14px; margin: 14px 0 0 4px; }
+.calib-main { position: absolute; left: 254px; top: 112px; width: 904px; }
+.calib-head { height: 60px; margin-bottom: 12px; justify-content: center; }
+.calib-mapcard { height: 445px; }
+.calib-map { flex-grow: 1; }
+.map-pill { position: absolute; height: 44px; padding: 0 16px; border-radius: 22px; flex-direction: row; align-items: center; translate: -50% -50%; }
+.map-pill Label { font-size: 13px; margin-left: 8px; -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); }
+.map-pill--peach { background-color: #F5E6DB; }
+.map-pill--lilac { background-color: #ECE5F3; }
+.map-pill--sage { background-color: #EAF0DF; }
+.map-me { position: absolute; width: 52px; height: 52px; border-radius: 26px; background-color: #E4ECD8; translate: -50% -50%; -unity-text-align: middle-center; font-size: 15px; color: var(--black); -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); }
+#calib-views { margin-top: 69px; }
+.calib-cams { flex-direction: row; justify-content: space-between; height: 445px; }
+.cv { width: 287px; height: 445px; padding: 18px; border-width: 2px; }
+.cv__head { flex-direction: row; align-items: center; justify-content: space-between; height: 28px; }
+.cv__view { flex-grow: 1; margin: 8px 0; }
+.cv__human { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 167px; height: 167px; background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/ic-human.png"); -unity-background-image-tint-color: rgba(41, 53, 61, 0.22); }
+.cv__row { flex-direction: row; justify-content: space-between; margin-bottom: 8px; }
+.calib-progress { height: 108px; margin-top: 23px; padding: 16px 20px; border-radius: 24px; background-color: #FFFFFF; }
+.calib-foot { flex-direction: row; align-items: flex-start; margin-top: 42px; }
+.calib--measure .calib-foot { margin-top: 24px; }
+.height-box { width: 342px; height: 64px; padding: 0 17px; border-radius: 35px; background-color: var(--card); border-width: 1px; border-color: #FFFFFF; flex-direction: row; align-items: center; justify-content: space-between; }
+.height-box__in { width: 70px; }
+.height-box__in > .unity-base-text-field__input { background-color: rgba(0, 0, 0, 0); border-width: 0; padding: 0; font-size: 28px; color: var(--ink); -unity-text-align: middle-center; }
+.gender-box { width: 260px; height: 64px; margin-left: 16px; padding: 0 10px 0 15px; border-radius: 35px; background-color: var(--card); border-width: 1px; border-color: #FFFFFF; flex-direction: row; align-items: center; justify-content: space-between; }
+.gender-box .seg { width: 196px; }
+.height-chip { width: 178px; height: 52px; padding: 0 16px; border-radius: 32px; background-color: var(--card); border-width: 1px; border-color: #FFFFFF; flex-direction: row; align-items: center; justify-content: space-between; }
+.height-chip__num { font-size: 23px; }
+.calib-note { flex-grow: 1; flex-shrink: 1; margin: 16px 16px 0 24px; white-space: normal; }
+.calib-actions { align-items: flex-end; }
+.calib-actions .link { margin-top: 8px; }
+.calib--ready .cta { margin-top: 6px; }
 
-/* ── ③ 입장 ── */
-.enter { flex-direction: row; }
-.enter__me { flex-grow: 1.7; flex-basis: 0; margin-right: 20px; }
-.enter__cam { flex-grow: 1; flex-basis: 0; min-width: 280px; }
-.enter__stage { height: 380px; margin-top: 12px; }
-.enter__video { height: 380px; margin: 12px 0 8px 0; }
-.enter__camnote { margin-top: 2px; }
-.enter__room { flex-direction: row; align-items: flex-end; margin-top: 20px; }
-.enter__field { flex-grow: 1; flex-basis: 0; margin-right: 20px; }
-.enter__code { flex-grow: 1.2; }
-.enter__code .ghost { margin-left: 10px; }
-.enter__msg { min-height: 18px; margin-top: 6px; color: var(--soft); }
-.minitogs { width: 250px; margin-right: 20px; }
-.enter__go { width: 230px; align-self: center; }
+/* 연결된 카메라 목록 */
+.camlist { width: 216px; padding: 12px 15px; border-radius: 18px; background-color: rgba(255, 255, 255, 0.95); }
+.camlist--top { position: absolute; right: 44px; top: 36px; }
+.camrow { height: 35px; margin: 2px 0; flex-direction: row; align-items: center; }
+.camrow__icon { width: 31px; height: 31px; border-radius: 16px; background-color: #ECF1F8; align-items: center; justify-content: center; margin-right: 8px; }
+.camrow__name { flex-grow: 1; font-size: 15px; color: #253140; }
+.camrow__state { height: 23px; padding: 0 9px; border-radius: 12px; background-color: #E9F4F0; color: #25644F; font-size: 11px; -unity-text-align: middle-center; }
+.camrow__state--off { background-color: #F3EDED; color: #9A6B6B; }
 
-/* ── 3D 칸 (입장 · 레슨 룸 같이) ── */
-.stage { border-radius: 18px; background-color: var(--viewport); overflow: hidden; }
-.stage__render { position: absolute; left: 0; top: 0; right: 0; bottom: 0; -unity-background-scale-mode: scale-and-crop; }
-.legend { position: absolute; left: 14px; top: 14px; flex-direction: row; align-items: center; padding: 6px 12px; border-radius: 14px; background-color: rgba(0, 0, 0, 0.45); }
-.legend__dot { width: 8px; height: 8px; border-radius: 4px; margin-right: 6px; }
-.legend__text { font-size: 12px; margin-right: 12px; }
-.legend__dot--peer { background-color: #7C7F8C; }
-.legend__dot--me { background-color: var(--accent); }
-.legend__dot--diff { background-color: var(--red); }
-.badge { position: absolute; left: 14px; bottom: 14px; padding: 6px 12px; border-radius: 14px; background-color: rgba(0, 0, 0, 0.45); font-size: 12px; }
-.status { position: absolute; right: 14px; top: 14px; padding: 7px 14px; border-radius: 15px; background-color: rgba(0, 0, 0, 0.5); font-size: 13px; -unity-font-style: bold; }
-.status--bad { background-color: var(--red); color: #FFFFFF; }
-.status--good { background-color: var(--accent); color: var(--accent-ink); }
+/* ── 입장 미리보기 ── */
+.preview-row { position: absolute; left: 0; right: 0; top: 130px; bottom: 90px; flex-direction: row; justify-content: center; }
+.preview-3d { width: 640px; margin-right: 24px; border-radius: 32px; }
+.preview-3d__label { position: absolute; left: 22px; top: 18px; height: 36px; padding: 0 16px; border-radius: 18px; background-color: #F7FAFD; font-size: 14px; -unity-text-align: middle-center; -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); }
+.preview-3d__hint { position: absolute; left: 0; right: 0; bottom: 18px; font-size: 13px; color: var(--muted); -unity-text-align: middle-center; }
+.waitbox { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: none; -unity-text-align: middle-center; font-size: 15px; color: var(--muted); }
+.waitbox--on { display: flex; }
+.preview-side { width: 280px; }
+.preview-cam { height: 200px; margin-bottom: 16px; border-radius: 24px; }
+.preview-cam__tag { position: absolute; left: 10px; bottom: 10px; height: 28px; padding: 0 12px; border-radius: 14px; background-color: #F7FAFD; flex-direction: row; align-items: center; }
+.preview-cam__tag Label { font-size: 12px; -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); }
+.live__dot { width: 6px; height: 6px; border-radius: 3px; background-color: #3FA56B; margin-right: 6px; }
+.live__dot--off { background-color: #C5C9CC; }
+.preview-side .camlist { width: auto; margin-bottom: 16px; }
+.join-message { margin-top: 10px; font-size: 13px; color: #C2356B; white-space: normal; -unity-text-align: middle-center; }
+
+/* ── 레슨룸 ── */
+.room-tile { position: absolute; }
+.room-tile--peer { left: 18px; top: 16px; right: 18px; bottom: 16px; border-radius: 32px; }
+.room-tile--stage { right: 38px; top: 112px; width: 222px; height: 136px; border-radius: 21px; }
+.room-tile--me { right: 38px; top: 262px; width: 222px; height: 132px; border-radius: 21px; }
+.lesson--swap .room-tile--stage { left: 18px; top: 16px; right: 18px; bottom: 16px; width: auto; height: auto; border-radius: 32px; }
+.lesson--swap .room-tile--peer { left: auto; right: 38px; top: 112px; bottom: auto; width: 222px; height: 136px; border-radius: 21px; }
+.lesson--swap .room-tile--peer .avatar { width: 44px; height: 44px; }
+.lesson--swap .room-tile--peer .name-chip { left: 8px; bottom: 8px; height: 28px; font-size: 12px; padding: 0 12px; }
+/* 작은 칸을 누르면 그 칸이 큰 화면이 된다. 기본(lesson-swap) = 3D 크게 · 강사 영상 = 위 작은 칸 · 내 영상 = 아래 작은 칸 */
+.lesson--main-me .room-tile--me { left: 18px; top: 16px; right: 18px; bottom: 16px; width: auto; height: auto; border-radius: 32px; }
+.lesson--main-me .room-tile--me .avatar { width: 286px; height: 286px; }
+.lesson--main-me .room-tile--me .name-chip { left: 21px; bottom: 38px; height: 36px; padding: 0 24px; font-size: 15px; }
+.lesson--main-me .room-tile--stage { right: 38px; top: 262px; width: 222px; height: 132px; }
+.lesson--main-me .room-tile--peer { left: auto; right: 38px; top: 112px; bottom: auto; width: 222px; height: 136px; border-radius: 21px; }
+.lesson--main-me .room-tile--peer .avatar { width: 44px; height: 44px; }
+.lesson--main-me .room-tile--peer .name-chip { left: 8px; bottom: 8px; height: 28px; font-size: 12px; padding: 0 12px; }
+.lesson--main-me .room-tile__off { display: none; }
+.room-tile--small:hover { border-width: 2px; border-color: var(--ink2); }
+.name-chip { position: absolute; left: 21px; bottom: 38px; height: 36px; padding: 0 24px; border-radius: 18px; background-color: #F7FAFD; color: #293442; font-size: 15px; -unity-text-align: middle-center; }
+.name-chip--small { left: 8px; bottom: 8px; height: 28px; padding: 0 12px; font-size: 12px; }
+.room-tile__off { position: absolute; left: 0; right: 0; top: 70%; font-size: 14px; color: var(--muted); -unity-text-align: middle-center; display: none; }
+.call__off--on { display: flex; }
+.lesson--swap .room-tile__off { display: none; }
+.room-tile__tag { position: absolute; right: 10px; top: 10px; height: 24px; padding: 0 10px; border-radius: 12px; background-color: rgba(30, 31, 34, 0.8); color: #FFFFFF; font-size: 11px; -unity-text-align: middle-center; display: none; }
+.call__talk--on, .call__mymic--on { display: flex; }
+.call__me--off Image { display: none; }
+.stage-divider { position: absolute; left: 50%; top: 9px; bottom: 9px; width: 2px; background-color: rgba(203, 214, 229, 0.85); display: none; }
+.stage-legend { position: absolute; left: 14px; bottom: 12px; height: 30px; padding: 0 12px 0 2px; border-radius: 15px; background-color: rgba(255, 255, 255, 0.85); flex-direction: row; align-items: center; display: none; }
+.stage-legend Label { font-size: 12px; color: #544A59; }
+.stage-status { position: absolute; right: 14px; top: 12px; height: 30px; padding: 0 14px; border-radius: 15px; font-size: 13px; -unity-text-align: middle-center; -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); }
+.status--good { background-color: #E9F4F0; color: #25644F; }
+.status--bad { background-color: #FBE3E4; color: #B4232A; }
 .status--none { display: none; }
-.hint { position: absolute; right: 14px; bottom: 14px; padding: 6px 12px; border-radius: 14px; background-color: rgba(0, 0, 0, 0.45); font-size: 12px; max-width: 60%; white-space: normal; }
+.stage-badge { position: absolute; right: 14px; bottom: 12px; font-size: 12px; color: #544A59; }
+.room-tile--stage .stage-badge, .room-tile--stage .stage-status { display: none; }
+.lesson--take .room-tile--stage .stage-badge, .lesson--swap .room-tile--stage .stage-badge { display: flex; }
+.lesson--take .room-tile--stage .stage-status, .lesson--swap .room-tile--stage .stage-status { display: flex; }
+.lesson--take .room-tile--stage .status--none, .lesson--swap .room-tile--stage .status--none { display: none; }
+.lesson--take .stage-legend, .lesson--swap .stage-legend { display: flex; }
+
+.cp-badge { position: absolute; left: 143px; top: 38px; height: 52px; padding: 0 20px 0 11px; border-radius: 26px; background-color: rgba(255, 255, 255, 0.95); border-width: 1px; border-color: rgba(203, 213, 226, 0.86); flex-direction: row; align-items: center; }
+.cp-badge:hover { background-color: #FFFFFF; }
+.cp-badge__icon { width: 33px; height: 33px; border-radius: 17px; background-color: var(--ink2); align-items: center; justify-content: center; margin-right: 10px; }
+.cp-badge__text { font-size: 22px; color: var(--ink2); }
+.lesson--take .cp-badge__text { font-size: 17px; }
+.room-title { position: absolute; left: 50%; translate: -50% 0; top: 40px; font-size: 20px; color: #29323E; -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); }
+.room-hint { position: absolute; left: 50%; translate: -50% 0; bottom: 160px; max-width: 900px; padding: 8px 18px; border-radius: 18px; background-color: rgba(255, 255, 255, 0.85); color: #354251; font-size: 13px; white-space: normal; -unity-text-align: middle-center; }
+.lesson--take .room-hint { bottom: auto; top: 112px; }
 .hint--none { display: none; }
 
-/* ── 레슨 룸 ── */
-.room { flex-direction: row; flex-grow: 1; }
-.room__main { flex-grow: 2.3; flex-basis: 0; margin-right: 20px; }
-.room__side { flex-grow: 1; flex-basis: 0; min-width: 320px; }
-.room__side > .card { margin-bottom: 16px; }
-.room__stage { flex-grow: 1; min-height: 300px; }
-.room--video .room__main { order: 1; }
-.stage-head { flex-direction: row; justify-content: space-between; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
-.stage-head__title { font-size: 12px; -unity-font-style: bold; }
-.seg { flex-direction: row; padding: 4px; border-radius: 17px; background-color: var(--chip); }
-.seg__item { padding: 5px 14px; margin: 0; border-radius: 13px; border-width: 0; background-color: rgba(0, 0, 0, 0); color: var(--soft); font-size: 13px; }
-.seg__item--on { background-color: var(--accent); color: var(--accent-ink); }
-.seg__item:disabled { opacity: 0.4; }
-.mirror { padding: 7px 14px; margin: 0 0 0 8px; border-radius: 16px; border-width: 0; background-color: var(--chip); color: var(--soft); font-size: 13px; }
-.mirror--on { background-color: var(--accent); color: var(--accent-ink); -unity-font-style: bold; }
-.ctrl { flex-direction: row; align-items: center; flex-wrap: wrap; margin-top: 12px; }
-.ctrl > * { margin-right: 8px; }
-.ctrl__group { flex-direction: row; align-items: center; flex-grow: 1; flex-wrap: wrap; }
-.ctrl__group > * { margin-right: 8px; }
-.ctrl__group--hidden { display: none; }
-.ctrl__btn { padding: 8px 14px; margin: 0 8px 0 0; border-radius: 18px; border-width: 2px; border-color: rgba(0, 0, 0, 0); background-color: var(--chip); color: var(--text); font-size: 13px; }
-.ctrl__btn--main { background-color: var(--accent); color: var(--accent-ink); -unity-font-style: bold; min-width: 76px; }
-.ctrl__btn--on { border-color: var(--accent); }
-.ctrl__btn:disabled { opacity: 0.35; }
-.ctrl__time { font-size: 13px; color: var(--soft); min-width: 84px; -unity-text-align: middle-right; }
-.tl { flex-grow: 1; min-width: 140px; height: 28px; justify-content: center; }
-.tl__range { position: absolute; top: 7px; height: 14px; border-radius: 7px; background-color: var(--accent-dim); }
-.tl__pins { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
-.tl__pin { position: absolute; top: 1px; width: 10px; height: 10px; margin-left: -5px; border-radius: 5px; background-color: #FFFFFF; border-width: 2px; border-color: var(--accent); }
-.tl__head { position: absolute; top: 4px; width: 4px; height: 20px; margin-left: -2px; border-radius: 2px; background-color: var(--accent); }
-.stage-foot { margin-top: 10px; }
-.vbig { padding: 4px 10px; margin: 0; border-radius: 12px; border-width: 1px; border-color: rgba(0, 0, 0, 0); background-color: rgba(0, 0, 0, 0); color: var(--accent); font-size: 13px; }
-.vbig:hover, .vbig--on { border-color: var(--accent); }
-.call { height: 250px; border-radius: 18px; background-color: #0A0C12; overflow: hidden; margin-top: 10px; }
-.room--video .call { height: 470px; }
-.room--video .room__stage { min-height: 200px; }
-.silhouette { position: absolute; left: 0; top: 0; right: 0; bottom: 0; align-items: center; }
-.silhouette__head { width: 70px; height: 70px; border-radius: 35px; background-color: #2A2E3A; margin-top: 18%; }
-.silhouette__body { width: 170px; height: 170px; border-radius: 85px; background-color: #2A2E3A; margin-top: 14px; }
-.call__off { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: #0A0C12; color: var(--soft); -unity-text-align: middle-center; white-space: normal; padding-bottom: 50px; display: none; }
-.call__off--on { display: flex; }
-.call__me { position: absolute; right: 10px; top: 10px; width: 30%; height: 28%; border-radius: 10px; background-color: #1A1E2A; border-width: 1px; border-color: var(--card-border); align-items: center; justify-content: center; overflow: hidden; }
-.call__me--off { background-color: #0A0C12; }
-.call__mymic { position: absolute; right: 10px; top: 33%; padding: 3px 8px; border-radius: 9px; background-color: var(--red); color: #FFFFFF; font-size: 11px; -unity-font-style: bold; display: none; }
-.call__mymic--on { display: flex; }
-.call__talk { position: absolute; left: 10px; top: 10px; padding: 5px 10px; border-radius: 13px; background-color: rgba(0, 0, 0, 0.5); font-size: 12px; color: #FF9AA5; display: none; }
-.call__talk--on { display: flex; }
-.call__btns { position: absolute; left: 0; right: 0; bottom: 12px; flex-direction: row; justify-content: center; }
-.round { width: 56px; height: 56px; margin: 0 5px; border-radius: 28px; border-width: 0; background-color: #15181F; color: var(--text); font-size: 11px; }
-.round--off { background-color: var(--red); color: #FFFFFF; -unity-font-style: bold; }
-.round:disabled { opacity: 0.4; }
-.take-desc { margin-top: 4px; }
-.takes { max-height: 220px; margin-top: 12px; }
-.take { flex-direction: row; align-items: center; padding: 10px 12px; margin: 0 0 8px 0; border-radius: 18px; background-color: #0D0F16; border-width: 1px; border-color: var(--card-border); color: var(--text); }
-.take--on { border-color: var(--accent); background-color: var(--accent-dim); }
-.take__star { width: 28px; height: 28px; border-radius: 14px; background-color: var(--chip); -unity-text-align: middle-center; font-size: 13px; color: var(--muted); margin-right: 10px; }
-.take__star--on { background-color: var(--accent); color: var(--accent-ink); }
-.take__when { font-size: 12px; color: var(--muted); }
-.take__tags { margin-left: auto; flex-direction: row; }
-.take__tag { font-size: 11px; padding: 2px 8px; border-radius: 8px; background-color: var(--chip); margin-left: 4px; }
-.take__tag--good { background-color: var(--accent); color: var(--accent-ink); }
-.takes__empty { color: var(--muted); font-size: 13px; white-space: normal; padding: 6px 0; }
-.chat { flex-grow: 1; min-height: 180px; }
-.chat--hidden { display: none; }
-.chat__state { flex-grow: 1; margin: 0 10px; }
-.room--chat .room__side { flex-grow: 1.5; }
-.room--chat .takes-card { display: none; }
-.room--chat .call { height: 150px; }
-.room--chat .call__me { width: 22%; height: 36%; }
-.room--chat .call__off { font-size: 13px; }
-.room--chat .chat__list { max-height: 560px; }
-.room--chat .chat { border-color: var(--accent); }
-.chat__list { flex-grow: 1; min-height: 80px; max-height: 260px; margin: 10px 0; }
-.chat__compose { flex-direction: row; align-items: center; }
-.chat__field { flex-grow: 1; }
-.chat__hint { position: absolute; left: 16px; top: 11px; color: var(--muted); font-size: 14px; }
-.chat__send { width: 40px; height: 40px; margin: 0 0 0 8px; border-radius: 20px; border-width: 0; background-color: var(--accent); color: var(--accent-ink); font-size: 16px; -unity-font-style: bold; }
-.schat-msg { padding: 8px 12px; margin-bottom: 8px; border-radius: 14px; background-color: #0D0F16; border-width: 1px; border-color: var(--card-border); }
-.schat-msg--me { background-color: var(--accent-dim); border-color: var(--accent); }
-.schat-msg__name { font-size: 12px; color: var(--lime); -unity-font-style: bold; }
+.only-take { display: none; }
+.lesson--take .only-take { display: flex; }
+.lesson--take .only-live { display: none; }
+.lesson--take .room-tile--peer, .lesson--take .room-tile--me { display: none; }
+.lesson--take .room-tile--stage { left: 50%; right: auto; top: 100px; bottom: 123px; width: 525px; height: auto; margin-left: -262px; border-radius: 32px; background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/grad-rose.png"); }
+.lesson--take.lesson--wide .room-tile--stage { left: 205px; right: 205px; width: auto; margin-left: 0; }
+.lesson--take.lesson--wide .stage-divider { display: flex; }
+.view-seg { position: absolute; left: 50%; translate: -50% 0; top: 32px; }
+.attempt-card { position: absolute; left: 40px; top: 108px; width: 275px; min-height: 70px; padding: 8px 13px; border-radius: 18px; background-color: rgba(255, 255, 255, 0.95); border-width: 1px; border-color: rgba(203, 213, 226, 0.86); }
+.attempt-card__title { font-size: 14px; color: #354251; margin-bottom: 6px; }
+.attempt-card__line { font-size: 13px; color: #854862; white-space: normal; }
+.loop-btn { position: absolute; right: 40px; top: 110px; width: 112px; }
+
+/* 구간 플레이어 · 통화 도구막대 */
+.player { position: absolute; left: 50%; translate: -50% 0; bottom: 28px; width: 698px; height: 72px; padding: 0 9px 0 6px; border-radius: 36px; border-width: 1px; border-color: #424A57; background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/grad-dark.png"); overflow: hidden; flex-direction: row; align-items: center; }
+.player__btn { width: 44px; height: 44px; margin: 0 3px; border-radius: 22px; background-color: #3B4350; color: #FFFFFF; font-size: 14px; align-items: center; justify-content: center; }
+.player__btn:hover { background-color: #4A5361; }
+.player__btn:disabled { opacity: 0.45; }
+.player__btn--flat { background-color: rgba(0, 0, 0, 0); }
+.player__btn--wide { width: 56px; }
+.player__btn--opts { background-color: #414A58; }
+.player__play { width: 47px; height: 47px; margin: 0 3px; border-radius: 24px; background-color: var(--ink2); border-width: 1px; border-color: #AEBCCB; align-items: center; justify-content: center; }
+.player__play:disabled { opacity: 0.45; }
+.player__track { flex-grow: 1; height: 44px; margin: 0 14px 0 12px; justify-content: center; }
+.player__rail { position: absolute; left: 0; right: 0; top: 18px; height: 7px; border-radius: 4px; background-color: #505A67; }
+.player__range { position: absolute; top: 18px; height: 7px; border-radius: 4px; background-color: #8FA0B5; }
+.player__head { position: absolute; top: 15px; width: 14px; height: 14px; margin-left: -7px; border-radius: 7px; background-color: #BCD5FF; }
+.tl__pin { position: absolute; top: 9px; width: 6px; height: 6px; margin-left: -3px; border-radius: 3px; background-color: var(--pink); }
+.player__time { width: 96px; color: #FFFFFF; font-size: 14px; -unity-text-align: middle-center; }
+.menu-handle { position: absolute; left: 50%; translate: -50% 0; bottom: 42px; width: 92px; height: 38px; border-radius: 19px; background-color: var(--ink2); border-width: 1px; border-color: rgba(67, 74, 84, 0.9); align-items: center; justify-content: center; }
+.menu-handle--up { bottom: 116px; height: 26px; }
+.menu-handle__bar { width: 36px; height: 4px; border-radius: 2px; background-color: #BCD5FF; }
+.callbar { position: absolute; left: 50%; translate: -50% 0; bottom: 36px; width: 510px; height: 72px; border-radius: 36px; border-width: 1px; border-color: #424A57; background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/grad-dark.png"); overflow: hidden; flex-direction: row; }
+.callbar__btn { flex-grow: 1; flex-basis: 0; align-items: center; justify-content: center; }
+.callbar__btn:hover { background-color: rgba(255, 255, 255, 0.08); }
+.callbar__btn:disabled { opacity: 0.4; }
+.callbar__btn--on { background-color: rgba(188, 213, 255, 0.16); }
+.callbar__off { display: none; }
+.round--off .callbar__on { display: none; }
+.round--off .callbar__off { display: flex; }
+.leave-btn { position: absolute; right: 40px; bottom: 39px; width: 69px; height: 69px; background-color: #F2D6DF; border-width: 1px; border-color: rgba(255, 255, 255, 0.85); }
+.leave-btn:hover { background-color: #F7C3D3; }
+.teacher-ctl { position: absolute; left: 40px; bottom: 44px; flex-direction: row; align-items: center; }
+.teacher-ctl > * { margin-right: 10px; }
+.teacher-ctl__note { max-width: 260px; white-space: normal; }
+.teacher-live { position: absolute; left: 40px; bottom: 44px; }
+
+/* 작은 창 (설정 · 음악 · 채팅) */
+.pop { position: absolute; right: 40px; bottom: 124px; width: 300px; padding: 18px; border-radius: 22px; background-color: rgba(255, 255, 255, 0.97); border-width: 1px; border-color: rgba(203, 213, 226, 0.86); }
+.pop__label { margin: 14px 0 8px 0; }
+.pop__row { height: 40px; }
+.pop--music { right: auto; left: 50%; translate: -50% 0; width: 260px; }
+.pop--music .chip-btn { margin-top: 8px; }
+.pop--chat { width: 340px; height: 460px; }
+.chat-list { flex-grow: 1; margin: 10px 0; }
+.schat-msg { align-self: flex-start; max-width: 260px; margin: 4px 0; padding: 8px 12px; border-radius: 14px; background-color: #F1F3F5; }
+.schat-msg--me { align-self: flex-end; background-color: #E4ECD8; }
+.schat-msg__name { font-size: 11px; color: var(--muted); }
 .schat-msg__name--teacher { color: var(--pink); }
 .schat-msg__text { font-size: 14px; white-space: normal; }
-.schat-msg__time { font-size: 11px; color: var(--muted); -unity-text-align: middle-right; }
-.schat-info { font-size: 12px; color: var(--muted); -unity-text-align: middle-center; margin-bottom: 8px; }
+.schat-msg__time { font-size: 10px; color: #9AA3AE; align-self: flex-end; }
+.schat-info { font-size: 12px; color: var(--muted); -unity-text-align: middle-center; margin: 6px 0; }
+.chat-in { flex-direction: row; align-items: center; }
+.chat-in__field { flex-grow: 1; margin-right: 8px; }
+.chat-in__field > .unity-base-text-field__input { padding: 8px 14px; border-radius: 18px; background-color: #F1F3F5; border-width: 0; font-size: 14px; color: var(--ink); }
+.chat-in__hint { position: absolute; left: 14px; top: 9px; font-size: 13px; color: #9AA3AE; }
 
-/* ── 설정 ── */
-.settings { margin-top: 18px; }
-.settings > .card { margin-right: 20px; min-width: 260px; }
-.settings__line { margin: 8px 0 12px 0; }
-.settings__tog { margin-top: 10px; }
-.login-card__role { align-self: flex-start; margin-bottom: 8px; }
-.login-card__role .seg__item { padding: 7px 22px; font-size: 14px; }
+/* ── 구간 기록 ── */
+.parts { position: absolute; left: 100px; right: 100px; top: 180px; height: 520px; }
+.parts .unity-scroll-view__content-container { flex-direction: row; align-items: center; }
+.part { width: 330px; height: 470px; margin-right: 26px; border-radius: 32px; }
+.part:hover { border-color: var(--ink2); }
+.part__badge { position: absolute; left: 18px; top: 18px; height: 45px; padding: 0 18px 0 7px; border-radius: 23px; background-color: rgba(255, 255, 255, 0.95); flex-direction: row; align-items: center; }
+.part__badge Label { font-size: 17px; color: var(--ink2); }
+.part__cube { position: absolute; left: 50%; top: 46%; translate: -50% -50%; width: 116px; height: 126px; background-image: url("project://database/Assets/Touching/App/UI/Theme/Icons/cube.png"); -unity-background-scale-mode: scale-to-fit; }
+.part__when { position: absolute; left: 22px; bottom: 30px; font-size: 14px; color: #544A59; white-space: normal; max-width: 220px; }
+.part__play { position: absolute; right: 18px; bottom: 18px; width: 56px; height: 56px; border-radius: 28px; background-color: var(--ink2); align-items: center; justify-content: center; }
+.part--on { border-width: 2px; border-color: var(--ink2); }
+.takes__empty { font-size: 16px; color: var(--muted); margin: 40px; }
+
+/* 끝에 둔다: 숨김 규칙이 위의 display 규칙을 이긴다 */
+.pop--hidden, .callbar--hidden { display: none; }
+.role-teacher .only-student { display: none; }
+.role-student .only-teacher { display: none; }
+.screen--hidden { display: none; }
+.hidden { display: none; }
+
+/* ───────── 체크포인트 목록이 왼쪽에 붙는 구간 재생 (lesson-list): 복습 · 강사의 체크포인트 화면 ───────── */
+.only-review { display: none; }
+.lesson--list .only-review { display: flex; }
+.review-pills { position: absolute; left: 42px; top: 134px; width: 228px; bottom: 150px; }
+.review-pill { height: 56px; margin: 0 0 42px 0; border-radius: 28px; border-width: 0; background-color: #F56CB0; flex-direction: row; align-items: center; justify-content: center; }
+.review-pill Label { color: #FFFFFF; font-size: 16px; margin-left: 10px; }
+.review-pill:hover { background-color: #E85AA0; }
+.review-pill--on, .review-pill--on:hover { background-color: #000000; }
+.lesson--list.lesson--take .room-tile--stage { left: 569px; margin-left: 0; width: 528px; top: 104px; bottom: 121px; }
+.lesson--list.lesson--take.lesson--wide .room-tile--stage { left: 346px; right: 120px; width: auto; }
+.lesson--list .player { left: 455px; translate: 0 0; }
+.lesson--list .attempt-card { top: auto; bottom: 30px; left: 42px; width: 300px; }
+.lesson--list .room-hint { display: none; }
+.day__date { position: absolute; left: 22px; bottom: 58px; font-size: 22px; color: var(--ink2); -unity-font-style: bold; }
+
+/* ───────── 강사: 레슨 룸 만들기 ───────── */
+.make-title { font-size: 32px; color: #29353D; margin-bottom: 26px; -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); }
+.make-card { width: 600px; padding: 33px; border-radius: 36px; background-color: rgba(255, 255, 255, 0.82); }
+.make-label { font-size: 14px; color: #29353D; margin-bottom: 10px; -unity-font-style: bold; }
+.make-label--gap { margin-top: 34px; }
+.make-field { margin: 0; height: 58px; }
+.make-field > .unity-base-text-field__input { padding: 0 16px; border-radius: 18px; background-color: #FFFFFF; border-width: 1px; border-color: #DADFE5; color: #29353D; font-size: 16px; }
+.make-row { flex-direction: row; align-items: center; }
+.make-box { width: 52px; height: 72px; margin-right: 8px; border-radius: 14px; background-color: #FFFFFF; font-size: 30px; color: #29353D; -unity-text-align: middle-center; -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); }
+.make-gen { flex-grow: 1; height: 56px; margin: 0; border-radius: 28px; border-width: 0; background-color: #29353D; color: #FFFFFF; font-size: 15px; }
+.make-gen:hover { background-color: #3A4852; }
+.make-gen--copy { background-color: #7B6A96; }
+.make-gen--copy:hover { background-color: #8A79A6; }
+.make-go { width: 600px; height: 56px; margin: 24px 0 0 0; border-radius: 28px; border-width: 0; background-color: #29353D; color: #FFFFFF; font-size: 15px; }
+.make-go:hover { background-color: #3A4852; }
+.make-go:disabled { opacity: 0.4; }
+
+/* ───────── 강사: 레슨룸 (구간 기록 · 체크포인트 목록) ───────── */
+.cp-open { position: absolute; left: 50%; translate: -50% 0; bottom: 40px; width: 142px; height: 67px; border-radius: 34px; border-width: 0; background-color: #FF5A5F; align-items: center; justify-content: center; }
+.cp-open:hover { background-color: #F0484E; }
+.rec-btn { position: absolute; right: 134px; bottom: 45px; height: 59px; min-width: 206px; padding: 0 26px; border-radius: 30px; border-width: 1px; border-color: #424A57; background-color: var(--ink2); flex-direction: row; align-items: center; justify-content: center; }
+.rec-btn:hover { background-color: #33363B; }
+.rec-btn:disabled { opacity: 0.45; }
+.rec-btn Label { color: #FFFFFF; font-size: 18px; -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); }
+.rec-btn__ring { width: 26px; height: 26px; border-radius: 13px; border-width: 2px; border-color: #FFFFFF; align-items: center; justify-content: center; margin-right: 12px; }
+.rec-btn__dot { width: 6px; height: 6px; border-radius: 3px; background-color: #FFFFFF; }
+.rec-btn__dot--stop { width: 10px; height: 10px; border-radius: 2px; }
+.rec-chip { position: absolute; left: 271px; top: 39px; height: 50px; padding: 0 34px; border-radius: 18px; background-color: #FFFFFF; border-width: 1px; border-color: rgba(203, 213, 226, 0.86); color: #29353D; font-size: 15px; -unity-text-align: middle-center; }
+.rec-pill { position: absolute; left: 50%; translate: -50% 0; top: 31px; width: 224px; height: 54px; border-radius: 27px; background-color: #262B34; flex-direction: row; align-items: center; justify-content: center; }
+.rec-pill__dot { width: 12px; height: 12px; border-radius: 6px; background-color: #FF5A5F; margin-right: 14px; }
+.rec-pill__time { color: #FFFFFF; font-size: 22px; }
+.rec-pill__line { width: 1px; height: 22px; background-color: #4A5260; margin: 0 22px; }
+.count-ring { position: absolute; left: 50%; translate: -50% 0; top: 161px; width: 148px; height: 148px; border-radius: 74px; background-color: #FFFFFF; align-items: center; justify-content: center; }
+.count-ring__num { font-size: 92px; color: #29323E; }
+.cp-pop { position: absolute; left: 50%; translate: -50% 0; bottom: 124px; width: 380px; max-height: 520px; padding: 24px; border-radius: 30px; background-color: rgba(255, 255, 255, 0.98); border-width: 1px; border-color: rgba(203, 213, 226, 0.86); }
+.cp-pop__title { font-size: 20px; color: #29353D; -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); }
+.cp-pop__sub { font-size: 13px; color: var(--muted); margin: 4px 0 16px 0; white-space: normal; }
+.cp-pop__list { max-height: 380px; }
+.cp-pop .review-pill { margin-bottom: 12px; }
+.saved-card { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 560px; padding: 33px; border-radius: 36px; background-color: #FFFFFF; }
+.saved-card__steps { flex-direction: row; margin-bottom: 26px; }
+.saved-step { width: 144px; height: 40px; margin-right: 8px; border-radius: 14px; background-color: #F8F1EC; color: #B9B2AE; font-size: 13px; -unity-text-align: middle-center; }
+.saved-step--on { background-color: #F3E4DA; color: #29353D; -unity-font-style: bold; }
+.saved-card__title { font-size: 28px; color: #29353D; -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); }
+.saved-card__sub { font-size: 15px; color: #5A6470; margin: 8px 0 22px 0; }
+.saved-card__row { height: 72px; padding: 0 26px; border-radius: 22px; background-color: #F3F4F0; flex-direction: row; align-items: center; margin-bottom: 24px; }
+.saved-card__name { font-size: 20px; color: #29353D; margin-left: 16px; -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); }
+.saved-card__main { height: 64px; margin: 0 0 12px 0; border-radius: 16px; border-width: 0; background-color: #0B0B0B; color: #FFFFFF; font-size: 18px; }
+.saved-card__main:hover { background-color: #2A2C30; }
+.saved-card__play { height: 52px; margin: 0; border-radius: 14px; border-width: 0; background-color: #F3E4DA; flex-direction: row; align-items: center; justify-content: center; }
+.saved-card__play:hover { background-color: #EDD6C8; }
+.saved-card__play Label { font-size: 17px; color: #29353D; margin-left: 12px; -unity-font-style: bold; }
+/* 강사는 가운데 아래에 빨간 단추가 있어서, 통화 메뉴 손잡이는 왼쪽에 세로로 */
+.role-teacher .menu-handle, .role-teacher .menu-handle--up { left: 71px; translate: 0 0; bottom: auto; top: 404px; width: 38px; height: 92px; }
+.role-teacher .menu-handle__bar { width: 4px; height: 36px; }
+.dot--pink { background-color: #F26CB4; }
+/* 3D가 큰 화면일 때: 상태 글이 로고 · 작은 영상 칸 · 아래 단추와 겹치지 않게 */
+.lesson--swap .room-tile--stage .stage-status { right: 270px; top: 96px; }
+.lesson--swap .room-tile--stage .stage-badge { left: 16px; right: auto; bottom: 50px; }
+.lesson--take .room-tile--stage .stage-status { right: 14px; top: 14px; }
+.lesson--take .room-tile--stage .stage-badge { left: auto; right: 14px; bottom: 12px; }
+.lesson--list .loop-btn { top: 38px; right: 150px; }
+/* 강사의 통화 메뉴: 왼쪽 손잡이 옆에 세로로 */
+.role-teacher .callbar { left: 125px; translate: 0 -50%; top: 50%; bottom: auto; width: 72px; height: 420px; flex-direction: column; }
+/* 위 가운데: 평소 = 보기 방식(나란히 · 겹쳐 · 내 동작만 · 상대만), 녹화 준비 = 제목, 녹화 중 = 타이머 */
+.room-title { display: none; }
+.lesson--count .room-title { display: flex; }
+.lesson--rec .view-seg { display: none; }
+/* 숨김은 맨 끝에 (같은 세기면 뒤에 온 것이 이긴다) */
+.pop--hidden, .hidden, .lesson--take .cp-pop, .lesson--take .rec-chip { display: none; }
+.role-student .only-teacher { display: none; }
+.lesson--take .only-live { display: none; }
+
+/* 위치 정확도 (12/10): 미리보기 = 늘 보임, 레슨룸 = 나쁠 때만 */
+.quality-chip { position: absolute; right: 22px; top: 18px; height: 36px; padding: 0 16px; border-radius: 18px; font-size: 13px; -unity-text-align: middle-center; -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); background-color: #E9F4F0; color: #25644F; }
+.quality-chip--room { left: 14px; right: auto; top: 12px; height: 30px; border-radius: 15px; }
+.quality--mid { background-color: #FFF3D6; color: #8A5A00; }
+.quality--bad { background-color: #FBE3E4; color: #B4232A; }
+.quality--none { display: none; }
+
+/* 나란히 보기 = 가운데 선으로 나눈 두 칸 (실시간 포함, 12/10) */
+.lesson--split .room-tile--stage .stage-divider { display: flex; background-color: rgba(150, 165, 185, 0.9); }
+
+/* 녹화 취소 (12/11): 녹화 중에만, 구간 기록 단추 왼쪽 */
+.rec-cancel { position: absolute; right: 356px; bottom: 45px; height: 59px; padding: 0 24px; border-radius: 30px; border-width: 1px; border-color: rgba(203, 213, 226, 0.86); background-color: #FFFFFF; color: #29353D; font-size: 16px; -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); }
+.rec-cancel:hover { background-color: #F1F3F6; }
+.calib-guide { margin-top: 8px; white-space: normal; color: #B4232A; }
+
+/* 나만의 연습실 (12/11): 복습 카드 안의 단추 */
+.part__practice { position: absolute; left: 22px; right: 22px; bottom: 104px; height: 52px; margin: 0; padding: 0; border-radius: 26px; border-width: 0; background-color: #F56CB0; color: #FFFFFF; font-size: 17px; -unity-text-align: middle-center; -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); }
+.part__practice:hover { background-color: #E85AA0; }
+
+/* ───────── 재생 막대 미리보기 (12/14 안무가 피드백: 끌면서 그 자리 장면 보기) ───────── */
+.scrub { position: absolute; width: 188px; padding: 6px; border-radius: 12px; background-color: rgba(28, 32, 40, 0.94); border-width: 1px; border-color: #424A57; }
+.scrub__img { width: 176px; height: 99px; border-radius: 8px; background-color: #1C2028; }
+.scrub__time { margin-top: 4px; color: #FFFFFF; font-size: 13px; -unity-text-align: middle-center; }

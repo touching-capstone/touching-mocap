@@ -21,10 +21,10 @@ namespace Touching.Phone.UI
     {
         public const string ConsentPref = "weiv.recConsent";
 
-        // 내 카메라 칸: 세로 화면은 영상(센터 스테이지 3:4)이 꽉 차게 세로로 길게 (11/21 범관 결정, Figma 267 → 474),
+        // 내 카메라 칸: 세로 화면은 영상(센터 스테이지 3:4)이 꽉 차게 세로로 길게 (Figma 267 → 474),
         // 가로 화면은 영상도 가로(16:9)라 Figma 크기 그대로
         const float StageW = 356.35f, StageHLand = 267.26f, StageHPort = 354.31f * 4f / 3f + 2.04f;
-        // 가로: 위 메뉴·내 카메라·노트북 연결 세 칸을 같은 너비(왼쪽 칸 396)로 맞추고, 카메라 칸은 영상과 같은 16:9 (11/21 범관)
+        // 가로: 위 메뉴·내 카메라·노트북 연결 세 칸을 같은 너비(왼쪽 칸 396)로 맞추고, 카메라 칸은 영상과 같은 16:9
         // 왼쪽 칸 너비 396 (오른쪽 칸 앞까지 다 씀, 11/21 "내 카메라가 너무 작아" → 312.7에서 넓힘) = 356.35 × 1.1113
         const float LandScale = 396f / 356.35f, StageHWide = 354.31f * 9f / 16f + 2.04f;
         const float PortGrow = StageHPort - StageHLand;     // 세로에서 아래 칸들이 내려가는 만큼 (약 207)
@@ -102,7 +102,7 @@ namespace Touching.Phone.UI
             _video.style.scale = new Scale(new Vector3(1, -1, 1));
             _overlay = new VideoSkeleton(new Color(0.85f, 0.85f, 0.85f, 0.9f), 0.016f); Fill(_overlay); _videoBox.Add(_overlay);
             _videoBox.style.display = DisplayStyle.None;
-            // 카메라가 꺼졌을 때 칸 가운데 안내 (11/21 범관 요청)
+            // 카메라가 꺼졌을 때 칸 가운데 안내
             _offNote = Lbl("카메라가 꺼져 있습니다", "m", 15, Dim, -0.15f);
             _offNote.style.position = Position.Absolute;
             _offNote.style.left = 0; _offNote.style.right = 0; _offNote.style.top = 0; _offNote.style.bottom = 0;
@@ -229,7 +229,7 @@ namespace Touching.Phone.UI
                 Put(_nav, 18, 70, 1, _mainPage);
                 Put(_header, 18, 134, 1, _mainPage);
                 Put(_stage, 18, 197, 1, _mainPage);
-                // #178 노트북 연결 칸을 카메라·마이크 칸 위로 (11/23 범관: 연결·자리 고르기가 먼저). 전체 높이는 그대로 (끝 915)
+                // #178 노트북 연결 칸을 카메라·마이크 칸 위로 (연결·자리 고르기가 먼저). 전체 높이는 그대로 (끝 915)
                 Put(_host, 18, 479 + PortGrow, 1, _mainPage);
                 Put(_settings, 18, 567 + PortGrow, 1, _mainPage);
                 Put(_consent, 18, 815 + PortGrow, 1, _mainPage);
@@ -239,7 +239,7 @@ namespace Touching.Phone.UI
             else
             {
                 // Figma 가로: 제목 (440,12) ×0.8125 · 오른쪽 칸 ×0.8531
-                // 왼쪽 칸은 Figma(무대 ×0.7553 · 연결 ×1.1113) 대신 메뉴와 같은 너비로 (11/21 범관)
+                // 왼쪽 칸은 Figma(무대 ×0.7553 · 연결 ×1.1113) 대신 메뉴와 같은 너비로
                 Put(_nav, 20, 12, LandScale, _screen);
                 Put(_header, 440, 12, 0.8125f, _screen);
                 Put(_stage, 20, 72, LandScale, _screen);                                  // 메뉴(12~65) 아래

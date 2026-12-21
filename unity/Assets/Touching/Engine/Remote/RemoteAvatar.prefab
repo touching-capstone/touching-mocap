@@ -155,12 +155,12 @@ MonoBehaviour:
   feet: 1
   footLimit: 60
   fingers: 0
-  handSmoothing: 0.7
+  handSmoothing: 0.5
   handFadeSec: 0.3
-  shoulderGain: 2
-  shoulderUpMax: 45
-  shoulderDownMax: 15
-  shoulderForget: 0.005
+  shoulderGain: 2.2
+  shoulderUpMax: 30
+  shoulderDownMax: 8
+  shoulderForget: 0.003
   shrugLeftCm: 0
   shrugRightCm: 0
   drawJoints: 1

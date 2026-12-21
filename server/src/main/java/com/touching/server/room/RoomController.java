@@ -25,7 +25,7 @@ import org.springframework.web.server.ResponseStatusException;
  *
  * POST /api/rooms                 → 201 {"code":"482913","createdAt":"..."}   강사가 방을 만든다 (수강생 계정은 403)
  * GET  /api/rooms/mine            → 200 [{"code":...}, ...]                  내가 만든 방 (최근 순)
- * POST /api/rooms/{code}/join  {"displayName":"민채"}
+ * POST /api/rooms/{code}/join  {"displayName":"이름"}
  *   → 200 {"serverUrl","token","room","code","identity","displayName","role"}
  *     role = 수강생 계정이면 항상 "student". 강사 계정 · 역할 없는 예전 계정은 방을 만든 계정이면 "instructor", 아니면 "student"
  *   → 404 없는 방 코드 · 400 이름 형식 틀림

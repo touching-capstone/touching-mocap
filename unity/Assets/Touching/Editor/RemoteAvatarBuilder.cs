@@ -201,6 +201,16 @@ namespace Touching.EditorTools
                 mat = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "LessonGhost" };
                 AssetDatabase.CreateAsset(mat, GhostPath);
             }
+            // 12/10: URP Lit 투명은 Unity가 재질을 다시 읽을 때 깊이 쓰기를 꺼 버려서 몸 안쪽이 비쳤다 → 깊이 먼저 그리는 전용 셰이더
+            var ghostShader = Shader.Find("Touching/Ghost");
+            if (ghostShader != null)
+            {
+                mat.shader = ghostShader;
+                mat.renderQueue = 3000;
+                mat.SetColor("_BaseColor", new Color(0.62f, 0.62f, 0.62f, 0.5f));
+                EditorUtility.SetDirty(mat);
+                return mat;
+            }
             mat.SetFloat("_Surface", 1f);            // Transparent
             mat.SetFloat("_Blend", 0f);              // Alpha
             mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);

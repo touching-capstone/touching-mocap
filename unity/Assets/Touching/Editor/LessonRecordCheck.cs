@@ -356,7 +356,12 @@ namespace Touching.EditorTools
             var x = new LessonSignal { Seq = 7, Marking = true, InCheckpoint = true, CheckpointNo = 12, CheckpointPos = 3.5f, LoopFrom = 1f, LoopTo = 6f, Playing = true, Speed = 0.5f };
             var sb = LessonSignalCodec.Encode(x); var y = new LessonSignal();
             Check(LessonSignalCodec.TryDecode(sb, sb.Length, y) && y.Marking && y.InCheckpoint && !y.Review && y.CheckpointNo == 12 && y.Playing
-                  && Mathf.Abs(y.CheckpointPos - 3.5f) < 1e-6f && y.LoopFrom == 1f && y.LoopTo == 6f && y.Speed == 0.5f && sb.Length == 32, $"레슨 신호 2판 왕복 ({sb.Length}바이트)");
+                  && Mathf.Abs(y.CheckpointPos - 3.5f) < 1e-6f && y.LoopFrom == 1f && y.LoopTo == 6f && y.Speed == 0.5f && sb.Length == LessonSignalCodec.Size && !y.HasView, $"레슨 신호 2판 왕복 ({sb.Length}바이트)");
+            // 4판 (12/14): 강사가 돌리고 확대한 시점
+            var v = new LessonSignal { Seq = 8, HasView = true, ViewMirror = true, ViewYaw = 75f, ViewPitch = 12f, ViewDist = 0.4f, PanX = 0.1f, PanY = -0.3f, PanZ = 0.2f };
+            var vb = LessonSignalCodec.Encode(v); var vw = new LessonSignal();
+            Check(LessonSignalCodec.TryDecode(vb, vb.Length, vw) && vw.HasView && vw.ViewMirror && vw.ViewYaw == 75f && vw.ViewPitch == 12f && vw.ViewDist == 0.4f
+                  && vw.PanY == -0.3f && vw.SameView(v) && !vw.SameView(new LessonSignal()), "레슨 신호 4판: 시점 왕복");
             sb[1] = 1;
             Check(!LessonSignalCodec.TryDecode(sb, 16, y) && !LessonSignalCodec.TryDecode(sb, sb.Length, y), "옛 형식(1판 16바이트) 레슨 신호는 받지 않음");
         }

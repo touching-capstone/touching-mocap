@@ -30,6 +30,7 @@
 | `POST /api/auth/login` `{"username","password"}` | 로그인 → `{"token","username","expiresAt"}` (30일 유지). 틀리면 401 |
 | `GET /api/auth/me` | 지금 로그인한 아이디 (출입증 확인용) |
 | `POST /api/auth/logout` | 이 출입증 끝내기 → 204 |
+| `POST /api/auth/social` `{"provider","token","role","name"}` | 소셜 로그인 (#238) → login과 같은 답. `provider` = `apple` · `google` · `kakao`, `token` = 애플 identityToken · 구글 id_token · 카카오 access_token. 처음이면 계정을 만든다 (아이디 자동 예: `kakao_3f9a1c07b2e4`, `role`은 처음에만). 틀린 증표 401 · 서버에 그 회사 설정 없음 503 |
 | `POST /api/rooms` | 레슨 방 만들기 → `{"code":"482913"}` (6자리) |
 | `GET /api/rooms/mine` | 내가 만든 방 (최근 순) |
 | `POST /api/rooms/{code}/join` `{"displayName":"민채"}` | 입장 → `{"serverUrl","token","room","code","identity","displayName","role"}`. 방을 만든 계정이면 `role`=`instructor`, 아니면 `student`. 없는 방 404 |
@@ -72,6 +73,10 @@
 - 이 서버가 주는 LiveKit은 LiveKit Cloud(WEIV_01)다
 - 노트북 앱 로그인 화면의 서버 주소에 이 주소를 넣는다
 - LiveKit 키·시크릿은 Railway 화면의 Variables(환경 변수)에만 넣는다. 채팅·git에 붙여 넣지 않는다
+- 소셜 로그인(#238) 설정도 Variables에 넣는다 (비밀 키 아님, 앱 이름표). 비어 있는 회사는 "설정이 아직 없어요"(503)로 거절
+  - `APPLE_BUNDLE_IDS` — 기본 `com.touching.app` (따로 안 넣어도 애플은 된다)
+  - `GOOGLE_CLIENT_IDS` — 구글 OAuth 클라이언트 ID (iOS용, 노트북용을 쉼표로)
+  - `KAKAO_APP_ID` — Kakao Developers 앱 번호 (숫자)
 - 인터넷이 안 되면: 노트북에서 서버(8081)와 로컬 LiveKit을 켜고 같은 와이파이로 쓴다 (위 "앱 서버 켜기", 아래 "로컬 LiveKit 서버")
 
 ## 로컬 LiveKit 서버 (개발용, 0원)

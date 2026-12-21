@@ -24,10 +24,10 @@
 | Unity 설정에서 http 허용 | 코드 그대로 | ProjectSettings 변경(모두 영향), 보안 약함, 다른 와이파이는 여전히 안 됨 |
 | **Railway (https) + LiveKit Cloud** | 어디서나 접속, Unity 설정 안 바꿈 | 인터넷 필요, 무료 한도·DB 유지 확인 필요 |
 
-- `server/CLAUDE.md`의 "외부 접속이 필요해지면 클라우드" 조건이 이번에 생겼다.
+- 서버 안내 문서의 "외부 접속이 필요해지면 클라우드" 조건이 이번에 생겼다.
 
 ## 영향 (누가 무엇을 바꿔야 하나)
-- C: `server/CLAUDE.md`·`server/README.md`에 Railway 주소, 쓰는 법, 예비(노트북 서버)로 바꾸는 법을 적었다.
+- C: `server/README.md`에 Railway 주소, 쓰는 법, 예비(노트북 서버)로 바꾸는 법을 적었다.
 - B: 금요일 통합 빌드·전시 빌드(`exhibit-1209`)에서 서버 주소가 Railway 주소인지 확인한다.
 - E: 전시장 인터넷(와이파이·유선)이 되는지 확인한다. 안 되면 노트북 서버 + 노트북 LiveKit + 같은 와이파이로 바꾼다.
 

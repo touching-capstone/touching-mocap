@@ -87,11 +87,40 @@ namespace Touching.Triangulate
         public bool ShowExisting()
         {
             if (mocap == null) mocap = GetComponent<PhoneMocap>();
+            // Play를 켠 뒤에 생긴 보정 파일도 찾게, 아직 읽은 것이 없으면 다시 찾아 읽는다 (12/10)
+            if (mocap != null && string.IsNullOrEmpty(mocap.LoadedCamerasPath)) mocap.LoadCameras();
             string file = mocap != null ? mocap.LoadedCamerasPath : "";
             walkPath.Clear(); PathReady = false;
             if (!CalibrationView.ReadCameras(file, resultCams, out string created, out float err)) return false;
             LastCreated = created; ErrorPx = err; ResultFile = file;
             return true;
+        }
+
+        // ───────── 추천 위치 (12/16): 같은 날 · 같은 배치로 잰 것 중 오차가 가장 작은 것 ─────────
+        public string RecommendedFile { get; private set; } = "";
+        public string RecommendedCreated { get; private set; } = "";
+        public float RecommendedErrorPx { get; private set; } = -1f;
+        readonly List<CalibrationView.TopCam> recommendedCams = new List<CalibrationView.TopCam>();
+
+        /// <summary>추천 위치를 다시 고른다 (파일을 읽으므로 화면을 열 때 · 측정이 끝났을 때만). 쓸 보정이 없으면 false</summary>
+        public bool FindRecommended()
+        {
+            if (mocap == null) mocap = GetComponent<PhoneMocap>();
+            RecommendedFile = ""; RecommendedCreated = ""; RecommendedErrorPx = -1f;
+            if (mocap == null) return false;
+            string file = CalibrationView.Recommend(PhoneMocap.NewestCamerasFile());
+            if (!CalibrationView.ReadCameras(file, recommendedCams, out string created, out float err)) return false;
+            RecommendedFile = file; RecommendedCreated = created; RecommendedErrorPx = err;
+            return true;
+        }
+
+        /// <summary>추천 위치를 지금부터 쓴다 (3D 계산도 이 보정으로)</summary>
+        public bool UseRecommended()
+        {
+            if (Busy || (RecommendedFile.Length == 0 && !FindRecommended())) return false;
+            if (Path.GetFullPath(RecommendedFile) != mocap.LoadedCamerasPath && !mocap.LoadCamerasFrom(RecommendedFile)) { mocap.LoadCameras(); return false; }
+            mocap.camerasFile = RecommendedFile;
+            return ShowExisting();
         }
 
         readonly bool[] camOn = new bool[MaxCams], camSees = new bool[MaxCams];
@@ -141,6 +170,30 @@ namespace Touching.Triangulate
             heightText = heightCm.ToString("0");
         }
 
+        /// <summary>계산 도구(.venv · tools)가 있는 폴더. 에디터 = 저장소 맨 위, 빌드한 Windows 앱 = WEIV.exe가 든 폴더의 바로 위 (전시 PC: C:/weiv/app/WEIV.exe → C:/weiv)</summary>
+        public static string ToolRoot => Path.GetFullPath(Path.Combine(Application.dataPath, "../.."));
+        static string PythonPath()
+        {
+            string python = Path.Combine(ToolRoot, ".venv", "bin", "python");
+            return File.Exists(python) ? python : Path.Combine(ToolRoot, ".venv", "Scripts", "python.exe");   // Windows
+        }
+        static string ScriptPath => Path.Combine(ToolRoot, "tools", "calibrate.py");
+        static float canCheckedAt = -100f;
+        static bool canMeasure;
+        /// <summary>이 컴퓨터에서 위치를 잴 수 있나 (화면이 매 프레임 물어봐서 2초마다만 파일을 본다)</summary>
+        public static bool CanMeasure
+        {
+            get
+            {
+                if (Time.unscaledTime - canCheckedAt > 2f || Time.unscaledTime < canCheckedAt)
+                {
+                    canCheckedAt = Time.unscaledTime;
+                    canMeasure = File.Exists(PythonPath()) && File.Exists(ScriptPath);
+                }
+                return canMeasure;
+            }
+        }
+
         /// <summary>보정을 시작한다. 키(cm)가 이상하거나 이미 하는 중이거나 폰이 없으면 false (Message에 이유)</summary>
         public bool Begin(float heightInCm, float recordSeconds = 30f)
         {
@@ -149,10 +202,7 @@ namespace Touching.Triangulate
             if (view == null || view.Receiver == null) { Fail("폰 수신기가 꺼져 있어요"); return false; }
             if (view.Receiver.Replaying) { Fail("녹화 재생 중에는 할 수 없어요. 진짜 폰으로 바꿔 주세요"); return false; }
             if (view.Receiver.Recording) { Fail("다른 녹화가 진행 중이에요"); return false; }
-#if !UNITY_EDITOR
-            Fail("빌드한 앱에서는 아직 안 돼요 (계산 도구가 파이썬이라 에디터에서만)");
-            return false;
-#else
+            if (!CanMeasure) { Fail("계산 도구가 없어요: " + ToolRoot + " 에 .venv(파이썬)와 tools/calibrate.py가 필요해요"); return false; }
             heightCm = heightInCm;
             seconds = Mathf.Clamp(recordSeconds, 10f, 120f);
             PlayerPrefs.SetFloat(KeyHeight, heightCm);
@@ -164,7 +214,6 @@ namespace Touching.Triangulate
             stepEnd = Time.unscaledTime + getReadySec;
             Message = "촬영 구역 가운데에 서 주세요";
             return true;
-#endif
         }
 
         /// <summary>하던 보정을 그만둔다 (녹화 중이면 그 녹화는 남는다)</summary>
@@ -235,10 +284,7 @@ namespace Touching.Triangulate
 
         void StartCompute()
         {
-            string root = Path.GetFullPath(Path.Combine(Application.dataPath, "../.."));   // 저장소 맨 위
-            string python = Path.Combine(root, ".venv", "bin", "python");
-            if (!File.Exists(python)) python = Path.Combine(root, ".venv", "Scripts", "python.exe");   // Windows
-            string script = Path.Combine(root, "tools", "calibrate.py");
+            string root = ToolRoot, python = PythonPath(), script = ScriptPath;
             if (!File.Exists(python) || !File.Exists(script))
             {
                 Fail("계산 도구가 없어요: 저장소의 .venv(파이썬)와 tools/calibrate.py가 필요해요");

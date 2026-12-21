@@ -61,6 +61,8 @@ namespace Touching.Triangulate
         [Header("손 (결정 0021: 손바닥 뒤집힘 + 주먹)")]
         [Tooltip("손 값을 계산해 자세에 넣는다")]
         public bool hands = true;
+        [Tooltip("손바닥 방향을 카메라마다 따로 견줘 정한다 (12/17, PalmRoll). 끄면 예전처럼 3D 손 점 세 개로 바로 구한다")]
+        public bool palmVote = true;
         [Tooltip("손 방향 떨림 줄이기 (낮을수록 부드럽지만 늦게 따라온다). 손 점은 몸보다 많이 튄다")]
         public float handCutoff = 1.5f;
         public float handBeta = 0.3f;
@@ -84,6 +86,21 @@ namespace Touching.Triangulate
         public int bodyPoints;
         [Tooltip("다시 비춘 오차 평균 (px)")]
         public float errorPx;
+        // 위치 맞추기가 지금도 맞는지 보는 숫자 (12/10): 최근 약 1초의 다시 비춘 오차 · 3대가 다 쓰인 점의 비율.
+        // 카메라가 밀리거나 측정이 나빴으면 오차가 커지고, 맞지 않는 카메라가 빠져 3대 비율이 떨어진다
+        public float LiveErrorPx { get; private set; } = -1f;
+        public float LiveAllCams { get; private set; } = -1f;
+        /// <summary>0 = 아직 모름, 1 = 좋음, 2 = 보통, 3 = 다시 맞추기 권장. 기준은 시작값 (파일 오차 6px = 정상, 20px = 허리가 꺾여 보임)</summary>
+        public int LiveGrade => LiveErrorPx < 0f ? 0 : LiveErrorPx < 12f && LiveAllCams > 0.6f ? 1 : LiveErrorPx < 20f && LiveAllCams > 0.3f ? 2 : 3;
+        public string LiveQualityText
+        {
+            get
+            {
+                int g = LiveGrade;
+                if (g == 0) return "";
+                return string.Format("위치 정확도 {0} · 오차 {1:0}px · 3대로 본 점 {2:0}%", g == 1 ? "좋음" : g == 2 ? "보통" : "나쁨 — 다시 맞춰 주세요", LiveErrorPx, LiveAllCams * 100f);
+            }
+        }
         [Tooltip("한 카메라 + 뼈 길이로 채운 몸 관절 수 (17개 중)")]
         public int filledJoints;
         [Tooltip("못 잡아 이전 값을 유지 중인 관절 수 (17개 중)")]
@@ -123,6 +140,7 @@ namespace Touching.Triangulate
         readonly OneEuro[] handFilters = new OneEuro[PoseFrame.HandFloats * 2];
         readonly float[] handRaw = new float[PoseFrame.HandFloats * 2];
         readonly bool[] handHas = new bool[2];
+        readonly PalmRoll[] palms = { new PalmRoll(false), new PalmRoll(true) };
         readonly OneEuro[] fingerFilters = new OneEuro[PoseFrame.Fingers5 * 2], footFilters = new OneEuro[PoseFrame.FootFloats * 2];
         readonly float[] fingerRaw = new float[PoseFrame.Fingers5 * 2];
         readonly bool[] fingerHas = new bool[2], footHas = new bool[2];
@@ -161,6 +179,7 @@ namespace Touching.Triangulate
             for (int i = 0; i < filters.Length; i++) filters[i] = new OneEuro();
             for (int i = 0; i < handFilters.Length; i++) handFilters[i] = new OneEuro();
             handHas[0] = handHas[1] = false;
+            palms[0].Reset(); palms[1].Reset();
             for (int i = 0; i < fingerFilters.Length; i++) fingerFilters[i] = new OneEuro();
             for (int i = 0; i < footFilters.Length; i++) footFilters[i] = new OneEuro();
             fingerHas[0] = fingerHas[1] = footHas[0] = footHas[1] = false;
@@ -222,6 +241,15 @@ namespace Touching.Triangulate
             return best;
         }
 
+        /// <summary>사람이 바뀌었다: 앞사람에게서 배운 뼈 길이 · 직전 자세를 잊는다. 카메라 위치는 그대로 (12/11 전시)</summary>
+        public void ForgetPerson()
+        {
+            fill.Reset();
+            hasPrev = false;
+            foreach (var l in legs) l.Forget();
+            foreach (var f in filters) f?.Reset();
+        }
+
         /// <summary>이 보정 파일을 읽는다 (camerasFile 설정은 그대로 둔다 → LoadCameras()를 부르면 원래 것으로 돌아간다). 묶기 · 떨림 거르기도 처음부터</summary>
         public bool LoadCamerasFrom(string path)
         {
@@ -266,9 +294,9 @@ namespace Touching.Triangulate
 
         static string Resolve(string p) => Path.IsPathRooted(p) ? p : Path.GetFullPath(Path.Combine(Root(), p));
 
-        static string NewestCamerasFile()
+        internal static string NewestCamerasFile()
         {
-            string dir = Path.Combine(Root(), "data");
+            string dir = Path.Combine(Root(), Application.isEditor ? "data" : "recordings");   // 빌드한 앱은 녹화 · 보정이 앱 데이터 폴더의 recordings/에 남는다
             if (!Directory.Exists(dir)) return "";
             string best = "";
             System.DateTime bestTime = System.DateTime.MinValue;
@@ -307,7 +335,7 @@ namespace Touching.Triangulate
 
         void Solve(double time)
         {
-            int body = 0, solved = 0;
+            int body = 0, solved = 0, solved3 = 0;
             double errSum = 0;
             blend.Tau = switchBlendSec;
             if (lastTime > 0 && time - lastTime > 0.5) fill.ForgetPose();   // 오래 끊겼으면 직전 자세로 고르지 않는다
@@ -333,6 +361,7 @@ namespace Touching.Triangulate
                 {
                     xyz[k * 3] = (float)x; xyz[k * 3 + 1] = (float)y; xyz[k * 3 + 2] = (float)z;
                     solved++; errSum += e;
+                    if (used >= 3) solved3++;
                     if (k < CocoBody.Length) body++;
                 }
                 else xyz[k * 3] = xyz[k * 3 + 1] = xyz[k * 3 + 2] = float.NaN;
@@ -340,6 +369,12 @@ namespace Touching.Triangulate
             bodyPoints = body;
             filledJoints = singleViewFill ? fill.Fill(xyz) : 0;
             errorPx = solved > 0 ? (float)(errSum / solved) : 0f;
+            if (solved >= 20 && rig.Count >= 3)
+            {
+                float all = (float)solved3 / solved;
+                if (LiveErrorPx < 0f) { LiveErrorPx = errorPx; LiveAllCams = all; }
+                else { LiveErrorPx += (errorPx - LiveErrorPx) * 0.03f; LiveAllCams += (all - LiveAllCams) * 0.03f; }
+            }
 
             if (!MocapJoints.To17(layout, xyz, hasPrev ? prev : null, cur, held)) return;   // 아직 어깨·골반이 안 잡힘
             straightLegs = 0;
@@ -355,6 +390,7 @@ namespace Touching.Triangulate
                 dt = 1f / 30f;
                 for (int i = 0; i < filters.Length; i++) filters[i].Reset();
                 for (int i = 0; i < handFilters.Length; i++) handFilters[i].Reset();
+                palms[0].Reset(); palms[1].Reset();
                 handHas[0] = handHas[1] = false;
                 for (int i = 0; i < fingerFilters.Length; i++) fingerFilters[i].Reset();
                 for (int i = 0; i < footFilters.Length; i++) footFilters[i].Reset();
@@ -383,6 +419,26 @@ namespace Touching.Triangulate
             if (handler != null) handler(frame);
         }
 
+        Vector3 P17(int j) => new Vector3(frame.Xyz[j * 3], frame.Xyz[j * 3 + 1], frame.Xyz[j * 3 + 2]);
+
+        // 손바닥 방향 (12/17): 카메라마다 본 2D 손을 따로 견준다
+        bool Palm(int side, Vector3 hand, float dt, out Vector3 n)
+        {
+            n = default;
+            if (!hands || !palmVote) return false;
+            int sh = side == PoseFrame.RightHand ? 8 : 5;
+            var p = palms[side];
+            if (!p.Begin(P17(sh), P17(sh + 1), P17(sh + 2), hand, dt)) return false;
+            for (int cam = 0; cam < FrameBundler.MaxCams; cam++)
+            {
+                var v = bundler.Views[cam];
+                var pose = rig.Get(cam);
+                if (!v.Valid || pose == null || (skipCams >> cam & 1) != 0) continue;
+                p.Offer(pose, v.Kp, v.Fx, v.Fy);
+            }
+            return p.Finish(dt, out n);
+        }
+
         // 손 값: 잡히면 떨림을 줄여 넣고, 잠깐 못 잡으면 직전 값을 유지하고, 오래 못 잡으면 뺀다 (받는 쪽 손은 팔만 따라간다)
         void SolveHands(double time, float dt)
         {
@@ -409,6 +465,14 @@ namespace Touching.Triangulate
                 var d = new Vector3(h[o], h[o + 1], h[o + 2]);
                 var n = new Vector3(h[o + 3], h[o + 4], h[o + 5]);
                 if (d.sqrMagnitude > 1e-8f) d.Normalize();
+                if (palmVote)
+                {
+                    // 손목은 50도 넘게 꺾인 값이 드물다 (녹화의 95%가 47도 안) → 넘으면 잘못 잡은 것으로 보고 거기서 멈춘다
+                    int wr = side == PoseFrame.RightHand ? 10 : 7;
+                    Vector3 arm = P17(wr) - P17(wr - 1);
+                    if (arm.sqrMagnitude > 1e-6f) d = Vector3.RotateTowards(arm.normalized, d, 50f * Mathf.Deg2Rad, 0f);
+                    if (Palm(side, d, dt, out Vector3 voted)) n = voted;
+                }
                 n -= d * Vector3.Dot(n, d);
                 if (n.sqrMagnitude > 1e-8f) n.Normalize();
                 h[o] = d.x; h[o + 1] = d.y; h[o + 2] = d.z;
@@ -480,6 +544,7 @@ namespace Touching.Triangulate
             { this.hip = hip; this.knee = knee; this.ankle = ankle; cKnee = cocoKnee; cAnkle = cocoAnkle; }
 
             public void Reset() { w = 0f; lastSeen = lastTime = -1; }
+            public void Forget() { Reset(); thigh = shin = 0f; }
 
             public bool Apply(float[] j, bool[] seen2, double time, bool on, float after, float sec)
             {

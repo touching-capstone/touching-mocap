@@ -19,7 +19,7 @@
 - **포트 하나**: 폰 방화벽·공유기 설정을 한 번만 하면 된다. 첫 바이트로 구분
 
 ## 영향 (누가 무엇을 바꿔야 하나)
-- A: 폰 앱이 `Frame2DCodec.Encode`로 보내고, `ClockSync`로 Ping/Pong. RTMW 입력 좌표를 원래 카메라 이미지 좌표로 되돌려 넣는다. `Phone/CLAUDE.md`의 "전송 형식: 미정"을 이 문서로 갱신
+- A: 폰 앱이 `Frame2DCodec.Encode`로 보내고, `ClockSync`로 Ping/Pong. RTMW 입력 좌표를 원래 카메라 이미지 좌표로 되돌려 넣는다. Phone 폴더 안내 문서의 "전송 형식: 미정"을 이 문서로 갱신
 - B: 엔진 UDP 수신기가 9870에서 `Frame2DCodec.TryDecode` + Ping에 즉시 `ClockSync.WritePong` (W2)
 - C: 노트북 앱이 QR을 보여 준다. ~~카메라별 QR(`touching://IP:9870?s=세션&c=번호`)~~ → 2026-11-23 QR 하나 `touching://IP:9870?k=확인 번호`로 바꿈 (#172: 세션 번호는 인사 0012가 주고, 카메라 번호는 폰에서 고른다. 형식은 `shared/schema` 1-2)
 - 형식이 바뀌면 `Frame2DCodec.Version`(시계는 `ClockSync.Version`)을 올리고 양쪽을 같은 PR에서 고친다
