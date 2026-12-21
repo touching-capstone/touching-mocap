@@ -6,7 +6,7 @@
 
 ## 무엇을 정했나
 - 앱 서버(`server/`: 로그인·레슨 방·LiveKit 토큰)를 Railway에 올렸다.
-  - 주소: https://app-server.invalid (`/actuator/health` → UP)
+  - 주소: 저장소에 적지 않는다 (팀 안에서만 공유, #252). `/actuator/health` → UP
   - Railway 설정은 B(현수)가 했다.
 - 이 서버가 나눠 주는 LiveKit은 **LiveKit Cloud (WEIV_01 프로젝트)** 다. 노트북 LiveKit이 아니다.
 - 노트북 앱의 서버 주소는 이 https 주소를 쓴다.

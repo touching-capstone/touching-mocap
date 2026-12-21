@@ -30,13 +30,21 @@ namespace Touching.App.Server
 
     public static class AppServerClient
     {
-        // 12/4: 앱 서버를 인터넷(Railway)에 올렸다 → 기본 주소로 쓰고, 예전에 칸에 쳐 둔 노트북 주소는 쓰지 않도록 저장 이름을 바꿨다
+        // 12/4: 앱 서버를 인터넷에 올렸다 → 기본 주소로 쓰고, 예전에 칸에 쳐 둔 노트북 주소는 쓰지 않도록 저장 이름을 바꿨다
         const string KeyServer = "Touching.App.Server.Url2";
         const string KeyToken = "Touching.App.Auth.Token";
         const string KeyUser = "Touching.App.Auth.User";
         const string KeyRole = "Touching.App.Auth.Role";
-        /// <summary>인터넷에 올린 앱 서버 (Railway, 12/4). LiveKit Cloud 입장권을 준다 → 서로 다른 와이파이끼리도 된다</summary>
-        public const string DefaultServer = "https://app-server.invalid";
+        /// <summary>인터넷에 올린 앱 서버 주소 (12/4). LiveKit Cloud 입장권을 준다 → 서로 다른 와이파이끼리도 된다.
+        /// 주소는 코드에 적지 않고 Assets/Resources/weiv_server.txt(git 제외, 한 줄)에서 읽는다 (#252).
+        /// 파일이 없으면 빈 문자열 → 로그인 화면이 주소 칸을 보인다</summary>
+        public static string DefaultServer => _defaultServer ??= ReadDefaultServer();
+        static string _defaultServer;
+        static string ReadDefaultServer()
+        {
+            var file = UnityEngine.Resources.Load<UnityEngine.TextAsset>("weiv_server");
+            return file == null ? "" : file.text.Trim().TrimEnd('/');
+        }
 
         static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(6) };
 

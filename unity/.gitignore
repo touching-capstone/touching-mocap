@@ -60,3 +60,7 @@ mono_crash.*
 *.sentis.meta
 *.tflite
 *.tflite.meta
+
+# 앱 서버 주소 (공개 저장소에 적지 않는다 → server/README.md, #252)
+/[Aa]ssets/Resources/weiv_server.txt
+/[Aa]ssets/Resources/weiv_server.txt.meta

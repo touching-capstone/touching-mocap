@@ -22,8 +22,15 @@ namespace Touching.Phone.Net
     /// </summary>
     public static class LessonClient
     {
-        /// <summary>노트북 앱의 기본 서버와 같다 (App/Server/AppServerClient.DefaultServer)</summary>
-        public const string DefaultServer = "https://app-server.invalid";
+        /// <summary>노트북 앱의 기본 서버와 같다 (App/Server/AppServerClient.DefaultServer).
+        /// 주소는 코드에 적지 않고 Assets/Resources/weiv_server.txt(git 제외, 한 줄)에서 읽는다 (#252). 없으면 빈 문자열</summary>
+        public static string DefaultServer => _defaultServer ??= ReadDefaultServer();
+        static string _defaultServer;
+        static string ReadDefaultServer()
+        {
+            var file = Resources.Load<TextAsset>("weiv_server");
+            return file == null ? "" : file.text.Trim().TrimEnd('/');
+        }
         const string ServerPref = "weiv.server", TokenPref = "weiv.token", UserPref = "weiv.user";
 
         static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
