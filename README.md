@@ -6,9 +6,7 @@
 
 > 팀 **터칭(Touching)** · 2026 캡스톤 디자인
 
-<!-- 시연 영상: 링크가 정해지면 아래 줄의 주석을 풀고 주소를 넣는다
-**[▶ 시연 영상 보기](영상 주소)**
--->
+**[▶ 시연 영상 보기](https://drive.google.com/file/d/134cEQJjluXApZ2zgjdpmgse7-emZ4mCX/view)**
 
 ## 무엇이 다른가
 
