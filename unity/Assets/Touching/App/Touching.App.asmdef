@@ -4,7 +4,8 @@
     "references": [
         "Touching.Core",
         "Touching.Engine",
-        "LiveKit"
+        "LiveKit",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

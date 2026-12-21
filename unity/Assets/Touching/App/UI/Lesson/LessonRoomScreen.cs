@@ -68,7 +68,7 @@ namespace Touching.App.UI
         Button _viewPeer;
         Button _cpOpen, _recBtn, _makeGen, _makeGo;
         Label _recText, _recChip, _recTime, _countNum, _savedName, _makeHint;
-        VisualElement _recPill, _countRing, _cpPop, _savedCard, _recDot, _legendPeerDot;
+        VisualElement _recPill, _countRing, _cpPop, _savedCard, _recDot, _legendPeerDot, _legendDiffDot, _legendDiff;
         ScrollView _cpList;
         readonly Label[] _makeBoxes = new Label[6];
         string _madeCode = "", _cpKey = "";
@@ -142,6 +142,7 @@ namespace Touching.App.UI
             _cpPop = _root.Q("cp-pop"); _cpList = _root.Q<ScrollView>("cp-list");
             _savedCard = _root.Q("saved-card"); _savedName = _root.Q<Label>("saved-name");
             _legendPeerDot = _root.Q("legend-peer-dot");
+            _legendDiffDot = _root.Q("legend-diff-dot"); _legendDiff = _root.Q("legend-diff-text");
             _makeGen = _root.Q<Button>("make-gen"); _makeGo = _root.Q<Button>("make-go"); _makeHint = _root.Q<Label>("make-hint");
             for (int i = 0; i < 6; i++) _makeBoxes[i] = _root.Q<Label>("make-d" + (i + 1));
             _makeGo?.SetEnabled(false);
@@ -161,6 +162,7 @@ namespace Touching.App.UI
             Hook("tk-opts", () => OpenPop(_settingsOpen ? "" : "settings"));
             Hook("settings-close", () => OpenPop(""));
             Hook("music-mute", () => { if (stage != null && stage.Music != null) stage.Music.mute = !stage.Music.mute; RefreshButtons(); });
+            Hook("music-add", () => { if (stage != null && stage.Music != null) { stage.Music.OpenFolder(); entry?.Toast("곡 폴더를 열었어요 · 곡을 끌어 넣으면 바로 읽어요"); } });
             Hook("music-next", () => { if (stage != null && stage.Music != null) { stage.Music.Next(); entry?.Toast("다음 곡을 읽어요"); } });
             Hook("tk-loop", () => { if (CanControl && stage != null) { stage.Record.autoRepeat = !stage.Record.autoRepeat; RefreshButtons(); } else entry?.Toast("강사가 조작하고 있어요"); });
             Hook("tk-prev", () => StepPart(-1));
@@ -249,12 +251,30 @@ namespace Touching.App.UI
             Hook("tk-out", () => { if (CanControl && InTake) { var r = stage.Record; r.SetLoop(r.LoopFrom, r.Position); } });
             Hook("tk-all", () => { if (CanControl && InTake) stage.Record.SetLoop(0f, 0f); });
             Hook("tk-unpin", () => { if (_teacher && InTake) stage.Record.RemovePin(); });
+            // 재생 막대: 누르면 그 자리로, 잡고 끌면 따라가며 멈춘 화면으로 (12/14 안무가 피드백).
+            // 올려 두거나 끄는 동안 그 자리의 녹화 장면을 작은 그림으로 막대 위에 보여 준다 (stage.Thumbs)
+            MakeScrubPreview();
             _tkTrack?.RegisterCallback<PointerDownEvent>(e =>
             {
                 if (!CanControl || !InTake || _tkTrack.layout.width <= 0f) return;
-                var r = stage.Record;
-                r.Seek(Mathf.Clamp01(e.localPosition.x / _tkTrack.layout.width) * r.Viewing.Length);
+                _scrubbing = true;
+                _tkTrack.CapturePointer(e.pointerId);
+                stage.Record.Pause();
+                ScrubTo(e.localPosition.x);
             });
+            _tkTrack?.RegisterCallback<PointerMoveEvent>(e =>
+            {
+                if (_scrubbing) ScrubTo(e.localPosition.x);
+                else ShowScrubPreview(e.localPosition.x);
+            });
+            _tkTrack?.RegisterCallback<PointerUpEvent>(e =>
+            {
+                if (!_scrubbing) return;
+                _scrubbing = false;
+                if (_tkTrack.HasPointerCapture(e.pointerId)) _tkTrack.ReleasePointer(e.pointerId);
+                HideScrubPreview();
+            });
+            _tkTrack?.RegisterCallback<PointerLeaveEvent>(e => { if (!_scrubbing) HideScrubPreview(); });
             Hook("btn-mic", () => { if (link != null && link.IsInRoom) link.SetMicOn(!link.MicOn); else _mic = !_mic; RefreshButtons(); });
             Hook("btn-cam", () => { if (link != null && link.IsInRoom) link.SetCamOn(!link.CamOn); else _cam = !_cam; RefreshButtons(); });
             Hook("vbig-btn", () => SetVideoBig(!_videoBig));
@@ -301,6 +321,7 @@ namespace Touching.App.UI
             _peerVideo.Insert(0, _peerImage);   // 맨 아래 (위에 얹으면 내 영상 · 단추를 덮는다)
             _myImage = new Image { scaleMode = ScaleMode.ScaleAndCrop, pickingMode = PickingMode.Ignore };
             Fill(_myImage);
+            _myImage.style.scale = new Scale(new Vector3(-1f, 1f, 1f));   // 내 모습은 거울처럼 좌우 반전. 보이는 것만 뒤집고 상대에게는 원래대로 간다
             _myVideo.Insert(0, _myImage);
 
             // 채팅
@@ -382,6 +403,58 @@ namespace Touching.App.UI
             e.style.left = 0; e.style.top = 0; e.style.right = 0; e.style.bottom = 0;
         }
 
+        // ───────────────────────── 재생 막대 미리보기 (12/14) ─────────────────────────
+
+        bool _scrubbing;
+        VisualElement _scrubBox;
+        Image _scrubImg;
+        Label _scrubTime;
+        const float ScrubW = 176f;
+
+        void MakeScrubPreview()
+        {
+            if (_tkTrack == null || _root == null) return;
+            _scrubBox = new VisualElement { pickingMode = PickingMode.Ignore };
+            _scrubBox.AddToClassList("scrub");
+            _scrubImg = new Image { scaleMode = ScaleMode.ScaleAndCrop, pickingMode = PickingMode.Ignore };
+            _scrubImg.AddToClassList("scrub__img");
+            _scrubTime = new Label { pickingMode = PickingMode.Ignore };
+            _scrubTime.AddToClassList("scrub__time");
+            _scrubBox.Add(_scrubImg);
+            _scrubBox.Add(_scrubTime);
+            _scrubBox.style.display = DisplayStyle.None;
+            _root.Add(_scrubBox);   // 막대 칸(player)은 넘치는 것을 자르므로 화면 맨 위 층에 둔다
+        }
+
+        void ScrubTo(float x)
+        {
+            if (!InTake) { _scrubbing = false; HideScrubPreview(); return; }
+            var r = stage.Record;
+            r.Seek(Mathf.Clamp01(x / _tkTrack.layout.width) * r.Viewing.Length);
+            ShowScrubPreview(x);
+        }
+
+        void ShowScrubPreview(float x)
+        {
+            if (_scrubBox == null || !CanControl || !InTake || _tkTrack.layout.width <= 0f) { HideScrubPreview(); return; }
+            var r = stage.Record;
+            float f = Mathf.Clamp01(x / _tkTrack.layout.width);
+            var thumbs = stage.Thumbs;
+            var tex = thumbs.At(f, out _);
+            _scrubImg.image = tex;
+            _scrubImg.style.display = tex != null ? DisplayStyle.Flex : DisplayStyle.None;
+            _scrubImg.style.height = ScrubW / thumbs.Aspect;
+            _scrubTime.text = $"{Mmss(f * r.Viewing.Length)} / {Mmss(r.Viewing.Length)}";
+            var wb = _tkTrack.worldBound;
+            Vector2 at = _root.WorldToLocal(new Vector2(wb.x + f * wb.width, wb.y));
+            _scrubBox.style.display = DisplayStyle.Flex;
+            _scrubBox.style.left = at.x - ScrubW * 0.5f - 6f;
+            _scrubBox.style.top = at.y - (tex != null ? ScrubW / thumbs.Aspect : 0f) - 46f;
+            _scrubBox.BringToFront();
+        }
+
+        void HideScrubPreview() { if (_scrubBox != null) _scrubBox.style.display = DisplayStyle.None; }
+
         void Hook(string name, Action onClick)
         {
             var b = _root.Q<Button>(name);
@@ -448,10 +521,13 @@ namespace Touching.App.UI
             _joinedCode = data.code;
             _joinedAt = Time.unscaledTime;
             link.publishCamera = _cam;
+            link.localVideoOnly = ExhibitMode.On;
             link.publishMicrophone = _mic;
             link.sendPose = !(entry != null && entry.WithoutPhones);   // 폰 없이 = 내 3D는 보내지 않는다
             link.Join(data.serverUrl, data.token);
             _message.text = "";
+            // 전시 모드: 겹쳐 보면 내 캐릭터가 강사를 가린다 → 나란히. 카메라 없이 들어왔으면 강사만 (내 캐릭터는 가만히 서 있다)
+            if (ExhibitMode.On) _lessonView = link.sendPose ? LessonStage.View.SideBySide : LessonStage.View.PeerOnly;
             entry?.ShowScreen("lesson");
             entry?.Toast($"{(_teacher ? "강사" : "수강생")}로 레슨룸에 들어왔어요");
         }
@@ -478,7 +554,8 @@ namespace Touching.App.UI
             if (InRoom) Leave(); else entry.ShowScreen("preview");
         }
 
-        // "복습 영상" = 복습만. 날짜별 수업 목록 → 수업 하나 → 그 수업의 안무 파트(체크포인트)를 다시 본다.
+        // "복습 영상" = 날짜별 수업 목록 → 수업 카드 → 카메라 연결 · 측정 → 강사 녹화를 보며 실시간으로 따라 추기 (12/17, 예전에는 둘 다 녹화를 다시 보기만 했다).
+        // 예전 방식은 카드 안의 작은 단추 "녹화만 보기" (전시 모드에는 없다)
         // 따라 추기(강사가 체크포인트를 찍고 열어 주는 것)는 라이브 레슨 안에서만 한다
         void OnReview()
         {
@@ -518,19 +595,21 @@ namespace Touching.App.UI
                 play.Add(pi);
                 b.Add(cube); b.Add(badge); b.Add(date); b.Add(when); b.Add(play);
                 string folder = l.Folder;
-                b.clicked += () => OpenReview(folder);
-                // 카드 안의 단추: 강사 녹화를 보며 실시간으로 따라 춘다 (카드 자체를 누르면 복습)
-                var practice = new Button { focusable = false, text = "나만의 연습실" };
-                practice.AddToClassList("part__practice");
-                practice.clicked += () => GoPractice(folder);
-                b.Add(practice);
+                b.clicked += () => GoPractice(folder);
+                if (!ExhibitMode.On && !LessonRecord.IsRefined(folder))
+                {
+                    var replay = new Button { focusable = false, text = "녹화만 보기" };
+                    replay.AddToClassList("part__practice");
+                    replay.clicked += () => OpenReview(folder);
+                    b.Add(replay);
+                }
                 _reviewList.Add(b);
             }
             entry.ShowScreen("review");
         }
 
         // ───────────────────────── 나만의 연습실 (12/11, 전시 체험) ─────────────────────────
-        // 복습 영상 → 수업 카드의 "나만의 연습실" → 카메라 연결 → 측정 → 미리보기 → 연습실.
+        // 복습 영상 → 수업 카드 → 카메라 연결 → 측정 → 미리보기 → 연습실.
         // 왼쪽 = 강사 녹화 · 오른쪽 = 지금 추는 나. 방(LiveKit)에 들어가지 않고, 녹화 폴더에는 아무것도 쓰지 않는다
 
         string _practiceFolder = "";
@@ -554,6 +633,7 @@ namespace Touching.App.UI
             if (_dance) SetSource(false);
             if (!stage.StartPractice(_practiceFolder)) { entry.Toast("이 수업으로는 연습할 수 없어요 · " + stage.Record.status); return; }
             stage.NewPerson();
+            stage.SetCharacters(-1, 1);   // 강사 = 여자 캐릭터 (12/10 안무가, 가상 강사와 같게)
             _lessonView = LessonStage.View.SideBySide;
             _reviewKey = ""; _takesKey = "";
             entry.ShowScreen("lesson");
@@ -690,6 +770,7 @@ namespace Touching.App.UI
             if (_leaving) return;
             if (_teacher && Connected) { StartCoroutine(EndLesson()); return; }
             if (link != null && link.IsInRoom) link.Leave();
+            _roomCode?.SetEnabled(true);   // 방 안에서 잠가 둔 칸을 바로 풀어야 초대 코드 화면이 빈 칸으로 시작한다
             entry?.ShowScreen("home");
         }
 
@@ -828,6 +909,7 @@ namespace Touching.App.UI
             {
                 _chatList?.Clear();
                 _passed.Clear();
+                if (ExhibitMode.On) { ExhibitMode.DeleteTempLesson(); if (!r.IsRecording) r.Begin(ExhibitMode.TempLesson); return; }
                 if (!_rec) return;
                 if (_serverSave && AppServerClient.LoggedIn)
                 {
@@ -845,6 +927,7 @@ namespace Touching.App.UI
                 if (r.IsMarking) r.StopCheckpoint();
                 if (_sync != null && _sync.IsActive) _ = _sync.Finish();
                 else if (r.IsRecording) r.End();
+                if (ExhibitMode.On) ExhibitMode.DeleteTempLesson();
             }
         }
 
@@ -937,7 +1020,7 @@ namespace Touching.App.UI
                     else entry?.Toast(stage.StartSolo() ? "혼자 연습 · Space = 시작 · 끝나면 Space = 다음 시도 · T = 다음 체크포인트" : "혼자 연습: " + stage.Record.status);
                     break;
                 case KeyCode.F11: if (stage != null && stage.Music != null) { stage.Music.Next(); entry?.Toast("다음 곡을 읽어요"); } break;
-                case KeyCode.V: if (link != null && link.HasMic) link.SetMicOn(!link.MicOn); break;
+                case KeyCode.V: if (link != null && link.IsInRoom) link.SetMicOn(!link.MicOn); break;
                 case KeyCode.Escape: if (IsSavedOpen) CloseSaved(); else if (_cpPopOpen) SetCpPop(false); else if (_settingsOpen || _musicOpen || _chatBig) OpenPop(""); else if (_barOpen) SetBar(false); break;
                 default: return;
             }
@@ -988,7 +1071,7 @@ namespace Touching.App.UI
             _lesson.EnableInClassList("lesson--count", counting && !take);
             _recChip?.EnableInClassList("hidden", !marking);
             _recPill?.EnableInClassList("hidden", !marking);
-            _recCancel?.EnableInClassList("hidden", !marking || take);
+            _recCancel?.EnableInClassList("hidden", !marking || take || (Connected && !_teacher));
             _countRing?.EnableInClassList("hidden", !counting || take);
             if (_recTime != null && marking) _recTime.text = Clock(r.MarkingSeconds);
             if (_countNum != null && counting) _countNum.text = Mathf.CeilToInt(r.CountdownLeft).ToString();
@@ -1045,7 +1128,9 @@ namespace Touching.App.UI
             if (_stageStatus != null)
             {
                 bool peer = take || (Connected && link.PeerCount > 0);
-                _stageStatus.EnableInClassList("status--none", !diffOn || !peer);
+                _stageStatus.EnableInClassList("status--none", !diffOn || !peer || !stage.showDiffMarks);
+                if (_legendDiff != null) _legendDiff.style.display = stage.showDiffMarks ? DisplayStyle.Flex : DisplayStyle.None;
+                if (_legendDiffDot != null) _legendDiffDot.style.display = stage.showDiffMarks ? DisplayStyle.Flex : DisplayStyle.None;
                 _stageStatus.EnableInClassList("status--bad", r.DiffCount > 0);
                 _stageStatus.EnableInClassList("status--good", r.DiffCount == 0);
                 _stageStatus.text = r.DiffCount > 0 ? $"다른 곳 {r.DiffCount}곳" : "잘 맞아요";
@@ -1075,7 +1160,7 @@ namespace Touching.App.UI
                     ? (r.AttemptDone ? r.FrequentLine(r.Viewing.Number) + " · 재생(Space) = 다음 시도"
                        : r.InPreRoll && r.Playing ? "곧 시작해요…"
                        : _teacher ? (r.Playing ? "멈추면(Space) 양쪽 화면이 같은 순간에 멈춰요 · 뒤(B) · 옆(S)으로 돌려 보여 주세요" : "멈춘 자세에 수강생이 몸을 맞춰 봐요 · 재생(Space) = 이어서")
-                                  : (r.Playing ? "강사 녹화(회색)를 따라 춰요 · 빨간 곳이 강사와 다른 곳" : "멈춘 강사 자세에 내 몸을 맞춰 보세요"))
+                                  : (r.Playing ? "강사 녹화(핑크)를 따라 춰요" + (stage.showDiffMarks ? " · 빨간 곳이 강사와 다른 곳" : "") : "멈춘 강사 자세에 내 몸을 맞춰 보세요"))
                     : take && r.Review ? "복습 · 강사 시범과 그때의 내 동작을 다시 봐요"
                     : take
                     ? (_teacher ? (r.Playing ? "멈추면(Space) 관절을 잡고 끌어서 자세를 잡아 줄 수 있어요" : stage.PinDragging ? "놓으면 핀으로 남아요" : "수강생 팔꿈치 · 손목 · 무릎 · 발목을 잡고 끌어 보세요 → 핀으로 남아요")
@@ -1214,7 +1299,7 @@ namespace Touching.App.UI
             if (stage != null) stage.SetRole(teacher);
             if (stage != null && stage.Record != null) stage.Record.teacher = teacher;
             entry?.SetRole(teacher);
-            PlayerPrefs.SetInt(KeyTeacher, teacher ? 1 : 0);
+            if (!ExhibitMode.On) PlayerPrefs.SetInt(KeyTeacher, teacher ? 1 : 0);
             // 범례 점: 강사 = 핑크, 수강생 = 라임
             foreach (var (dot, pink) in new[] { (_legendMe, teacher), (_legendPeerDot, !teacher) })
             {
@@ -1275,8 +1360,9 @@ namespace Touching.App.UI
             bool micOn = inRoom ? link.MicOn : _mic, camOn = inRoom ? link.CamOn : _cam;
             _btnMic?.EnableInClassList("round--off", !micOn);
             _btnCam?.EnableInClassList("round--off", !camOn);
-            _btnMic?.SetEnabled(!inRoom || link.HasMic);
-            _btnCam?.SetEnabled(!inRoom || link.HasCam);
+            // 끄고 들어왔어도 방 안에서 켤 수 있다 (입장 전 마이크 · 카메라 단추는 새 디자인에서 숨김, #242)
+            _btnMic?.SetEnabled(true);
+            _btnCam?.SetEnabled(true);
             _myMicTag?.EnableInClassList("call__mymic--on", inRoom && link.HasMic && !link.MicOn);
             _myVideo?.EnableInClassList("call__me--off", inRoom && link.HasCam && !link.CamOn);
             _preRec?.SetEnabled(!inRoom); _setRec?.SetEnabled(!inRoom); _setServer?.SetEnabled(!inRoom);
@@ -1400,6 +1486,7 @@ namespace Touching.App.UI
                 if (!_teacher && link.PeerEnded)
                 {
                     link.Leave();
+                    _roomCode?.SetEnabled(true);
                     entry?.ShowScreen("home");
                     entry?.Toast("강사가 레슨을 끝냈어요");
                 }
@@ -1408,6 +1495,8 @@ namespace Touching.App.UI
             if (Time.unscaledTime < _nextRefresh) return;
             _nextRefresh = Time.unscaledTime + 0.25f;
 
+            if (_musicOpen && _musicName != null && stage != null && stage.Music != null)   // 곡을 넣으면 이름이 바로 바뀌게
+                _musicName.text = stage.Music.status;
             // ③ 입장 칸
             if (_enterText != null) _enterText.text = inRoom ? "레슨룸으로 돌아가기" : _busy ? "들어가는 중…" : entry != null && entry.PracticeMode ? "연습실 입장" : "레슨룸 입장";
             _enter?.SetEnabled(!_busy);
@@ -1451,10 +1540,17 @@ namespace Touching.App.UI
             _serverSave = PlayerPrefs.GetInt(KeyServerSave, 1) == 1;
             _roomCode?.SetValueWithoutNotify(PlayerPrefs.GetString(KeyCode6, ""));
             _displayName?.SetValueWithoutNotify(PlayerPrefs.GetString(KeyDisplay, ""));
+            if (!ExhibitMode.On) return;
+            var keys = gameObject.GetComponent<ExhibitKeys>() ?? gameObject.AddComponent<ExhibitKeys>();   // Option+숫자 = 가상 강사 조작
+            keys.Say = m => entry?.Toast(m);
+            // 전시 모드: 늘 수강생 · 카메라로 춤 · 마이크 끔 · 관람객 동작은 기록하지 않는다
+            _teacher = _dance = _mic = _rec = _serverSave = false; _cam = true;
+            _roomCode?.SetValueWithoutNotify(""); _displayName?.SetValueWithoutNotify(ExhibitMode.Name);
         }
 
         void SavePrefs()
         {
+            if (ExhibitMode.On) return;
             PlayerPrefs.SetInt(KeyDance, _dance ? 1 : 0);
             PlayerPrefs.SetInt(KeyCamera, _cam ? 1 : 0);
             PlayerPrefs.SetInt(KeyMic, _mic ? 1 : 0);

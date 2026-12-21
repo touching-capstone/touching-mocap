@@ -52,7 +52,6 @@ namespace Touching.App.UI
             var serverBox = root.Q("login-server-box");
             if (serverBox != null) serverBox.style.display = showServerField ? DisplayStyle.Flex : DisplayStyle.None;
             _user.SetValueWithoutNotify(AppServerClient.Username);
-            if (_userHint != null && AppServerClient.Username.Length > 0) _userHint.style.display = DisplayStyle.None;
             _switchLead = root.Q<Label>("login-switch-lead");
             _userHint = root.Q<Label>("login-user-hint");
             _passHint = root.Q<Label>("login-pass-hint");
@@ -79,6 +78,7 @@ namespace Touching.App.UI
 
         void Start()
         {
+            if (ExhibitMode.On) { entry?.ShowScreen("login"); return; }   // 전시 모드: 로그인 화면 대신 정해 둔 처음 화면으로 (EntryScreens가 바꾼다)
             if (!AppServerClient.LoggedIn) return;
             // 저장된 출입증이 아직 되는지 확인 → 되면 로그인 화면을 건너뛴다
             _busy = true;

@@ -157,9 +157,9 @@ namespace Touching.App.Dev
 
         IEnumerator PublishCamera()
         {
-            if (WebCamTexture.devices.Length == 0) { Log("웹캠이 없습니다"); yield break; }
-
-            var device = WebCamTexture.devices[0].name;
+            // 동작 인식용 웹캠(Kiyo X)은 쓰지 않는다 (#218)
+            var device = Touching.App.Lesson.LessonLiveKit.PickCallCamera(null);
+            if (device == null) { Log("쓸 웹캠이 없습니다 (동작 인식용 웹캠은 빼고 찾음)"); yield break; }
             _webCam = new WebCamTexture(device, cameraWidth, cameraHeight, cameraFps);
             _webCam.Play();
 

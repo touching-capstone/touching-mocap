@@ -542,3 +542,8 @@ TextField { margin: 0; }
 /* 나만의 연습실 (12/11): 복습 카드 안의 단추 */
 .part__practice { position: absolute; left: 22px; right: 22px; bottom: 104px; height: 52px; margin: 0; padding: 0; border-radius: 26px; border-width: 0; background-color: #F56CB0; color: #FFFFFF; font-size: 17px; -unity-text-align: middle-center; -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); }
 .part__practice:hover { background-color: #E85AA0; }
+
+/* ───────── 재생 막대 미리보기 (12/14 안무가 피드백: 끌면서 그 자리 장면 보기) ───────── */
+.scrub { position: absolute; width: 188px; padding: 6px; border-radius: 12px; background-color: rgba(28, 32, 40, 0.94); border-width: 1px; border-color: #424A57; }
+.scrub__img { width: 176px; height: 99px; border-radius: 8px; background-color: #1C2028; }
+.scrub__time { margin-top: 4px; color: #FFFFFF; font-size: 13px; -unity-text-align: middle-center; }
