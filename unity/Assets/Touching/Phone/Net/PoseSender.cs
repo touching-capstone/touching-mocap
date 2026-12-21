@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Threading;
 using Touching.Core;
 using Touching.Phone.Pose;
@@ -13,7 +14,7 @@ namespace Touching.Phone.Net
 {
     /// <summary>
     /// #32: RTMW 133점을 노트북으로 UDP 전송 (Frame2D, 결정 0004) + 노트북 시계 맞추기 (ClockSync Ping/Pong).
-    /// 지금은 노트북 주소·확인 번호를 개발자 화면에서 직접 입력한다. QR(#119)이 이 입력을 대신한다.
+    /// 노트북 주소·확인 번호는 개발자 화면에서 직접 넣거나, "QR 읽기"로 노트북 화면의 QR을 비추면 채워지고 바로 시작한다 (#119).
     ///
     /// #170 연결 인사 (HELLO, 결정 0012): 보내기를 시작하면 먼저 인사(확인 번호 + 희망 카메라 번호)를 보내고,
     /// 노트북이 승인해야 시계 맞추기·관절 전송을 시작한다. 받은 세션 번호를 Frame2D.Session에 넣는다.
@@ -114,11 +115,11 @@ namespace Touching.Phone.Net
         public string LastError => _lastError;
 
         /// <summary>
-        /// 고를 수 있는 카메라 번호 1~MaxCam. 1~3은 기본 배치(결정 0009), 4는 카메라 수 실험의 오른앞 45° (#189,
-        /// docs/experiments/2026-11-26-camera-count.md). 노트북(엔진·녹화)은 1~7번까지 받는다.
-        /// 5번(왼앞)이 필요하면 MaxCam을 5로 올리고 CamName에 5 => "왼쪽 앞"을 더한다
+        /// 고를 수 있는 카메라 번호 1~MaxCam. 1~3 = 기본 배치(결정 0009·0025).
+        /// 카메라는 3대로 하므로 4번(카메라 수 실험의 오른앞 45°, #189, docs/experiments/2026-11-26-camera-count.md)은
+        /// 고르는 칸에서 뺐다. 다시 필요하면 MaxCam을 4로 올린다 (이름은 CamName에 남아 있음). 노트북(엔진·녹화)은 1~7번까지 받는다.
         /// </summary>
-        public const int MaxCam = 4;
+        public const int MaxCam = 3;
 
         /// <summary>카메라 번호 → 자리 이름 (1 정면 · 2 왼쪽 뒤 · 3 오른쪽 뒤 · 4 오른쪽 앞)</summary>
         public static string CamName(int cam) => cam switch
@@ -140,6 +141,73 @@ namespace Touching.Phone.Net
             Begin();                                   // Begin이 먼저 Stop → 새 번호로 다시 인사
             return _running;
         }
+
+        /// <summary>카메라 번호만 바꿔 둔다 (연결은 시작하지 않음). 다음 QR 연결부터 이 번호 (QR에 c=가 있으면 그 번호)</summary>
+        public void SetCam(int cam)
+        {
+            if (cam < 1 || cam > MaxCam) return;
+            _cam = cam;
+            PlayerPrefs.SetInt("touching.cam", cam);
+            PlayerPrefs.Save();
+        }
+
+        // #119 QR 읽기 (Swift RtmwQr: 카메라 화면에서 Vision으로 찾음)
+#if UNITY_IOS && !UNITY_EDITOR
+        [DllImport("__Internal")] static extern void Rtmw_QrScan(int on);
+        [DllImport("__Internal")] static extern int Rtmw_QrTake(byte[] buf, int cap, out int other);
+#endif
+        readonly byte[] _qrBuf = new byte[512];
+        bool _scanning;
+        string _qrMsg = "";
+        /// <summary>QR을 찾는 중인지 (개발자 화면 표시용)</summary>
+        public bool Scanning => _scanning;
+        /// <summary>QR 안내 문구 (찾는 중 · 다른 QR · 읽음 · 틀린 형식). 07 화면에도 쓴다</summary>
+        public string QrMessage => _qrMsg;
+
+        /// <summary>QR 찾기 켜기·끄기. 찾으면 주소·확인 번호(·카메라 번호)를 채우고 바로 보내기 시작</summary>
+        public void ScanQr(bool on)
+        {
+            _scanning = on;
+            _qrMsg = on ? "노트북 화면의 QR을 카메라로 비춰 주세요" : "";
+#if UNITY_IOS && !UNITY_EDITOR
+            Rtmw_QrScan(on ? 1 : 0);
+#else
+            if (on) { _qrMsg = "QR 읽기는 아이폰에서만 돼요"; _scanning = false; }
+#endif
+        }
+
+        /// <summary>QR로 연결을 시작한 횟수 (QR 스캔 화면이 "읽었다 → 촬영 화면으로"를 알아차리는 데 씀)</summary>
+        public int QrConnects { get; private set; }
+
+        /// <summary>노트북 연결 끊기 (촬영 화면의 멈춤 버튼). 다시 붙으려면 QR을 다시 읽거나 카메라 자리를 고른다</summary>
+        public void Disconnect() { Stop(); if (_scanning) ScanQr(false); }
+
+        /// <summary>QR 글자로 연결 (Swift가 찾은 것, 또는 시험용으로 직접 넣은 것). 성공하면 true</summary>
+        public bool ConnectFromQr(string text)
+        {
+            if (!QrLink.TryParse(text, out var host, out var code, out int cam, out var err)) { _qrMsg = err; return false; }
+            Stop();
+            QrConnects++;
+            _host = host; _code = code;
+            if (cam > 0) _cam = cam;
+            _qrMsg = $"QR 읽음 · {host}" + (code.Length > 0 ? " · 확인 번호 있음" : " · 확인 번호 없음");
+            Debug.Log($"[PoseSender] QR → {host} · 카메라 {_cam} · 확인 번호 {(code.Length > 0 ? "있음" : "없음")}");
+            Begin();
+            return true;
+        }
+
+        void PollQr()
+        {
+#if UNITY_IOS && !UNITY_EDITOR
+            int n = Rtmw_QrTake(_qrBuf, _qrBuf.Length, out int other);
+            if (n > 0)
+            {
+                _scanning = false;                       // Swift도 찾으면 스스로 꺼진다
+                if (!ConnectFromQr(System.Text.Encoding.UTF8.GetString(_qrBuf, 0, n))) ScanQr(true);   // 틀린 QR이면 계속 찾기
+            }
+            else if (other > 0) _qrMsg = "다른 QR이 보여요. 노트북 화면의 WEIV QR을 비춰 주세요";
+#endif
+        }
         /// <summary>폰 시계(촬영 시각, 초) → 노트북 시계. 아직 못 맞췄으면 그대로 (Frame2D.Time과 같은 규칙)</summary>
         public double ToLaptopTime(double phoneTime) => _clock.Synced ? _clock.ToServer(phoneTime) : phoneTime;
 
@@ -152,19 +220,21 @@ namespace Touching.Phone.Net
 
         void Start() => _camera = FindAnyObjectByType<ARCameraManager>();
 
-        void OnDestroy() => Stop();
+        void OnDestroy() { Stop(); if (_scanning) ScanQr(false); }
 
         static double Now() => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
-        void Begin()
+        void Begin(bool codeSearch = false)
         {
             Stop();
-            if (!IPAddress.TryParse(_host.Trim(), out var ip)) { _lastError = "주소 형식이 틀림: " + _host; return; }
-            uint code = 0;
-            if (_code.Trim().Length > 0 && !Hello.TryParseCode(_code, out code)) { _lastError = "확인 번호는 숫자만 넣어 주세요"; return; }
+            if (!codeSearch) _scanMode = false;
+            IPAddress ip = null;
+            if (!codeSearch && !IPAddress.TryParse(_host.Trim(), out ip)) { _lastError = "주소 형식이 틀림: " + _host; return; }
+            uint code = codeSearch ? _helloCode : 0;   // 연결 코드로 찾기면 ConnectFromCode가 넣은 번호
+            if (!codeSearch && _code.Trim().Length > 0 && !Hello.TryParseCode(_code, out code)) { _lastError = "확인 번호는 숫자만 넣어 주세요"; return; }
             try
             {
-                _laptop = new IPEndPoint(ip, Port);
+                _laptop = codeSearch ? null : new IPEndPoint(ip, Port);
                 _sock = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp) { Blocking = false };
                 _sock.Bind(new IPEndPoint(IPAddress.Any, 0));
                 _clock.Reset();
@@ -174,16 +244,66 @@ namespace Touching.Phone.Net
                 _running = true;
                 _thread = new Thread(SendLoop) { IsBackground = true, Name = "Touching.PoseSender", Priority = System.Threading.ThreadPriority.AboveNormal };
                 _thread.Start();
-                PlayerPrefs.SetString("touching.laptop", _host.Trim());
+                if (!codeSearch)
+                {
+                    PlayerPrefs.SetString("touching.laptop", _host.Trim());
+                    PlayerPrefs.SetString("touching.code", _code.Trim());
+                }
                 PlayerPrefs.SetInt("touching.cam", _cam);
-                PlayerPrefs.SetString("touching.code", _code.Trim());
                 PlayerPrefs.Save();
-                Debug.Log($"[PoseSender] 시작 → {_laptop} · 카메라 {_cam} · 인사부터");
+                Debug.Log(codeSearch ? $"[PoseSender] 시작 → 연결 코드 {SearchCode}로 찾기 · 카메라 {_cam}" : $"[PoseSender] 시작 → {_laptop} · 카메라 {_cam} · 인사부터");
             }
             catch (Exception e) { _lastError = e.Message; Stop(); }
         }
 
         uint _helloCode;
+
+        // ───── 연결 코드로 찾기 (QR이 안 될 때, 노트북 QR 화면의 4자리 = 확인 번호) ─────
+        // 노트북 주소를 모를 때: 같은 와이파이(/24)의 모든 주소에 확인 번호를 넣은 인사를 보낸다(브로드캐스트가 아니라 하나씩 →
+        // iOS 멀티캐스트 권한이 필요 없음). 승인 답장을 보낸 곳이 내 노트북. 다른 노트북의 거절(확인 번호 틀림)은 무시하고 계속 찾는다.
+        // QR의 k=와 같은 번호라 노트북은 지금 그대로 승인한다 (노트북 코드 변경 없음)
+        volatile bool _scanMode;
+        IPAddress[] _scan;                      // 찾을 주소들 (내 주소 빼고 같은 /24)
+        /// <summary>연결 코드로 찾는 중인지 (화면 표시용)</summary>
+        public bool CodeSearching => _running && _scanMode && _link != (int)LinkState.Joined;
+        /// <summary>마지막으로 넣은 연결 코드 (4자리)</summary>
+        public string SearchCode => _helloCode.ToString("D4");
+
+        /// <summary>연결 코드(노트북 QR 화면의 4자리 숫자)로 같은 와이파이의 노트북을 찾아 인사한다. 틀린 형식이면 false + LastError</summary>
+        public bool ConnectFromCode(string digits)
+        {
+            digits = (digits ?? "").Trim();
+            if (digits.Length != 4 || !uint.TryParse(digits, out uint code)) { _lastError = "연결 코드 4자리를 넣어 주세요"; return false; }
+            var me = LocalIPv4();
+            if (me == null) { _lastError = "와이파이 주소를 찾지 못했어요. 와이파이를 확인해 주세요"; return false; }
+            Stop();
+            var b = me.GetAddressBytes();
+            var list = new System.Collections.Generic.List<IPAddress>(253);
+            for (int i = 1; i < 255; i++)
+                if (i != b[3]) list.Add(new IPAddress(new byte[] { b[0], b[1], b[2], (byte)i }));
+            _scan = list.ToArray();
+            _helloCode = code;
+            _scanMode = true;
+            QrConnects++;                       // QR 스캔 화면과 같이 "연결 시작됨"으로 센다 → 촬영 화면으로
+            Debug.Log($"[PoseSender] 연결 코드 {digits}로 {b[0]}.{b[1]}.{b[2]}.x 찾기 · 카메라 {_cam}");
+            Begin(codeSearch: true);
+            return true;
+        }
+
+        /// <summary>이 폰의 와이파이 IPv4 (UDP connect는 패킷을 보내지 않고 나가는 주소만 정한다)</summary>
+        static IPAddress LocalIPv4()
+        {
+            try
+            {
+                using (var s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
+                {
+                    s.Connect(new IPEndPoint(IPAddress.Parse("10.255.255.255"), 9));
+                    var a = ((IPEndPoint)s.LocalEndPoint).Address;
+                    return IPAddress.IsLoopback(a) || a.Equals(IPAddress.Any) ? null : a;
+                }
+            }
+            catch { return null; }
+        }
 
         void Stop()
         {
@@ -198,6 +318,7 @@ namespace Touching.Phone.Net
         // 메인 스레드: 렌즈 정보 읽어 두기 + 보낸 fps 계산만 한다. 전송은 SendLoop가 한다
         void Update()
         {
+            if (_scanning) PollQr();
             if (!_running) return;
             const int W = 1920, H = 1440;
             if (RtmwCoreMLRunner.Source != _lensSource)
@@ -251,8 +372,21 @@ namespace Touching.Phone.Net
                     if (now >= nextHello)
                     {
                         nextHello = now + (link == (int)LinkState.NotFound ? SearchRetrySec : Hello.RetrySec);
-                        Hello.WriteHello(_hello, (byte)_cam, 0, _helloCode, _nonce);
-                        SendBytes(sock, _hello, Hello.HelloSize);
+                        if (_scanMode && _laptop == null)
+                        {
+                            // 연결 코드로 찾기: 같은 /24에 하나씩 (253개 × 16바이트 = 4KB, 0.5~1초에 한 번)
+                            Hello.WriteHello(_hello, (byte)_cam, 0, _helloCode, _nonce);
+                            var scan = _scan;
+                            if (scan != null)
+                                foreach (var a in scan)
+                                    try { sock.SendTo(_hello, Hello.HelloSize, SocketFlags.None, new IPEndPoint(a, Port)); }
+                                    catch (SocketException) { }   // 없는 주소 등은 무시
+                        }
+                        else
+                        {
+                            Hello.WriteHello(_hello, (byte)_cam, 0, _helloCode, _nonce);
+                            SendBytes(sock, _hello, Hello.HelloSize);
+                        }
                     }
                 }
 
@@ -289,7 +423,7 @@ namespace Touching.Phone.Net
                             int n = sock.ReceiveFrom(_in, ref _from);
                             double t3 = Now();                     // 받자마자 (화면 프레임을 기다리지 않음)
                             if (Hello.TryReadAck(_in, n, out byte ackCam, out HelloResult result, out ushort session, out uint ackNonce))
-                                OnAck(ackCam, result, session, ackNonce, t3, ref helloStart, ref nextHello);
+                                OnAck(ackCam, result, session, ackNonce, t3, ref helloStart, ref nextHello, _from as IPEndPoint);
                             else if (_clock.OnPong(_in, n, t3)) Interlocked.Increment(ref _pongs);
                         }
                 }
@@ -310,8 +444,21 @@ namespace Touching.Phone.Net
         }
 
         /// <summary>노트북 답장 (전송 스레드)</summary>
-        void OnAck(byte cam, HelloResult result, ushort session, uint nonce, double now, ref double helloStart, ref double nextHello)
+        void OnAck(byte cam, HelloResult result, ushort session, uint nonce, double now, ref double helloStart, ref double nextHello, IPEndPoint from)
         {
+            if (_scanMode && _laptop == null)
+            {
+                // 연결 코드로 찾는 중: 승인한 노트북만 내 노트북. 다른 노트북의 거절은 무시 (같은 와이파이에 부스가 둘)
+                if (nonce != _nonce || from == null) return;
+                if (result != HelloResult.Ok)
+                {
+                    if (result == HelloResult.CamInUse || result == HelloResult.BadCam) { _rejected = (int)result; _link = (int)LinkState.Rejected; }
+                    return;
+                }
+                _laptop = new IPEndPoint(from.Address, Port);
+                _host = from.Address.ToString();        // 영상(VideoSender)도 이 주소로
+                Debug.Log($"[PoseSender] 연결 코드 {SearchCode}의 노트북 찾음 → {_host}");
+            }
             int link = _link;
             if (result == HelloResult.SessionEnded)
             {
@@ -343,7 +490,9 @@ namespace Touching.Phone.Net
 
         bool SendBytes(Socket sock, byte[] b, int n)
         {
-            try { sock.SendTo(b, n, SocketFlags.None, _laptop); return true; }
+            var to = _laptop;
+            if (to == null) return false;               // 연결 코드로 아직 찾는 중
+            try { sock.SendTo(b, n, SocketFlags.None, to); return true; }
             catch (ObjectDisposedException) { return false; }
             catch (SocketException e) { Interlocked.Increment(ref _errors); _lastError = e.SocketErrorCode.ToString(); return false; }
         }
@@ -413,13 +562,18 @@ namespace Touching.Phone.Net
                 if (GUI.Button(new Rect(x + (c - 1) * (w / MaxCam), y + 148, w / MaxCam - 8, 70), name, s)) _cam = c;
             }
             GUI.enabled = true;
-            if (GUI.Button(new Rect(x, y + 228, w, 70), _running ? "■ 보내기 멈춤" : "▶ 노트북으로 보내기 시작", btn))
+            var qrBtn = new GUIStyle(btn);
+            if (_scanning) qrBtn.normal.textColor = Color.cyan;
+            if (GUI.Button(new Rect(x, y + 228, w * 0.36f, 70), _scanning ? "■ QR 멈춤" : "QR 읽기", qrBtn))
+                ScanQr(!_scanning);
+            if (GUI.Button(new Rect(x + w * 0.36f + 8, y + 228, w * 0.64f - 8, 70), _running ? "■ 보내기 멈춤" : "▶ 노트북으로 보내기 시작", btn))
             {
                 if (_running) Stop(); else Begin();
             }
 
             var link = Link;
-            string status = !_running ? (_lastError.Length > 0 ? "오류: " + _lastError : $"멈춤 · 포트 {Port}") :
+            string status = _scanning || (!_running && _qrMsg.Length > 0) ? _qrMsg :
+                !_running ? (_lastError.Length > 0 ? "오류: " + _lastError : $"멈춤 · 포트 {Port}") :
                 link == LinkState.Hello ? "노트북에 인사하는 중…" :
                 link == LinkState.NotFound ? "노트북을 찾지 못함 · 주소·와이파이 확인 (계속 찾는 중)" :
                 link == LinkState.Rejected ? "거절: " + RejectMessage :
