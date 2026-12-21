@@ -12,7 +12,7 @@ namespace Touching.App.UI
     public static class CaretBlink
     {
         const string OffClass = "caret-off";
-        const long PeriodMs = 450;          // Windows 기본(530ms)보다 조금 빠르게 (12/3 민채 요청)
+        const long PeriodMs = 450;          // Windows 기본(530ms)보다 조금 빠르게
         const float HoldAfterInput = 0.45f; // 치거나 누른 뒤 이만큼은 켜 둔다
 
         public static void Attach(VisualElement root)
