@@ -69,7 +69,7 @@ namespace Touching.App.UI
         Texture2D _qrTex;
         string _qrShown;
         Button _next, _calibNext, _checkNext;
-        bool _teacher;
+        bool _teacher, _started;
         float _toastUntil;
         readonly bool[] _isWebcam = new bool[3];
 
@@ -90,12 +90,15 @@ namespace Touching.App.UI
         readonly List<Vector2> _mapPath = new List<Vector2>();
         string _mapKey = "";
         bool _calibHasExisting, _calibMeasured, _genderApplied;
+        string _recFor = "";   // 추천을 마지막으로 고른 측정 결과 파일
         int _calibMode = -1;   // 0 준비 · 1 측정 · 2 위치 보정
         float _calibNextRead, _calibRetryAt, _ringFrac;
 
         // 연결 확인 카드 · 입장 미리보기의 내 카메라 칸 · 연결된 카메라 목록
         readonly CamUi[] _cards = new CamUi[3];
         CamUi _front;
+        readonly Texture[] _video = new Texture[3];
+        readonly Image[] _cvVideo = new Image[3];
         readonly List<Label[]> _camLists = new List<Label[]>();
         readonly Frame2D _frame = new Frame2D();
         readonly uint[] _lastSeq = new uint[3];
@@ -207,7 +210,7 @@ namespace Touching.App.UI
             _genderM = _root.Q<Button>("gender-m");
             _genderF = _root.Q<Button>("gender-f");
             if (_calibBtn != null) _calibBtn.clicked += OnCalibClicked;
-            Hook("calib-reuse", () => { if (_calib != null && !_calib.Busy) _calib.ShowExisting(); ShowScreen("preview"); });
+            Hook("calib-reuse", () => { if (_calib != null && !_calib.Busy && !_calib.UseRecommended()) _calib.ShowExisting(); ShowScreen("preview"); });
             Hook("calib-next", () => ShowScreen("preview"));
             Hook("calib-redo", () => { _calibMeasured = false; _calibNoteText = ""; });
             Hook("height-minus", () => StepHeight(-1));
@@ -216,14 +219,16 @@ namespace Touching.App.UI
             Hook("gender-f", () => SetGender(1));
             BuildCalibCams(_root.Q("calib-cams"));
             _calib = null; _calibHasExisting = false; _calibRetryAt = 0f; _mapKey = ""; _calibMode = -1; _genderApplied = false;
-            SetGender(PlayerPrefs.GetInt(KeyGender, 0), false);
+            SetGender(ExhibitMode.On ? 1 : PlayerPrefs.GetInt(KeyGender, 1), false);   // 처음 = 여자. 전시는 늘 여자에서 시작 (12/17)
 
             // 입장 미리보기
             _preWait = _root.Q("pre-wait");
             _charHint = _root.Q<Label>("char-hint");
             _calibChip = _root.Q<Label>("calib-chip");
 
+            _started = false;   // 첫 화면은 로그인 자리에서 시작하고, 다른 화면 코드가 다 켜진 뒤(LoginScreen.Start) 전시 모드의 처음 화면으로 간다
             ShowScreen(_screens.ContainsKey("login") ? "login" : "connect");
+            _started = true;
             OnCodeChanged(connect != null ? connect.ConfirmCode : "----");
             RefreshCode();
             _nextRefresh = 0;
@@ -248,7 +253,7 @@ namespace Touching.App.UI
             try
             {
                 var cfg = WebcamLauncher.Instance.Settings;
-                if (cfg == null || !cfg.auto) return;
+                if (cfg == null) return;   // 자동 켜기를 꺼 둬도(손으로 켜도) 어느 번호가 웹캠인지는 같은 설정에서 읽는다
                 foreach (Match m in Regex.Matches(cfg.args ?? "", @"--webcam\s+\S*?:(\d)"))
                 {
                     int cam = m.Groups[1].Value[0] - '0';
@@ -276,12 +281,8 @@ namespace Touching.App.UI
             ui.Skeleton = new SkeletonView { LineColor = new Color(Ink.r, Ink.g, Ink.b, 0.9f) };
             ui.Skeleton.AddToClassList("cam-card__skeleton");
             view.Insert(0, ui.Skeleton);
-            if (i == 0)   // 정면 = 영상통화에 쓰는 영상이 있으면 그 영상을 보여 준다
-            {
-                ui.Video = new Image { scaleMode = ScaleMode.ScaleAndCrop, pickingMode = PickingMode.Ignore };
-                ui.Video.AddToClassList("fill");
-                view.Insert(0, ui.Video);
-            }
+            ui.Video = CamImage(i);   // 영상이 오면 막대 인형 대신 영상을 보여 준다 (웹캠 = 세 대 다, 폰 = 정면만)
+            view.Insert(0, ui.Video);
             if (ui.Title != null) ui.Title.text = $"{CamNames[i]} · {DevName(i)}";
             if (ui.DevIcon != null)
             {
@@ -289,6 +290,15 @@ namespace Touching.App.UI
                 ui.DevIcon.EnableInClassList("ic-smartphone", !_isWebcam[i]);
             }
             return ui;
+        }
+
+        /// <summary>카메라 영상 칸. 정면만 거울처럼 뒤집는다 (레슨룸의 내 영상과 같게, #218). 뒤에서 찍는 두 대는 그대로</summary>
+        static Image CamImage(int i)
+        {
+            var img = new Image { scaleMode = ScaleMode.ScaleAndCrop, pickingMode = PickingMode.Ignore };
+            img.AddToClassList("fill");
+            if (i == 0) img.style.scale = new Scale(new Vector3(-1f, 1f, 1f));
+            return img;
         }
 
         void BuildCamList(VisualElement box)
@@ -318,14 +328,27 @@ namespace Touching.App.UI
         public void ShowScreen(string name)
         {
             if (name == "chat" || name == "settings") name = "lesson";
+            // 전시 모드: 로그인 · 처음 화면 자리 = 정해 둔 처음 화면 (방에서 나와도 여기로 = 다음 관람객)
+            if (ExhibitMode.On && _started && (name == "login" || name == "home"))
+            {
+                name = ExhibitMode.Start;
+                if (name == "review" && Current != "review") { ReviewRequested?.Invoke(); return; }
+            }
             if (!_screens.ContainsKey(name)) name = _screens.ContainsKey("home") ? "home" : "connect";
+            bool keepCode = name == "code" && Current == "connect";   // 카메라 연결에서 뒤로 온 것 = 넣은 코드를 남긴다
             foreach (var kv in _screens) kv.Value.EnableInClassList("screen--hidden", kv.Key != name);
             Current = name;
-            if (_back != null) _back.style.display = name == "login" ? DisplayStyle.None : DisplayStyle.Flex;
+            if (_back != null) _back.style.display = name == "login" || (ExhibitMode.On && name == ExhibitMode.Start) ? DisplayStyle.None : DisplayStyle.Flex;
             if (_brand != null) _brand.style.display = name == "login" || name == "calib" ? DisplayStyle.None : DisplayStyle.Flex;
             if (name == "calib" && (_calib == null || !_calib.Busy)) { _calibMeasured = false; _calibNoteText = ""; }
-            // 초대 코드 화면: 항상 빈 칸에서 시작한다 (지난번 코드 6자리가 남아 있으면 칸이 꽉 차서 더 못 친다, 12/10)
-            if (name == "code") { if (_roomCode != null && _roomCode.enabledSelf) _roomCode.value = ""; RefreshCode(); _roomCode?.schedule.Execute(() => _roomCode.Focus()).ExecuteLater(50); }
+            // 초대 코드 화면: 빈 칸에서 시작한다 (지난번 코드 6자리가 남아 있으면 칸이 꽉 차서 더 못 친다, 12/10).
+            // 뒤로 온 것이면 코드를 남기고 전체를 골라 둔다 → 그대로 다음으로 가거나, 바로 새로 칠 수 있다
+            if (name == "code")
+            {
+                if (!keepCode && _roomCode != null && _roomCode.enabledSelf) _roomCode.value = "";
+                RefreshCode();
+                _roomCode?.schedule.Execute(() => { _roomCode.Focus(); if (keepCode) _roomCode.SelectAll(); }).ExecuteLater(50);
+            }
             if (name == "preview") EnterLessonRequested?.Invoke();
             ScreenShown?.Invoke(Current);
         }
@@ -404,12 +427,14 @@ namespace Touching.App.UI
         }
 
         // 성별 = 3D 캐릭터 (0 남 · 1 여)
+        int _gender = 1;
         void SetGender(int g, bool save = true)
         {
             g = g == 1 ? 1 : 0;
             _genderM?.EnableInClassList("seg__item--on", g == 0);
             _genderF?.EnableInClassList("seg__item--on", g == 1);
-            if (save) { PlayerPrefs.SetInt(KeyGender, g); PlayerPrefs.Save(); }
+            _gender = g;
+            if (save && !ExhibitMode.On) { PlayerPrefs.SetInt(KeyGender, g); PlayerPrefs.Save(); }
             _genderApplied = false;
         }
 
@@ -418,7 +443,7 @@ namespace Touching.App.UI
             if (_genderApplied) return;
             if (_stage == null) _stage = FindFirstObjectByType<LessonStage>();
             if (_stage == null) return;
-            int g = PlayerPrefs.GetInt(KeyGender, 0);
+            int g = _gender;
             if (_stage.characters != null && g < _stage.characters.Length && _stage.CharacterIndex != g) _stage.SetCharacters(g, -1);
             _genderApplied = true;
         }
@@ -477,6 +502,8 @@ namespace Touching.App.UI
                 _cvStateText[i] = L("대기", "state");
                 head.Add(_cvStateText[i]);
                 var view = new VisualElement(); view.AddToClassList("cv__view");
+                view.style.overflow = Overflow.Hidden;
+                _cvVideo[i] = CamImage(i); _cvVideo[i].scaleMode = ScaleMode.ScaleToFit; view.Add(_cvVideo[i]);   // 측정 중에는 잘리지 않게: 전신이 들어오는지 봐야 한다
                 _cvHuman[i] = new VisualElement { pickingMode = PickingMode.Ignore }; _cvHuman[i].AddToClassList("cv__human");
                 view.Add(_cvHuman[i]);
                 _cvSkel[i] = new SkeletonView { LineColor = new Color(Ink.r, Ink.g, Ink.b, 0.9f) }; _cvSkel[i].AddToClassList("cam-card__skeleton");
@@ -512,9 +539,10 @@ namespace Touching.App.UI
             if (!_calibHasExisting && st == CameraCalibrator.Step.Idle && Time.unscaledTime >= _calibRetryAt)
             {
                 _calibRetryAt = Time.unscaledTime + 2f;
-                _calibHasExisting = _calib.ShowExisting();   // 기본 = 지난번 위치 그대로 (PhoneMocap이 늦게 읽을 수 있어 2초마다 다시)
+                _calibHasExisting = _calib.ShowExisting();   // PhoneMocap이 늦게 읽을 수 있어 2초마다 다시
+                if (_calibHasExisting) _calib.FindRecommended();
             }
-            bool canStart = Application.isEditor;           // 빌드한 앱에는 보정 계산(파이썬)이 없다
+            bool canStart = CameraCalibrator.CanMeasure;   // 보정 계산(파이썬)이 있는 컴퓨터에서만 (에디터 · 전시 PC)
             bool busy = _calib.Busy;
             if (st == CameraCalibrator.Step.Failed && _calibMeasured) { _calibMeasured = false; _calibNoteText = "측정하지 못했어요 · " + _calib.Message; }
             int mode = busy ? 1 : _calibMeasured && st == CameraCalibrator.Step.Done ? 2 : 0;
@@ -523,7 +551,19 @@ namespace Touching.App.UI
             _calibBtn.SetEnabled(canStart || busy);
             if (_calibBtnText != null) _calibBtnText.text = busy ? "측정 취소" : "측정 시작 · 30초";
             _calibReuse?.SetEnabled(_calibHasExisting && !busy);
-            if (_calibReuse != null) _calibReuse.text = _calibHasExisting ? $"지난번 위치 그대로 쓰기 · {ShortDate(_calib.LastCreated)} · 오차 {_calib.ErrorPx:0.#}px" : "지난번 위치가 없어요";
+            // 추천 = 같은 날 · 같은 카메라 배치로 잰 것 중 오차가 가장 작은 것 (12/16). 측정이 끝난 화면에서는 방금 것보다 나은 게 있을 때만
+            if (mode == 2 && _recFor != _calib.ResultFile) { _recFor = _calib.ResultFile; _calib.FindRecommended(); }
+            bool hasRec = _calib.RecommendedFile.Length > 0;
+            if (_calibReuse != null)
+            {
+                _calibReuse.text = !_calibHasExisting && !hasRec ? "지난번 위치가 없어요"
+                    : hasRec ? $"{(mode == 2 ? "추천 · 오차가 더 작은 위치 쓰기" : "추천 위치 쓰기")} · {ShortDate(_calib.RecommendedCreated)} · 오차 {_calib.RecommendedErrorPx:0.#}px"
+                    : $"지난번 위치 그대로 쓰기 · {ShortDate(_calib.LastCreated)} · 오차 {_calib.ErrorPx:0.#}px";
+                string made = hasRec ? _calib.RecommendedCreated : _calib.LastCreated;
+                if ((hasRec || _calibHasExisting) && !(made ?? "").StartsWith(System.DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)))
+                    _calibReuse.text += " · 오늘 잰 값 아님";   // 카메라를 새로 세웠는데 옛 위치를 쓰면 팔다리가 엉킨다
+                _calibReuse.EnableInClassList("when-result", mode == 2 && hasRec && _calib.RecommendedErrorPx < _calib.ErrorPx - 0.05f);
+            }
             _calibHeight.SetEnabled(canStart && !busy);
 
             float goal = Mathf.Max(_calib.seconds, 1f);
@@ -549,7 +589,7 @@ namespace Touching.App.UI
                 _calibNote.text = mode == 1 ? "측정하는 동안 카메라 이동 금지"
                     : _calibNoteText.Length > 0 ? _calibNoteText
                     : mode == 2 ? (_calib.PathReady && _calib.WalkPath.Count > 0 ? "분홍 선 = 걸은 길" : "")
-                    : !canStart ? (_calibHasExisting ? "빌드한 앱에서는 지난번 위치를 써요." : "보정 파일이 없어요 — 에디터에서 측정한 .cameras.json을 옮겨 주세요.")
+                    : !canStart ? (_calibHasExisting ? "빌드한 앱에서는 지난번 위치를 써요." : "보정 파일도 계산 도구도 없어요 — " + CameraCalibrator.ToolRoot + " 에 .venv와 tools가 있어야 해요.")
                     : _calibHasExisting ? "카메라를 옮겼으면 다시 측정해 주세요." : "위치를 측정하지 않으면 3D가 정확하지 않아요.";
             if (_calibChip != null) _calibChip.text = st == CameraCalibrator.Step.Done ? $"위치 보정 완료 · 오차 {_calib.ErrorPx:0.#}px" : _calibHasExisting ? $"지난번 위치 사용 · {ShortDate(_calib.LastCreated)}" : "";
         }
@@ -567,6 +607,8 @@ namespace Touching.App.UI
 
         static string ShortDate(string created) =>
             string.IsNullOrEmpty(created) ? "만든 때 모름" : created.Length >= 16 ? created.Substring(5, 11).Replace('T', ' ') : created;
+
+        Texture VideoOf(int i) { var fv = FrontVideo.Instance; return fv != null ? fv.TextureOf(Cams[i]) : null; }
 
         void RefreshCalibCams()
         {
@@ -587,7 +629,10 @@ namespace Touching.App.UI
                 _cvFill[i].style.width = Length.Percent(pct);
                 bool pose = on && receiver != null && receiver.TryPeek(cam, _frame);
                 if (pose) _cvSkel[i].Set(_frame); else _cvSkel[i].ClearPose();
-                _cvHuman[i].style.display = pose ? DisplayStyle.None : DisplayStyle.Flex;
+                var tex = VideoOf(i);
+                _cvVideo[i].image = tex;
+                _cvSkel[i].style.display = tex != null ? DisplayStyle.None : DisplayStyle.Flex;
+                _cvHuman[i].style.display = pose || tex != null ? DisplayStyle.None : DisplayStyle.Flex;
             }
         }
 
@@ -732,6 +777,7 @@ namespace Touching.App.UI
                 };
             }
         }
+        bool _portBusyShown;
         WebcamLauncher.Status _webcamShown = WebcamLauncher.Status.Off;
 
         void UpdateWebcams()
@@ -740,6 +786,10 @@ namespace Touching.App.UI
             string code = connect != null && connect.RequireHello ? connect.ConfirmCode : "";
             w.Want(NeedsCameras, code);
             if (NeedsCameras) FrontVideo.Ensure();   // 정면 영상(TCP 9871)을 미리 받아 둔다 → 레슨룸 영상통화가 바로 쓴다
+            var fv = FrontVideo.Instance;
+            bool busy = NeedsCameras && fv != null && fv.PortBusy;
+            if (busy && !_portBusyShown) Toast("카메라 화면을 못 받아요 · WEIV가 하나 더 켜져 있으면 꺼 주세요");
+            _portBusyShown = busy;
             if (w.State == _webcamShown) return;
             _webcamShown = w.State;
             if (w.State == WebcamLauncher.Status.Starting) Toast("웹캠을 켜는 중이에요 (몇 초 걸려요)");
@@ -789,10 +839,9 @@ namespace Touching.App.UI
             if (connect == null) return;
 
             // 정면 영상 (내 노트북 안에서만 보여 준다)
-            var fv = FrontVideo.Instance;
-            Texture video = fv != null && fv.Live && (Current == "check" || Current == "preview") ? fv.Texture : null;
-            if (_cards[0].Video != null) _cards[0].Video.image = video;
-            if (_front.Video != null) _front.Video.image = video;
+            for (int i = 0; i < 3; i++) _video[i] = Current == "check" || (i == 0 && Current == "preview") ? VideoOf(i) : null;
+            for (int i = 0; i < 3; i++) if (_cards[i].Video != null) _cards[i].Video.image = _video[i];
+            if (_front.Video != null) _front.Video.image = _video[0];
 
             var receiver = connect.Receiver;
             int live = 0, withPerson = 0;
@@ -817,7 +866,7 @@ namespace Touching.App.UI
                     _cards[i].Skeleton?.ClearPose();
                     if (i == 0) _front.Skeleton?.ClearPose();
                 }
-                if (Time.unscaledTime >= _nextRefresh) Refresh(i, st, fps, h, video != null);
+                if (Time.unscaledTime >= _nextRefresh) Refresh(i, st, fps, h, _video[i] != null);
             }
             if (Time.unscaledTime < _nextRefresh) return;
             _nextRefresh = Time.unscaledTime + 0.25f;
@@ -855,7 +904,7 @@ namespace Touching.App.UI
             }
             string res = height >= 1080 ? "HD" : height > 0 ? $"{height}p" : "";
             if (c.Info != null) c.Info.text = on ? $"{res} · {fps:F0} fps" : "—";
-            bool showVideo = video && i == 0;
+            bool showVideo = video;
             if (c.Skeleton != null)
             {
                 c.Skeleton.style.display = showVideo ? DisplayStyle.None : DisplayStyle.Flex;

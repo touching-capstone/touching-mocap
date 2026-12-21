@@ -21,6 +21,7 @@ using Touching.Core;
 using Touching.Remote;
 using Touching.View;
 using UnityEngine;
+using UnityEngine.Rendering;
 using Touching.Sources;
 using RoomOptions = LiveKit.RoomOptions;
 
@@ -39,6 +40,11 @@ namespace Touching.App.Lesson
 
         [Header("내 장치")]
         public bool publishCamera = true;
+        /// <summary>내 영상을 방에 올리지 않고 내 화면에만 보여 준다 (전시 모드: 가상 강사는 영상을 안 본다 → 그래픽카드에서 읽어 오는 일을 아예 안 한다, 12/17)</summary>
+        [NonSerialized] public bool localVideoOnly;
+        bool _localCam;
+        [Tooltip("정면 영상이 없을 때 직접 열 웹캠 이름 (일부만 맞아도 됨). 비우면 동작 인식용 웹캠(Kiyo 등)을 뺀 첫 웹캠 (#218)")]
+        public string cameraDevice = "";
         [Tooltip("두 노트북이 가까이 있으면 끈다 (하울링)")]
         public bool publishMicrophone = false;
         public int cameraWidth = 640;
@@ -90,7 +96,7 @@ namespace Touching.App.Lesson
             }
         }
         /// <summary>내 웹캠 (안 켜졌으면 null)</summary>
-        public Texture LocalVideo => _frontSource != null && FrontVideo.Instance != null && FrontVideo.Instance.Texture != null ? FrontVideo.Instance.Texture
+        public Texture LocalVideo => (_frontSource != null || _localCam) && FrontVideo.Instance != null && FrontVideo.Instance.Texture != null ? FrontVideo.Instance.Texture
                                    : _webCam != null && _webCam.isPlaying ? _webCam : null;
         /// <summary>상대 영상 (아직 없으면 null)</summary>
         public Texture RemoteVideo
@@ -98,25 +104,43 @@ namespace Touching.App.Lesson
             get { foreach (var t in _remoteTextures.Values) if (t != null) return t; return null; }
         }
 
-        // ───── 방 안에서 마이크 · 영상 켜고 끄기 (12/4 레슨 룸 단추). 방에 들어올 때 올린 것만 켜고 끌 수 있다 ─────
+        // ───── 방 안에서 마이크 · 영상 켜고 끄기 (12/4 레슨 룸 단추). 끄고 들어왔어도 방 안에서 켜면 그때 올린다 ─────
         /// <summary>마이크를 방에 올렸나 (들어올 때 켜져 있었나)</summary>
         public bool HasMic => _micTrack != null;
-        public bool HasCam => _camTrack != null;
+        public bool HasCam => _camTrack != null || _localCam;
         /// <summary>내 마이크 · 영상이 지금 상대에게 가는 중인가</summary>
         public bool MicOn => _micTrack != null && !_micMuted;
-        public bool CamOn => _camTrack != null && !_camMuted;
-        bool _micMuted, _camMuted, _camPublishing;
+        public bool CamOn => HasCam && !_camMuted;
+        bool _micMuted, _camMuted, _camPublishing, _micPublishing;
 
+        /// <summary>영상 올리기는 한 번에 하나만: 방에 들어올 때와 카메라 단추가 겹쳐도 두 번 올리지 않는다</summary>
         IEnumerator PublishCameraOnce()
         {
+            if (_camPublishing || _camTrack != null) yield break;
+            if (localVideoOnly) { FrontVideo.Ensure(); _localCam = true; _camMuted = false; yield break; }
             _camPublishing = true;
-            yield return PublishCamera();
+            yield return Application.RequestUserAuthorization(UserAuthorization.WebCam);
+            if (Application.HasUserAuthorization(UserAuthorization.WebCam)) yield return PublishCamera();
             _camPublishing = false;
+        }
+
+        IEnumerator PublishMicrophoneOnce()
+        {
+            if (_micPublishing || _micTrack != null) yield break;
+            _micPublishing = true;
+            yield return Application.RequestUserAuthorization(UserAuthorization.Microphone);
+            if (Application.HasUserAuthorization(UserAuthorization.Microphone)) yield return PublishMicrophone();
+            _micPublishing = false;
         }
 
         public void SetMicOn(bool on)
         {
-            if (_micTrack == null) return;
+            // 마이크 없이 들어온 방(설정이 '끔'이었음)에서 켜면 그때 올린다
+            if (_micTrack == null)
+            {
+                if (on && _connected && !_micPublishing) StartCoroutine(PublishMicrophoneOnce());
+                return;
+            }
             _micMuted = !on;
             try { ((ILocalTrack)_micTrack).SetMute(!on); } catch (Exception e) { Debug.LogWarning("[레슨 룸] 마이크 끄기 실패: " + e.Message); }
         }
@@ -124,6 +148,7 @@ namespace Touching.App.Lesson
         public void SetCamOn(bool on)
         {
             // 영상 없이 들어온 방(설정이 '끔'이었음)에서 켜면 그때 올린다
+            if (_localCam) { _camMuted = !on; return; }
             if (_camTrack == null)
             {
                 if (on && _connected && !_camPublishing) StartCoroutine(PublishCameraOnce());
@@ -229,16 +254,34 @@ namespace Touching.App.Lesson
             Debug.Log($"[레슨 룸] 연결됨 · 방 '{_room.Name}' · 나 '{_room.LocalParticipant.Identity}'");
 
             // 권한이 없으면 그 장치만 건너뛰고 방에는 남는다 (받기 · 관절은 계속 된다)
-            if (publishCamera)
+            // 마이크를 먼저 올린다: 영상은 정면 카메라를 최대 60초 기다릴 수 있어서, 뒤에 두면 그동안 말이 안 들린다
+            if (publishMicrophone) yield return PublishMicrophoneOnce();
+            if (publishCamera) yield return PublishCameraOnce();
+        }
+
+        /// <summary>동작 인식용 웹캠(결정 0025: Kiyo X 2대, Python 프로그램이 연다)으로 짐작되는 이름.
+        /// Windows에서 Kiyo X는 "USB 비디오 장치"로만 보인다</summary>
+        static readonly string[] MocapCameraNames = { "kiyo", "razer", "usb 비디오 장치", "usb video device" };
+
+        /// <summary>영상통화에 직접 열 웹캠 이름. <paramref name="preferred"/>가 있으면 그 이름을 포함하는 웹캠만,
+        /// 없으면 동작 인식용 웹캠을 뺀 첫 웹캠. 쓸 웹캠이 없으면 null (#218)</summary>
+        public static string PickCallCamera(string preferred)
+        {
+            var devices = WebCamTexture.devices;
+            if (!string.IsNullOrWhiteSpace(preferred))
             {
-                yield return Application.RequestUserAuthorization(UserAuthorization.WebCam);
-                if (Application.HasUserAuthorization(UserAuthorization.WebCam)) yield return PublishCamera();
+                foreach (var d in devices)
+                    if (d.name.IndexOf(preferred.Trim(), StringComparison.OrdinalIgnoreCase) >= 0) return d.name;
+                return null;
             }
-            if (publishMicrophone)
+            foreach (var d in devices)
             {
-                yield return Application.RequestUserAuthorization(UserAuthorization.Microphone);
-                if (Application.HasUserAuthorization(UserAuthorization.Microphone)) yield return PublishMicrophone();
+                bool mocap = false;
+                foreach (var n in MocapCameraNames)
+                    if (d.name.IndexOf(n, StringComparison.OrdinalIgnoreCase) >= 0) { mocap = true; break; }
+                if (!mocap) return d.name;
             }
+            return null;
         }
 
         IEnumerator PublishCamera()
@@ -250,7 +293,8 @@ namespace Touching.App.Lesson
             // 웹캠 프로그램이 도는 중이면 웹캠을 직접 열지 않는다: Unity가 같은 웹캠을 640×480으로 열면 그 프로그램이
             // 정면 장을 전부 버려서(화면 크기가 바뀜) 정면 카메라가 0fps가 된다 (12/10). 프로그램이 막 켜지는 중일 수 있어 더 기다린다
             var launcher = WebcamLauncher.Instance;
-            bool SenderOn() => launcher != null && (launcher.IsRunning || launcher.State == WebcamLauncher.Status.Starting || launcher.State == WebcamLauncher.Status.Running);
+            // 손으로 켠 웹캠 프로그램도 같다: 웹캠 설정에 --webcam이 있으면 웹캠을 직접 열지 않는다 (12/14 촬영 때 kiyo2를 열어 엉뚱한 화면)
+            bool SenderOn() => launcher != null && ((launcher.Settings?.args ?? "").Contains("--webcam") || launcher.IsRunning || launcher.State == WebcamLauncher.Status.Starting || launcher.State == WebcamLauncher.Status.Running);
             while (!front.Live && (wait < 3f || (SenderOn() && wait < 60f))) { wait += Time.unscaledDeltaTime; yield return null; }
             if (!front.Live && SenderOn())
             {
@@ -270,15 +314,15 @@ namespace Touching.App.Lesson
                 };
                 var frontPublish = _room.LocalParticipant.PublishTrack(_camTrack, frontOptions);
                 yield return frontPublish;
-                if (frontPublish.IsError) { Debug.Log("[레슨 룸] 정면 영상 올리기 실패"); yield break; }
+                if (frontPublish.IsError) { Debug.Log("[레슨 룸] 정면 영상 올리기 실패"); DropCamera(); yield break; }
                 _frontSource.Start();
                 StartCoroutine(_frontSource.Update());
                 Debug.Log($"[레슨 룸] 영상통화 = 정면 카메라 영상 ({front.Texture.width}×{front.Texture.height}, {front.Fps:0}fps)");
                 yield break;
             }
 
-            if (WebCamTexture.devices.Length == 0) { Debug.Log("[레슨 룸] 웹캠이 없습니다"); yield break; }
-            var device = WebCamTexture.devices[0].name;
+            var device = PickCallCamera(cameraDevice);
+            if (device == null) { Debug.Log("[레슨 룸] 영상통화에 쓸 웹캠이 없어 영상 없이 계속 (동작 인식용 웹캠은 직접 열지 않음)"); yield break; }
             _webCam = new WebCamTexture(device, cameraWidth, cameraHeight, cameraFps);
             _webCam.Play();
             float t = 0f;   // 실제로 켜질 때까지 최대 3초 (다른 프로그램이 쓰면 안 켜진다)
@@ -296,14 +340,14 @@ namespace Touching.App.Lesson
             };
             var publish = _room.LocalParticipant.PublishTrack(_camTrack, options);
             yield return publish;
-            if (publish.IsError) { Debug.Log("[레슨 룸] 웹캠 올리기 실패"); yield break; }
+            if (publish.IsError) { Debug.Log("[레슨 룸] 웹캠 올리기 실패"); DropCamera(); yield break; }
             _camSource.Start();
             StartCoroutine(_camSource.Update());
         }
 
         IEnumerator PublishMicrophone()
         {
-            if (Microphone.devices.Length == 0) yield break;
+            if (Microphone.devices.Length == 0) { Debug.Log("[레슨 룸] 마이크가 없습니다"); yield break; }
             var device = Microphone.devices[0];
             _micObject = new GameObject($"내 마이크: {device}");
             _micObject.transform.SetParent(transform);
@@ -317,8 +361,9 @@ namespace Touching.App.Lesson
             };
             var publish = _room.LocalParticipant.PublishTrack(_micTrack, options);
             yield return publish;
-            if (publish.IsError) { Debug.Log("[레슨 룸] 마이크 올리기 실패"); yield break; }
+            if (publish.IsError) { Debug.Log("[레슨 룸] 마이크 올리기 실패"); DropMicrophone(); yield break; }
             _micSource.Start();
+            Debug.Log($"[레슨 룸] 마이크 켜짐: {device}");
         }
 
         void OnTrackSubscribed(IRemoteTrack track, RemoteTrackPublication publication, RemoteParticipant participant)
@@ -475,15 +520,38 @@ namespace Touching.App.Lesson
             else PoseBad++;
         }
 
-        void CleanUp()
+        /// <summary>내 영상을 비운다 (나갈 때 · 올리기에 실패했을 때 → 카메라 단추로 다시 올릴 수 있다)</summary>
+        void DropCamera()
         {
-            StopAllCoroutines();
+            _localCam = false;
+            if (_camSource != null || _frontSource != null)
+            {
+                // LiveKit의 영상 올리기는 그래픽카드가 그림을 읽어 오는 중인 메모리를 기다리지 않고 지운다 (TextureVideoSource.Dispose)
+                // → 방을 나갈 때 빌드한 앱이 통째로 꺼졌다 (12/17 전시 PC, 에디터에서는 "NativeArray … undisposable" 오류로만 보임).
+                // 다 읽을 때까지 기다린 뒤에 지운다 (몇 ms)
+                _camSource?.Stop(); _frontSource?.Stop();
+                RenderTexture.active = null;
+                AsyncGPUReadback.WaitAllRequests();
+            }
             if (_camSource != null) { _camSource.Stop(); _camSource.Dispose(); _camSource = null; }
             if (_frontSource != null) { _frontSource.Stop(); _frontSource.Dispose(); _frontSource = null; }
             if (_webCam != null) { _webCam.Stop(); _webCam = null; }
+            _camTrack = null; _camMuted = false;
+        }
+
+        void DropMicrophone()
+        {
             if (_micSource != null) { _micSource.Stop(); _micSource.Dispose(); _micSource = null; }
             if (_micObject != null) { Destroy(_micObject); _micObject = null; }
-            _camTrack = null; _micTrack = null; _micMuted = _camMuted = false;
+            _micTrack = null; _micMuted = false;
+        }
+
+        void CleanUp()
+        {
+            StopAllCoroutines();
+            _camPublishing = _micPublishing = false;   // 올리던 중에 나가면 Publish…Once가 끝까지 못 가서 여기서 푼다
+            DropCamera();
+            DropMicrophone();
 
             foreach (var v in _remoteVideo.Values) { v.Stop(); v.Dispose(); }
             _remoteVideo.Clear(); _remoteTextures.Clear();

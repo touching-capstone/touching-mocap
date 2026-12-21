@@ -186,7 +186,25 @@ namespace Touching.View
             distance0 = Mathf.Clamp(distance0 * factor, minDistance, maxDistance);
         }
 
-        /// <summary>처음 각도·거리로 돌아간다</summary>
+        /// <summary>처음 각도에서 돌린 각도 (도). 레슨 신호로 상대 화면에 보낼 때 (Version 4)</summary>
+        public float YawFromStart => yaw - yaw0;
+        /// <summary>카메라 거리 ÷ 처음 거리 (작을수록 확대)</summary>
+        public float DistanceRatio => distance0 > 1e-4f ? distance / distance0 : 1f;
+        /// <summary>확대하며 옮겨 간 "보는 곳" (월드 방향, 미터)</summary>
+        public Vector3 Pan => pan;
+        /// <summary>캐릭터를 따라가는 기준점 (보는 곳 = 이것 + Pan)</summary>
+        public Vector3 Focus => FocusPoint();
+
+        /// <summary>상대(강사)가 보는 시점으로 맞춘다. 부드럽게 따라간다 (smoothSpeed)</summary>
+        public void SetView(float yawFromStart, float pitchDeg, float distanceRatio, Vector3 panWorld)
+        {
+            float want = yaw0 + yawFromStart;
+            yaw = curYaw + Mathf.DeltaAngle(curYaw, want);     // 여러 바퀴 돌린 뒤에도 가까운 쪽으로
+            pitch = Mathf.Clamp(pitchDeg, minPitch, maxPitch);
+            distance = Mathf.Clamp(distance0 * Mathf.Max(0.01f, distanceRatio), minDistance, maxDistance);
+            pan = Vector3.ClampMagnitude(panWorld, maxPan);
+        }
+
         public void ResetView()
         {
             // 여러 바퀴 돌린 뒤에도 가까운 쪽으로 돌아가게

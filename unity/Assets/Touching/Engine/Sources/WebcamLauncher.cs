@@ -3,7 +3,7 @@
 // 폰과 같은 Frame2D로 수신기(9870)에 넣는다. 예전에는 사람이 터미널에서 .venv로 켰다.
 //
 // 쓰는 법 (App): 카메라가 필요한 화면에 들어가면  WebcamLauncher.Instance.Want(true, 확인번호)  나가면  Want(false)
-//   - 확인 번호가 바뀌면 다시 켠다. 프로그램이 죽으면 3초 뒤 다시 켜고, 연달아 3번 죽으면 멈추고 State = Failed
+//   - 확인 번호가 바뀌면 다시 켠다. 프로그램이 죽으면 3초 뒤 다시 켜고, 연달아 3번 죽으면 State = Failed로 알리고 15초마다 다시 해 본다
 //   - 앱을 끄면 같이 끈다. 앱이 죽어서 남은 프로그램은 다음 실행 때 pid 파일로 찾아 끈다
 //   - 화면에 보여 줄 것: State · Message (마지막 출력 한 줄). 웹캠이 실제로 붙었는지는 수신기의 카메라 2 · 3번 연결로 본다
 // 설정 파일 (처음 켤 때 기본값으로 만든다, JSON): 에디터 = 저장소 data/webcam.json, 빌드한 앱 = 앱 데이터 폴더 webcam.json
@@ -42,6 +42,8 @@ namespace Touching.Sources
         [Tooltip("이 시간(초) 안에 죽으면 '바로 죽음'으로 세고, 연달아 이만큼 죽으면 멈춘다")]
         public float quickDeathSec = 10f;
         public int maxQuickDeaths = 3;
+        [Tooltip("계속 죽어서 멈춘 뒤에도 이 시간(초)마다 한 번씩 다시 켜 본다")]
+        public float failedRetrySec = 15f;
 
         [Header("상태 (보기용)")]
         [SerializeField] Status state = Status.Off;
@@ -136,13 +138,14 @@ namespace Touching.Sources
                     state = Status.Failed;
                     message = "웹캠 프로그램이 계속 꺼져요 (" + exit + ") · " + LastLine();
                     Debug.LogWarning("[웹캠 실행기] " + message + " · 기록: " + Path.Combine(LogDir, "webcam_launch.log"));
+                    restartAt = Time.unscaledTime + failedRetrySec;   // 웹캠을 다시 꽂으면 저절로 살아나게 (12/17)
                     return;
                 }
                 state = Status.Starting;
                 message = "웹캠 프로그램이 꺼져서 다시 켜요 · " + LastLine();
                 restartAt = Time.unscaledTime + restartSec;
             }
-            if (proc == null && restartAt > 0f && Time.unscaledTime >= restartAt && state != Status.Failed) { restartAt = -1f; Launch(); }
+            if (proc == null && restartAt > 0f && Time.unscaledTime >= restartAt) { restartAt = -1f; Launch(); }
             if (proc != null && state == Status.Starting && Time.unscaledTime - startedAt > 2f) state = Status.Running;
         }
 

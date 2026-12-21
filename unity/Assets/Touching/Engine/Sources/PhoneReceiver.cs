@@ -628,7 +628,8 @@ namespace Touching.Sources
         {
             if (f.Cam >= MaxCams) return;
             ushort want = Session;
-            if (want != 0 && f.Session != want) { Interlocked.Increment(ref wrongSession); return; }
+            // 다시 트는 녹화는 찍을 때의 세션 번호를 갖고 있다 → 번호를 보지 않는다 (12/17: 확인 번호를 정한 뒤에는 비상용 녹화 재생이 전부 버려졌다)
+            if (want != 0 && !replaying && f.Session != want) { Interlocked.Increment(ref wrongSession); return; }
             var c = cams[f.Cam];
             lock (gate)
             {

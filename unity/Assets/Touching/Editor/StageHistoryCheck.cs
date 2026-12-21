@@ -211,6 +211,22 @@ namespace Touching.EditorTools
                         Check(!LessonSignalCodec.TryDecode(PoseCodec.Encode(new PoseFrame()), PoseCodec.Size, got) && !LessonSignalCodec.TryDecode(junk, junk.Length, got)
                               && !PoseCodec.TryDecode(buf, buf.Length, new PoseFrame()), "자세 패킷과 레슨 신호는 서로 받지 않음");
                     }
+                    // 시점 (레슨 신호 4판, 12/14): 강사가 돌리고 확대하면 받는 쪽도 따라간다
+                    stage.Orbit.Rotate(100f, 0f);
+                    stage.Orbit.Zoom(4f);
+                    step = 5; t0 = EditorApplication.timeSinceStartup; return;
+                case 5:
+                    if (T < 0.3f) return;
+                    {
+                        var a = stage.Orbit; var b = other.Orbit;
+                        Check(b != null && Mathf.Abs(Mathf.DeltaAngle(a.YawFromStart, b.YawFromStart)) < 1f && Mathf.Abs(a.DistanceRatio - b.DistanceRatio) < 0.02f && Mathf.Abs(a.YawFromStart) > 30f,
+                            $"시점: 강사가 {a.YawFromStart:0}° 돌리고 거리 {a.DistanceRatio:0.00}배 → 받는 쪽 {b?.YawFromStart:0}° · {b?.DistanceRatio:0.00}배");
+                        b.Rotate(-50f, 0f);   // 받는 쪽이 스스로 돌린 것은 강사가 다시 바꿀 때까지 그대로
+                    }
+                    step = 6; t0 = EditorApplication.timeSinceStartup; return;
+                case 6:
+                    if (T < 1.2f) return;   // 0.5초마다 다시 보내는 신호가 두 번 넘게 와도
+                    Check(Mathf.Abs(Mathf.DeltaAngle(stage.Orbit.YawFromStart, other.Orbit.YawFromStart)) > 20f, "시점: 강사가 그대로면 받는 쪽이 돌린 것은 되돌리지 않음");
                     HandChecks(me);
                     Debug.Log(fails.Count == 0 ? "[기록 확인] 통과" : "[기록 확인] 실패 " + fails.Count + "개: " + string.Join(" / ", fails));
                     Finish(); return;
@@ -221,7 +237,7 @@ namespace Touching.EditorTools
         {
             EditorApplication.update -= Tick;
             SessionState.SetBool(KeyOn, false);
-            EditorApplication.Exit(fails.Count == 0 && step == 4 ? 0 : 1);
+            EditorApplication.Exit(fails.Count == 0 && step == 6 ? 0 : 1);
         }
     }
 }

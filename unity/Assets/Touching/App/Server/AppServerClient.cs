@@ -53,16 +53,16 @@ namespace Touching.App.Server
         /// <summary>앱 서버 주소 (예: http://127.0.0.1:8080). 바꾸면 저장된다</summary>
         public static string ServerUrl
         {
-            get => PlayerPrefs.GetString(KeyServer, DefaultServer);
-            set { PlayerPrefs.SetString(KeyServer, (value ?? "").Trim().TrimEnd('/')); PlayerPrefs.Save(); }
+            get => ExhibitMode.On ? ExhibitMode.Server : PlayerPrefs.GetString(KeyServer, DefaultServer);
+            set { if (ExhibitMode.On) return; PlayerPrefs.SetString(KeyServer, (value ?? "").Trim().TrimEnd('/')); PlayerPrefs.Save(); }
         }
 
         /// <summary>출입증 (로그인 토큰). 없으면 빈 문자열</summary>
-        public static string Token => PlayerPrefs.GetString(KeyToken, "");
-        public static string Username => PlayerPrefs.GetString(KeyUser, "");
+        public static string Token => ExhibitMode.On ? "exhibit" : PlayerPrefs.GetString(KeyToken, "");
+        public static string Username => ExhibitMode.On ? ExhibitMode.Name : PlayerPrefs.GetString(KeyUser, "");
         public static bool LoggedIn => Token.Length > 0;
         /// <summary>가입할 때 고른 역할 "instructor" | "student". 12/4 전에 만든 계정은 "" (방을 만든 사람이 강사)</summary>
-        public static string Role => PlayerPrefs.GetString(KeyRole, "");
+        public static string Role => ExhibitMode.On ? "student" : PlayerPrefs.GetString(KeyRole, "");
         /// <summary>강사 계정이면 true, 수강생 계정이면 false, 역할 없는 예전 계정이면 null</summary>
         /// <summary>강사 계정인가. 역할이 없는 예전 계정은 로그인 화면에서 고른 것(수강생 · 강사)을 따른다</summary>
         public static bool? IsInstructor => Role == "instructor" ? true : Role == "student" ? false
@@ -82,6 +82,7 @@ namespace Touching.App.Server
 
         static void Save(string token, string user, string role)
         {
+            if (ExhibitMode.On) return;   // 저장된 진짜 로그인을 건드리지 않는다
             PlayerPrefs.SetString(KeyToken, token ?? "");
             PlayerPrefs.SetString(KeyUser, user ?? "");
             PlayerPrefs.SetString(KeyRole, role ?? "");
