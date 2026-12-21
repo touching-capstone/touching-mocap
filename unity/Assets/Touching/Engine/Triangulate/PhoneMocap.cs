@@ -61,6 +61,8 @@ namespace Touching.Triangulate
         [Header("손 (결정 0021: 손바닥 뒤집힘 + 주먹)")]
         [Tooltip("손 값을 계산해 자세에 넣는다")]
         public bool hands = true;
+        [Tooltip("손바닥 방향을 카메라마다 따로 견줘 정한다 (12/17, PalmRoll). 끄면 예전처럼 3D 손 점 세 개로 바로 구한다")]
+        public bool palmVote = true;
         [Tooltip("손 방향 떨림 줄이기 (낮을수록 부드럽지만 늦게 따라온다). 손 점은 몸보다 많이 튄다")]
         public float handCutoff = 1.5f;
         public float handBeta = 0.3f;
@@ -138,6 +140,7 @@ namespace Touching.Triangulate
         readonly OneEuro[] handFilters = new OneEuro[PoseFrame.HandFloats * 2];
         readonly float[] handRaw = new float[PoseFrame.HandFloats * 2];
         readonly bool[] handHas = new bool[2];
+        readonly PalmRoll[] palms = { new PalmRoll(false), new PalmRoll(true) };
         readonly OneEuro[] fingerFilters = new OneEuro[PoseFrame.Fingers5 * 2], footFilters = new OneEuro[PoseFrame.FootFloats * 2];
         readonly float[] fingerRaw = new float[PoseFrame.Fingers5 * 2];
         readonly bool[] fingerHas = new bool[2], footHas = new bool[2];
@@ -176,6 +179,7 @@ namespace Touching.Triangulate
             for (int i = 0; i < filters.Length; i++) filters[i] = new OneEuro();
             for (int i = 0; i < handFilters.Length; i++) handFilters[i] = new OneEuro();
             handHas[0] = handHas[1] = false;
+            palms[0].Reset(); palms[1].Reset();
             for (int i = 0; i < fingerFilters.Length; i++) fingerFilters[i] = new OneEuro();
             for (int i = 0; i < footFilters.Length; i++) footFilters[i] = new OneEuro();
             fingerHas[0] = fingerHas[1] = footHas[0] = footHas[1] = false;
@@ -290,9 +294,9 @@ namespace Touching.Triangulate
 
         static string Resolve(string p) => Path.IsPathRooted(p) ? p : Path.GetFullPath(Path.Combine(Root(), p));
 
-        static string NewestCamerasFile()
+        internal static string NewestCamerasFile()
         {
-            string dir = Path.Combine(Root(), "data");
+            string dir = Path.Combine(Root(), Application.isEditor ? "data" : "recordings");   // 빌드한 앱은 녹화 · 보정이 앱 데이터 폴더의 recordings/에 남는다
             if (!Directory.Exists(dir)) return "";
             string best = "";
             System.DateTime bestTime = System.DateTime.MinValue;
@@ -386,6 +390,7 @@ namespace Touching.Triangulate
                 dt = 1f / 30f;
                 for (int i = 0; i < filters.Length; i++) filters[i].Reset();
                 for (int i = 0; i < handFilters.Length; i++) handFilters[i].Reset();
+                palms[0].Reset(); palms[1].Reset();
                 handHas[0] = handHas[1] = false;
                 for (int i = 0; i < fingerFilters.Length; i++) fingerFilters[i].Reset();
                 for (int i = 0; i < footFilters.Length; i++) footFilters[i].Reset();
@@ -414,6 +419,26 @@ namespace Touching.Triangulate
             if (handler != null) handler(frame);
         }
 
+        Vector3 P17(int j) => new Vector3(frame.Xyz[j * 3], frame.Xyz[j * 3 + 1], frame.Xyz[j * 3 + 2]);
+
+        // 손바닥 방향 (12/17): 카메라마다 본 2D 손을 따로 견준다
+        bool Palm(int side, Vector3 hand, float dt, out Vector3 n)
+        {
+            n = default;
+            if (!hands || !palmVote) return false;
+            int sh = side == PoseFrame.RightHand ? 8 : 5;
+            var p = palms[side];
+            if (!p.Begin(P17(sh), P17(sh + 1), P17(sh + 2), hand, dt)) return false;
+            for (int cam = 0; cam < FrameBundler.MaxCams; cam++)
+            {
+                var v = bundler.Views[cam];
+                var pose = rig.Get(cam);
+                if (!v.Valid || pose == null || (skipCams >> cam & 1) != 0) continue;
+                p.Offer(pose, v.Kp, v.Fx, v.Fy);
+            }
+            return p.Finish(dt, out n);
+        }
+
         // 손 값: 잡히면 떨림을 줄여 넣고, 잠깐 못 잡으면 직전 값을 유지하고, 오래 못 잡으면 뺀다 (받는 쪽 손은 팔만 따라간다)
         void SolveHands(double time, float dt)
         {
@@ -440,6 +465,14 @@ namespace Touching.Triangulate
                 var d = new Vector3(h[o], h[o + 1], h[o + 2]);
                 var n = new Vector3(h[o + 3], h[o + 4], h[o + 5]);
                 if (d.sqrMagnitude > 1e-8f) d.Normalize();
+                if (palmVote)
+                {
+                    // 손목은 50도 넘게 꺾인 값이 드물다 (녹화의 95%가 47도 안) → 넘으면 잘못 잡은 것으로 보고 거기서 멈춘다
+                    int wr = side == PoseFrame.RightHand ? 10 : 7;
+                    Vector3 arm = P17(wr) - P17(wr - 1);
+                    if (arm.sqrMagnitude > 1e-6f) d = Vector3.RotateTowards(arm.normalized, d, 50f * Mathf.Deg2Rad, 0f);
+                    if (Palm(side, d, dt, out Vector3 voted)) n = voted;
+                }
                 n -= d * Vector3.Dot(n, d);
                 if (n.sqrMagnitude > 1e-8f) n.Normalize();
                 h[o] = d.x; h[o + 1] = d.y; h[o + 2] = d.z;

@@ -2,6 +2,7 @@
     "name": "Touching.Editor",
     "rootNamespace": "Touching.EditorTools",
     "references": [
+        "Unity.InputSystem",
         "Touching.Core",
         "Touching.Engine",
         "Touching.Phone",

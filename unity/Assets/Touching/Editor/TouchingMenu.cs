@@ -98,6 +98,31 @@ namespace Touching.EditorTools
         [MenuItem("Touching/빌드/노트북 앱 - Windows", priority = 81)]
         static void BuildDesktopWin() => Build(DesktopScene, BuildTarget.StandaloneWindows64, BuildTargetGroup.Standalone, "Builds/Windows/WEIV.exe");
 
+        // 12/15 시연 영상 재촬영: 같은 맥에서 수강생(에디터)과 같이 띄우는 "촬영용 강사" 앱 (Engine/View/FilmTeacher).
+        // 이름이 같으면 로그인 · 설정(PlayerPrefs)을 두 앱이 같이 써서 같은 사람으로 들어간다 → 이름만 바꿔 빌드하고 되돌린다
+        [MenuItem("Touching/빌드/촬영용 강사 앱 - Mac", priority = 90)]
+        public static void BuildFilmTeacherMac()
+        {
+            string name = PlayerSettings.productName;
+            string id = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Standalone);
+            var arch = UnityEditor.OSXStandalone.UserBuildSettings.architecture;
+            try
+            {
+                // 유니버설로 빌드하면 LiveKit 맥 라이브러리(CPU별로 하나씩)가 빠져서 방에 못 들어간다 (12/14 확인) → Apple 실리콘만
+                UnityEditor.OSXStandalone.UserBuildSettings.architecture = OSArchitecture.ARM64;
+                PlayerSettings.productName = "WEIV Film Teacher";
+                PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, "com.touching.weiv.filmteacher");
+                Build(DesktopScene, BuildTarget.StandaloneOSX, BuildTargetGroup.Standalone, "Builds/FilmTeacher/WEIV Film Teacher.app");
+            }
+            finally
+            {
+                UnityEditor.OSXStandalone.UserBuildSettings.architecture = arch;
+                PlayerSettings.productName = name;
+                PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, id);
+                AssetDatabase.SaveAssets();
+            }
+        }
+
         // 주간 빌드가 아니다. 시연 PC에서 방화벽·네트워크 통로만 볼 때 쓴다 (결과: Builds/PathCheck-*)
         [MenuItem("Touching/빌드/시험용 (통로 확인) - Windows", priority = 100)]
         static void BuildPathCheckWin() => Build(PathCheckScene, BuildTarget.StandaloneWindows64, BuildTargetGroup.Standalone, "Builds/PathCheck-Windows/WEIV-PathCheck.exe", PathCheckDefines);

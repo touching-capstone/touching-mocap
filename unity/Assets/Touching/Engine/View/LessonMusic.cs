@@ -65,6 +65,37 @@ namespace Touching.View
             if (!loading) StartCoroutine(LoadRoutine(path));
         }
 
+        /// <summary>곡 넣기 (12/14): 곡 폴더를 Finder · 탐색기로 연다. 거기에 곡을 끌어 넣으면 스스로 읽는다 (Update에서 새 파일을 본다)</summary>
+        public void OpenFolder()
+        {
+            try { Directory.CreateDirectory(Folder); } catch (Exception) { }
+            known = new System.Collections.Generic.HashSet<string>(Files());
+            watchUntil = Time.unscaledTime + 300f;
+            Application.OpenURL(new Uri(Folder + Path.DirectorySeparatorChar).AbsoluteUri);
+            status = "곡 폴더를 열었어요 · 곡 파일을 끌어 넣어 주세요";
+        }
+
+        System.Collections.Generic.HashSet<string> known;
+        float watchUntil, nextWatch;
+
+        // 곡 폴더를 연 뒤 5분 동안 새로 들어온 곡을 찾아 읽는다 (복사가 끝날 때까지 크기가 그대로인지 한 번 더 본다)
+        void Watch()
+        {
+            if (known == null || Time.unscaledTime > watchUntil || Time.unscaledTime < nextWatch || loading) return;
+            nextWatch = Time.unscaledTime + 1f;
+            foreach (var f in Files())
+            {
+                if (known.Contains(f)) continue;
+                long size;
+                try { size = new FileInfo(f).Length; } catch (Exception) { continue; }
+                if (size <= 0 || size != lastSize || f != lastNew) { lastNew = f; lastSize = size; return; }
+                known.Add(f);
+                Load(f);
+                return;
+            }
+        }
+        string lastNew; long lastSize = -1;
+
         /// <summary>폴더의 다음 곡</summary>
         public void Next()
         {
@@ -126,6 +157,7 @@ namespace Touching.View
         void Update()
         {
             if (src == null) return;
+            Watch();
             if (record == null) record = GetComponent<LessonRecord>();
             float want = -1f;
             if (record != null && clip != null && !mute)

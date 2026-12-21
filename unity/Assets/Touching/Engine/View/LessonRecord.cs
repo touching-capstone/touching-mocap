@@ -79,9 +79,11 @@ namespace Touching.View
         public string PeerPath => Folder == null ? null : Path.Combine(Folder, PeerFile);
 
         /// <summary>기록 폴더들이 모이는 곳. 에디터 = 저장소의 data/lessons (git 제외), 빌드한 앱 = 앱 데이터 폴더</summary>
-        public static string Root => Application.isEditor
+        /// <summary>자동 확인용: 수업 폴더 자리를 바꾼다</summary>
+        public static string RootOverride;
+        public static string Root => RootOverride ?? (Application.isEditor
             ? Path.GetFullPath(Path.Combine(Application.dataPath, "../../data/lessons"))
-            : Path.Combine(Application.persistentDataPath, "lessons");
+            : Path.Combine(Application.persistentDataPath, "lessons"));
 
         /// <summary>수업 기록을 시작한다. folder를 비우면 Root 아래에 시각 이름으로 만든다</summary>
         public bool Begin(string folder = null)
@@ -173,7 +175,7 @@ namespace Touching.View
             if (!IsRecording || IsMarking || IsViewing) return false;
             if (number <= 0) { number = 1; for (int i = 0; i < checkpoints.Count; i++) number = Mathf.Max(number, checkpoints[i].Number + 1); }
             if (Find(number) != null) return false;
-            if (countdown && countdownSec > 0f) { countdownLeft = countdownSec; countdownNumber = number; return true; }
+            if (countdown && countdownSec > 0f) { countdownLeft = countdownSec; countdownNumber = number; countdownMusic = musicStart; return true; }
             marking = new Checkpoint { Number = number, StartSec = LessonSeconds, MusicStart = musicStart >= 0f ? musicStart : NextMusicStart };
             nextMusic = -1f;
             return true;
@@ -272,6 +274,13 @@ namespace Touching.View
 
         [Tooltip("체크포인트를 볼 때 녹화된 동작을 앞뒤 프레임까지 보고 다듬는다: 튐 · 못 본 관절 메우기, 떨림 줄이기, 뼈 길이 고정 (12/11)")]
         public bool smoothRecorded = true;
+        /// <summary>다듬는 정도. null = 기본. 전시의 가상 강사는 이미 다듬은 자료라 거의 그대로 튼다 (기본값은 빠른 손동작을 튄 것으로 보고 깎는다, 12/17)</summary>
+        public PoseTrackSmoother.Options smoothOptions;
+
+        /// <summary>이미 다듬은 자료를 거의 그대로 트는 값 (기본값은 빠른 손동작을 튄 것으로 보고 깎아서 춤이 죽는다, 12/17)</summary>
+        public static readonly PoseTrackSmoother.Options AsIs = new PoseTrackSmoother.Options { SpikeMeters = 10f, Sigma = 0.015f };
+        /// <summary>tools/refine_lesson.py가 다듬어 둔 수업인가 (폴더에 refined 파일). 강사 자리의 원점 = 춤추는 자리 가운데</summary>
+        public static bool IsRefined(string folder) => !string.IsNullOrEmpty(folder) && File.Exists(Path.Combine(folder, "refined"));
 
         PoseTrack LoadRange(string path, float from, float to)
         {
@@ -284,7 +293,7 @@ namespace Touching.View
                 if (smoothRecorded && tr != null)
                 {
                     var sw = System.Diagnostics.Stopwatch.StartNew();
-                    PoseTrackSmoother.Smooth(tr);
+                    PoseTrackSmoother.Smooth(tr, IsRefined(Path.GetDirectoryName(path)) ? AsIs : smoothOptions);
                     Debug.Log($"[수업 기록] 녹화 다듬기 {tr.Count}칸 · {sw.ElapsedMilliseconds}ms");
                 }
                 return tr;
@@ -526,6 +535,8 @@ namespace Touching.View
                         when = Directory.GetCreationTime(dirs[i]);
                     result.Add(new LessonInfo { Folder = dirs[i], When = when, Parts = list.Count });
                 }
+                // 다듬어 둔 수업이 있으면(전시 PC) 그것만 보여 준다 → 같은 날의 원본 · 시험 수업을 잘못 열지 않게
+                if (result.Exists(l => IsRefined(l.Folder))) result.RemoveAll(l => !IsRefined(l.Folder));
             }
             catch (Exception e) { Debug.LogWarning("[수업 기록] 수업 목록을 읽지 못했습니다: " + e.Message); }
             return result;
@@ -671,7 +682,7 @@ namespace Touching.View
         readonly List<float> attemptTimes = new List<float>();
         float[] reviewTimes;
         float reviewFrom;
-        float countdownLeft = -1f, nextMusic = -1f;
+        float countdownLeft = -1f, nextMusic = -1f, countdownMusic = -1f;
         string soloTeacherPath;
         readonly float[] pinned = new float[Joints17.Count * 3];
         PoseLogWriter myLog, peerLog;
@@ -691,7 +702,7 @@ namespace Touching.View
             if (countdownLeft >= 0f)
             {
                 countdownLeft -= Time.unscaledDeltaTime;
-                if (countdownLeft < 0f) { countdownLeft = -1f; StartCheckpoint(countdownNumber, false); }
+                if (countdownLeft < 0f) { countdownLeft = -1f; StartCheckpoint(countdownNumber, false, countdownMusic); }   // 3·2·1 뒤에도 정한 음악 자리 (12/14 고침: 예전엔 버려서 다음 자리로 감)
             }
             Record();
             if (IsViewing) StepView();
@@ -815,6 +826,22 @@ namespace Touching.View
             if (FullDiffMask != 0 && counting) dirtyThisLoop = true;
             if (counting) CountAttempt();
         }
+
+        /// <summary>
+        /// 지금(또는 마지막) 시도에서 강사와 가장 오래 달랐던 팔 · 다리 뼈 (PoseCompare 번호). 다른 곳이 없으면 -1.
+        /// 강사가 어디를 짚어 줄지 고를 때 쓴다 (12/16). 몸통 · 어깨 · 골반은 짚기 어려워서 뺀다
+        /// </summary>
+        public int WorstLimb()
+        {
+            if (viewing == null) return -1;
+            int[] f = attemptFrames >= 10 ? boneFrames : null;
+            if (f == null) foreach (var a in attempts) if (a.Number == viewing.Number) f = a.BoneFrames;
+            if (f == null) return -1;
+            int best = -1;
+            foreach (int k in Limbs) if (f[k] > 0 && (best < 0 || f[k] > f[best])) best = k;
+            return best;
+        }
+        static readonly int[] Limbs = { 4, 5, 7, 8, 10, 11, 13, 14 };
 
         // ── 시도 기록 (수정안 5): 시도마다 뼈별로 "틀린 시간" 프레임 수를 센다 ──
         void CountAttempt()
