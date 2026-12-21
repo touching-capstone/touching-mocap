@@ -28,6 +28,8 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 	implementation 'org.springframework.security:spring-security-crypto'
 	runtimeOnly 'com.h2database:h2'
+	// 소셜 로그인 (#238): 애플 · 구글이 준 증표(JWT)의 서명을 그 회사 공개 키로 확인한다
+	implementation 'com.nimbusds:nimbus-jose-jwt:10.11.1'
 	testImplementation 'org.springframework.boot:spring-boot-starter-actuator-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-validation-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'

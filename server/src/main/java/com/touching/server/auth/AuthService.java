@@ -74,13 +74,36 @@ public class AuthService {
         // 아이디가 없을 때도 같은 말 (어떤 아이디가 있는지 알려 주지 않게)
         if (account == null || password == null || !encoder.matches(password, account.getPasswordHash()))
             throw bad(HttpStatus.UNAUTHORIZED, "아이디 또는 비밀번호가 맞지 않아요");
+        return issue(account);
+    }
 
+    /** 이 계정의 출입증을 새로 만든다 (아이디 로그인 · 소셜 로그인 공통) */
+    @Transactional
+    public Login issue(Account account) {
         byte[] raw = new byte[32];
         random.nextBytes(raw);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
         Instant expires = Instant.now().plus(sessionLength);
         sessions.save(new LoginSession(hash(token), account.getId(), expires));
         return new Login(token, account, expires);
+    }
+
+    /**
+     * 소셜 로그인으로 처음 온 사람의 계정 (#238). 아이디는 자동(예: kakao_3f9a1c07b2e4),
+     * 비밀번호는 아무도 모르는 무작위 값 → 이 계정은 소셜 로그인으로만 들어온다
+     */
+    @Transactional
+    public Account createSocial(String provider, String providerUserId, String role) {
+        if (role != null && !role.equals("instructor") && !role.equals("student"))
+            throw bad(HttpStatus.BAD_REQUEST, "역할은 강사 또는 수강생이에요");
+        String hex = hash(provider + ":" + providerUserId);
+        String name = provider + "_" + hex.substring(0, 20 - provider.length() - 1);
+        if (accounts.existsByUsername(name))
+            throw bad(HttpStatus.CONFLICT, "계정을 만들지 못했어요. 다시 해 주세요");
+        byte[] raw = new byte[32];
+        random.nextBytes(raw);
+        String unusable = encoder.encode(Base64.getUrlEncoder().withoutPadding().encodeToString(raw));
+        return accounts.save(Account.social(name, unusable, role, provider, providerUserId));
     }
 
     @Transactional

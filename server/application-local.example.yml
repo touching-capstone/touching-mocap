@@ -5,3 +5,13 @@ livekit:
   api-secret: 여기에_LiveKit_API_시크릿
   # 앱에게 알려 줄 LiveKit 주소 (LiveKit Cloud 를 쓰면 wss://<프로젝트>.livekit.cloud)
   public-url: ws://127.0.0.1:7880
+
+# 소셜 로그인 (#238). 비밀 키가 아니라 앱 이름표. 비워 두면 그 회사 로그인은 "설정이 아직 없어요"(503)
+touching:
+  social:
+    # 애플: 앱 번들 ID (기본값이 이미 com.touching.app 이라 보통 안 넣어도 됨)
+    apple-audiences: com.touching.app
+    # 구글: OAuth 클라이언트 ID 2개 (iOS용, 데스크톱용)를 쉼표로. 보안 비밀번호(secret)는 넣지 않는다
+    google-client-ids: 여기에_iOS_클라이언트_ID,여기에_데스크톱_클라이언트_ID
+    # 카카오: 앱 ID (숫자). 네이티브 앱 키 · REST API 키 · Admin 키가 아니다
+    kakao-app-id: 여기에_카카오_앱_ID_숫자
