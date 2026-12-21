@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * 소셜 로그인 증표를 진짜 회사에 맞춰 확인한다 (#238). 비밀 키는 필요 없다.
+ * 소셜 로그인 증표를 진짜 회사에 맞춰 확인한다. 비밀 키는 필요 없다.
  * - 애플: 공개 키 https://appleid.apple.com/auth/keys · iss = https://appleid.apple.com · aud = 우리 앱 번들 ID
  * - 구글: 공개 키 https://www.googleapis.com/oauth2/v3/certs · iss = accounts.google.com · aud = 우리 클라이언트 ID
  * - 카카오: GET https://kapi.kakao.com/v1/user/access_token_info (Bearer 토큰) → id(회원번호) · app_id(우리 앱인지)

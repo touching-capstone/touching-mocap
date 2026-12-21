@@ -10,7 +10,7 @@ using UnityEngine;
 namespace Touching.Phone.Net
 {
     /// <summary>
-    /// 폰의 "복습 영상" (수강생 시나리오 수정안5 10단계)이 앱 서버에서 수업 기록을 받아 온다. 결정 0023의 서버 API (C, server/):
+    /// 폰의 "복습 영상" (수강생 시나리오 수정안5 10단계)이 앱 서버에서 수업 기록을 받아 온다. 서버 API (server/):
     ///   POST /api/auth/login {"username","password"} → 출입증(token)
     ///   GET  /api/lessons                       → 내가 가르쳤거나 들은 수업 (최근 순)
     ///   GET  /api/lessons/{id}                  → 수업 + 기록 목록 + 체크포인트
@@ -23,7 +23,7 @@ namespace Touching.Phone.Net
     public static class LessonClient
     {
         /// <summary>노트북 앱의 기본 서버와 같다 (App/Server/AppServerClient.DefaultServer).
-        /// 주소는 코드에 적지 않고 Assets/Resources/weiv_server.txt(git 제외, 한 줄)에서 읽는다 (#252). 없으면 빈 문자열</summary>
+        /// 주소는 코드에 적지 않고 Assets/Resources/weiv_server.txt(git 제외, 한 줄)에서 읽는다. 없으면 빈 문자열</summary>
         public static string DefaultServer => _defaultServer ??= ReadDefaultServer();
         static string _defaultServer;
         static string ReadDefaultServer()
@@ -79,7 +79,7 @@ namespace Touching.Phone.Net
         }
 
         /// <summary>
-        /// 소셜 로그인 (12/9, 서버 C에 요청한 약속): POST /api/auth/social
+        /// 소셜 로그인 (서버 C에 요청한 약속): POST /api/auth/social
         ///   {"provider":"apple|kakao|google", "token":"…", "role":"student|instructor", "name":"(애플이 처음 한 번 주는 이름, 없으면 빈칸)"}
         ///   → /api/auth/login과 같은 답 {token, username, expiresAt, role}
         /// token = 애플 identityToken(JWT) · 구글 id_token(JWT) · 카카오 access_token. 서버가 그 회사에 진짜인지 확인하고
@@ -95,7 +95,7 @@ namespace Touching.Phone.Net
                 string text = await res.Content.ReadAsStringAsync();
                 if (res.StatusCode == HttpStatusCode.NotFound || res.StatusCode == HttpStatusCode.MethodNotAllowed)
                     return "서버가 아직 소셜 로그인을 받지 않아요 (서버 준비 중)";
-                // 401·400·503은 서버(C, #238)가 message에 한국어 이유를 넣어 준다 → 그대로 보여 준다
+                // 401·400·503은 서버(C)가 message에 한국어 이유를 넣어 준다 → 그대로 보여 준다
                 if (res.StatusCode == HttpStatusCode.Unauthorized || res.StatusCode == HttpStatusCode.BadRequest)
                     return ServerMessage(text, "로그인을 확인하지 못했어요. 다시 해 주세요");
                 if (!res.IsSuccessStatusCode) return ServerMessage(text, $"서버가 답하지 않아요 ({(int)res.StatusCode})");

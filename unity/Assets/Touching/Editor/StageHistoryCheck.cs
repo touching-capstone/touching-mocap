@@ -1,4 +1,4 @@
-// 멈춤 · 되감기 · 느리게(#166) + 가리키기 · 레슨 신호(#70) 자동 확인 (개발 도구, Unity 창 없이): 3D 무대에 가짜 동작을 넣고 순서대로 눌러 보며 숫자를 로그에 남긴다
+// 멈춤 · 되감기 · 느리게 + 가리키기 · 레슨 신호 자동 확인 (개발 도구, Unity 창 없이): 3D 무대에 가짜 동작을 넣고 순서대로 눌러 보며 숫자를 로그에 남긴다
 //
 // 사용법 (Unity 에디터를 닫은 상태에서, 저장소 맨 위에서)
 //   <Unity> -batchmode -projectPath unity -executeMethod Touching.EditorTools.StageHistoryCheck.Run -logFile data/results/history_check.log
@@ -61,7 +61,7 @@ namespace Touching.EditorTools
 
         static float T => (float)(EditorApplication.timeSinceStartup - t0);
 
-        // 손 값 (결정 0021): 형식 2판 왕복 · 옛 패킷 거절 · 133점에서 손바닥 방향과 주먹 계산
+        // 손 값: 형식 2판 왕복 · 옛 패킷 거절 · 133점에서 손바닥 방향과 주먹 계산
         static void HandChecks(RemoteAvatar me)
         {
             var a = new PoseFrame();
@@ -211,7 +211,7 @@ namespace Touching.EditorTools
                         Check(!LessonSignalCodec.TryDecode(PoseCodec.Encode(new PoseFrame()), PoseCodec.Size, got) && !LessonSignalCodec.TryDecode(junk, junk.Length, got)
                               && !PoseCodec.TryDecode(buf, buf.Length, new PoseFrame()), "자세 패킷과 레슨 신호는 서로 받지 않음");
                     }
-                    // 시점 (레슨 신호 4판, 12/14): 강사가 돌리고 확대하면 받는 쪽도 따라간다
+                    // 시점 (레슨 신호 4판): 강사가 돌리고 확대하면 받는 쪽도 따라간다
                     stage.Orbit.Rotate(100f, 0f);
                     stage.Orbit.Zoom(4f);
                     step = 5; t0 = EditorApplication.timeSinceStartup; return;

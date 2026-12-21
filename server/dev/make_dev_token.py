@@ -1,6 +1,6 @@
 """로컬 LiveKit 개발 서버(`livekit-server --dev`)용 테스트 입장권(토큰) 만들기.
 
-실제 서비스 토큰은 앱 서버(Spring Boot, #34)가 발급한다. 이 스크립트는 그 전까지 쓰는 개발용이다.
+실제 서비스 토큰은 앱 서버(Spring Boot)가 발급한다. 이 스크립트는 그 전까지 쓰는 개발용이다.
 기본 키 devkey/secret 은 `--dev` 모드가 쓰는 공개된 자리표시 값이다 (비밀 아님).
 LiveKit Cloud 등 진짜 키는 환경 변수로만 넘기고 커밋하지 않는다:
     LIVEKIT_API_KEY, LIVEKIT_API_SECRET

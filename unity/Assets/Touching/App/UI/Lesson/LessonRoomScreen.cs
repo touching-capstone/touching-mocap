@@ -1,9 +1,9 @@
-// 입장 미리보기 · 라이브 레슨 · 구간 재생 · 구간 기록 (12/10 다시 짬, 기준 = Figma "시나리오 버전 ui" 데스크톱 · 수강생)
+// 입장 미리보기 · 라이브 레슨 · 구간 재생 · 구간 기록 (다시 짬, 기준 = Figma "시나리오 버전 ui" 데스크톱 · 수강생)
 // 모양은 Entry/EntryScreens.uxml + Theme/WeivTheme.uss
 //
 // 입장 미리보기: 내 3D(B의 LessonStage, 내 동작만) · 내 카메라 → "레슨룸 입장"
 //          = 앱 서버 /api/rooms/{초대 코드}/join → 역할(방을 만든 계정 = 강사) + LiveKit 입장권 → LessonLiveKit.Join → 라이브 레슨
-// 라이브 레슨 (결정 0020 · 0023)
+// 라이브 레슨
 //   - 큰 칸 = 상대 영상, 오른쪽 위 = 3D(나 + 상대), 그 아래 = 내 영상. ⇅ = 영상과 3D 자리 바꾸기
 //   - 아래 손잡이 → 통화 메뉴: 마이크 · 카메라 · 음악 · 채팅 · 설정(보는 방향 · 거울 · 다른 곳 표시 · 동작 기록 · 내 동작)
 //   - 왼쪽 위 체크포인트 숫자 → 구간 기록(안무 파트 목록) → 고르면 구간 재생
@@ -251,7 +251,7 @@ namespace Touching.App.UI
             Hook("tk-out", () => { if (CanControl && InTake) { var r = stage.Record; r.SetLoop(r.LoopFrom, r.Position); } });
             Hook("tk-all", () => { if (CanControl && InTake) stage.Record.SetLoop(0f, 0f); });
             Hook("tk-unpin", () => { if (_teacher && InTake) stage.Record.RemovePin(); });
-            // 재생 막대: 누르면 그 자리로, 잡고 끌면 따라가며 멈춘 화면으로 (12/14 안무가 피드백).
+            // 재생 막대: 누르면 그 자리로, 잡고 끌면 따라가며 멈춘 화면으로 (안무가 피드백).
             // 올려 두거나 끄는 동안 그 자리의 녹화 장면을 작은 그림으로 막대 위에 보여 준다 (stage.Thumbs)
             MakeScrubPreview();
             _tkTrack?.RegisterCallback<PointerDownEvent>(e =>
@@ -284,7 +284,7 @@ namespace Touching.App.UI
             _stageRender.RegisterCallback<PointerDownEvent>(e =>
             {
                 _downPos = e.position; _downOnStage = true; _chatText?.Blur(); _lesson.Focus();
-                if (stage != null && e.button == 0 && stage.BeginPinDrag(ToScreen(e.position)))   // 12/4: 수강생도 내 캐릭터를 끌어 핀을 고친다
+                if (stage != null && e.button == 0 && stage.BeginPinDrag(ToScreen(e.position)))   // 수강생도 내 캐릭터를 끌어 핀을 고친다
                 {
                     _stageRender.CapturePointer(e.pointerId);
                     stage.Point(_teacher, stage.PinJoint);
@@ -335,7 +335,7 @@ namespace Touching.App.UI
             Hook("chat-big", () => OpenPop(""));   // 채팅 창의 닫기
             if (_chatText != null)
             {
-                // 안내 글자는 Unity placeholder 대신 칸 위에 얹은 글(chat-hint) — placeholder가 켜진 빈 칸에서 한글 조합을 시작하면 오류 (12/4)
+                // 안내 글자는 Unity placeholder 대신 칸 위에 얹은 글(chat-hint) — placeholder가 켜진 빈 칸에서 한글 조합을 시작하면 오류
                 _chatText.RegisterValueChangedCallback(_ => RefreshChatHint());
                 _chatText.RegisterCallback<KeyDownEvent>(e => { if (e.character != '\0' || e.keyCode == KeyCode.None) SetChatHint(false); }, TrickleDown.TrickleDown);
                 _chatText.RegisterCallback<KeyDownEvent>(e =>
@@ -344,7 +344,7 @@ namespace Touching.App.UI
                     bool enterChar = e.character == '\n' || e.character == '\r';
                     if (enterKey || enterChar) { if (enterKey) SendChatSoon(); e.StopPropagation(); }   // 줄 바꿈 글자가 칸에 들어가지 않게
                     else if (e.keyCode == KeyCode.Escape && _chatBig) SetChatBig(false);
-                    // 다른 키는 막지 않는다 (막으면 글자가 칸에 안 들어간다, 12/4). 레슨 룸 단축키는 OnKey가 글 칸일 때 건너뛴다
+                    // 다른 키는 막지 않는다 (막으면 글자가 칸에 안 들어간다). 레슨 룸 단축키는 OnKey가 글 칸일 때 건너뛴다
                 }, TrickleDown.TrickleDown);
             }
 
@@ -383,7 +383,7 @@ namespace Touching.App.UI
             {
                 if (link.myAvatar == null) link.myAvatar = stage.myAvatar;
                 if (link.peerAvatar == null) link.peerAvatar = stage.peerAvatar;
-                if (link.stage == null) link.stage = stage;   // 핀 (결정 0023)
+                if (link.stage == null) link.stage = stage;   // 핀
             }
             // 밝은 디자인: 3D 칸 바탕을 비워서 카드 색이 비치게 한다
             stage.background = new Color(0.97f, 0.94f, 0.93f, 0f);
@@ -403,7 +403,7 @@ namespace Touching.App.UI
             e.style.left = 0; e.style.top = 0; e.style.right = 0; e.style.bottom = 0;
         }
 
-        // ───────────────────────── 재생 막대 미리보기 (12/14) ─────────────────────────
+        // ───────────────────────── 재생 막대 미리보기 ─────────────────────────
 
         bool _scrubbing;
         VisualElement _scrubBox;
@@ -554,7 +554,7 @@ namespace Touching.App.UI
             if (InRoom) Leave(); else entry.ShowScreen("preview");
         }
 
-        // "복습 영상" = 날짜별 수업 목록 → 수업 카드 → 카메라 연결 · 측정 → 강사 녹화를 보며 실시간으로 따라 추기 (12/17, 예전에는 둘 다 녹화를 다시 보기만 했다).
+        // "복습 영상" = 날짜별 수업 목록 → 수업 카드 → 카메라 연결 · 측정 → 강사 녹화를 보며 실시간으로 따라 추기 (예전에는 둘 다 녹화를 다시 보기만 했다).
         // 예전 방식은 카드 안의 작은 단추 "녹화만 보기" (전시 모드에는 없다)
         // 따라 추기(강사가 체크포인트를 찍고 열어 주는 것)는 라이브 레슨 안에서만 한다
         void OnReview()
@@ -608,7 +608,7 @@ namespace Touching.App.UI
             entry.ShowScreen("review");
         }
 
-        // ───────────────────────── 나만의 연습실 (12/11, 전시 체험) ─────────────────────────
+        // ───────────────────────── 나만의 연습실 (전시 체험) ─────────────────────────
         // 복습 영상 → 수업 카드 → 카메라 연결 → 측정 → 미리보기 → 연습실.
         // 왼쪽 = 강사 녹화 · 오른쪽 = 지금 추는 나. 방(LiveKit)에 들어가지 않고, 녹화 폴더에는 아무것도 쓰지 않는다
 
@@ -633,7 +633,7 @@ namespace Touching.App.UI
             if (_dance) SetSource(false);
             if (!stage.StartPractice(_practiceFolder)) { entry.Toast("이 수업으로는 연습할 수 없어요 · " + stage.Record.status); return; }
             stage.NewPerson();
-            stage.SetCharacters(-1, 1);   // 강사 = 여자 캐릭터 (12/10 안무가, 가상 강사와 같게)
+            stage.SetCharacters(-1, 1);   // 강사 = 여자 캐릭터 (안무가, 가상 강사와 같게)
             _lessonView = LessonStage.View.SideBySide;
             _reviewKey = ""; _takesKey = "";
             entry.ShowScreen("lesson");
@@ -960,7 +960,7 @@ namespace Touching.App.UI
 
         Button _recCancel;
 
-        // 녹화 중 취소: 남기지 않고 버린다 (12/11 안무가)
+        // 녹화 중 취소: 남기지 않고 버린다 (안무가)
         void CancelMark()
         {
             if (!_teacher || stage == null) return;
@@ -1044,7 +1044,7 @@ namespace Touching.App.UI
             else stage.ClearPoint();
         }
 
-        // 레슨 신호 (결정 0020 · 0023): 강사는 바뀔 때 + 0.5초마다 보내고, 수강생은 받은 것으로 화면을 맞춘다
+        // 레슨 신호: 강사는 바뀔 때 + 0.5초마다 보내고, 수강생은 받은 것으로 화면을 맞춘다
         void SyncSignal()
         {
             if (stage == null || !Connected) return;
@@ -1081,7 +1081,7 @@ namespace Touching.App.UI
             if (_cpOpen != null) _cpOpen.style.display = marking || counting || IsSavedOpen ? DisplayStyle.None : StyleKeyword.Null;
             if (take && (_cpPopOpen || IsSavedOpen)) { SetCpPop(false); CloseSaved(); }
             _lesson.EnableInClassList("lesson--wide", take && _lessonView == LessonStage.View.SideBySide);
-            _lesson.EnableInClassList("lesson--split", stage != null && stage.IsSplit);   // 나란히 = 가운데 선 (실시간에서도, 12/10)
+            _lesson.EnableInClassList("lesson--split", stage != null && stage.IsSplit);   // 나란히 = 가운데 선 (실시간에서도)
             if (_cpText != null) _cpText.text = take ? $"안무 파트 {Circled(r.Viewing.Number)}" : (r.IsMarking ? r.MarkingNumber : r.Checkpoints.Count).ToString("00");
             _pbClear?.SetEnabled(can && stage.IsPointing);
 
@@ -1360,7 +1360,7 @@ namespace Touching.App.UI
             bool micOn = inRoom ? link.MicOn : _mic, camOn = inRoom ? link.CamOn : _cam;
             _btnMic?.EnableInClassList("round--off", !micOn);
             _btnCam?.EnableInClassList("round--off", !camOn);
-            // 끄고 들어왔어도 방 안에서 켤 수 있다 (입장 전 마이크 · 카메라 단추는 새 디자인에서 숨김, #242)
+            // 끄고 들어왔어도 방 안에서 켤 수 있다 (입장 전 마이크 · 카메라 단추는 새 디자인에서 숨김)
             _btnMic?.SetEnabled(true);
             _btnCam?.SetEnabled(true);
             _myMicTag?.EnableInClassList("call__mymic--on", inRoom && link.HasMic && !link.MicOn);
@@ -1370,7 +1370,7 @@ namespace Touching.App.UI
         }
 
         // ───────────────────────── 채팅 ─────────────────────────
-        // 한글 입력(IME): Enter 순간 마지막 글자가 아직 조합 중일 수 있다 → 칸에서 커서를 빼서 조합을 끝내고, 잠깐 뒤에 보내고 비운다 (12/3)
+        // 한글 입력(IME): Enter 순간 마지막 글자가 아직 조합 중일 수 있다 → 칸에서 커서를 빼서 조합을 끝내고, 잠깐 뒤에 보내고 비운다
 
         void SendChatSoon()
         {
@@ -1437,7 +1437,7 @@ namespace Touching.App.UI
             if (!me && entry != null && (entry.Current != "lesson" || !_chatBig)) entry.Toast($"{name}: {text}");
         }
 
-        // 채팅 글 · 이름은 서식 없이 글자 그대로 (상대가 <size> 같은 태그로 내 화면을 바꾸지 못하게, 12/4)
+        // 채팅 글 · 이름은 서식 없이 글자 그대로 (상대가 <size> 같은 태그로 내 화면을 바꾸지 못하게)
         static Label Plain(Label label) { label.enableRichText = false; label.parseEscapeSequences = false; return label; }
 
         void AddChatInfo(string text) { var line = new Label(text); line.AddToClassList("schat-info"); AppendChat(line); }

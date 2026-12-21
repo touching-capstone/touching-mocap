@@ -105,10 +105,10 @@ namespace Touching.Phone.UI
             sv.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             sv.touchScrollBehavior = ScrollView.TouchScrollBehavior.Elastic;
             // 넘치는 부분 자르기: 코드로 만든 PanelSettings에 Unity 기본 테마가 없어 ScrollView 기본 스타일이 빠져 있음
-            // (Console "No Theme Style Sheet" 경고, 11/21 가로 05에서 칸 아래가 안 잘림)
+            // (Console "No Theme Style Sheet" 경고, 가로 05에서 칸 아래가 안 잘림)
             sv.style.overflow = Overflow.Hidden;
             sv.contentViewport.style.overflow = Overflow.Hidden;
-            // 옆으로 넘기는 칸 위에서 위아래로 밀면 바깥(화면 전체) 스크롤로 넘김 (11/21 폰: 카드 위에서 스크롤이 안 됨)
+            // 옆으로 넘기는 칸 위에서 위아래로 밀면 바깥(화면 전체) 스크롤로 넘김 (폰: 카드 위에서 스크롤이 안 됨)
             if (mode == ScrollViewMode.Horizontal) sv.nestedInteractionKind = ScrollView.NestedInteractionKind.ForwardScrolling;
         }
 
@@ -117,7 +117,7 @@ namespace Touching.Phone.UI
             var page = new VisualElement();
             page.style.width = w;
             page.style.height = h;
-            page.style.flexShrink = 0;   // 안 그러면 화면 높이에 맞춰 줄어들어 맨 아래가 고정 버튼 뒤에서 스크롤이 멈춤 (11/21 07에서 확인)
+            page.style.flexShrink = 0;   // 안 그러면 화면 높이에 맞춰 줄어들어 맨 아래가 고정 버튼 뒤에서 스크롤이 멈춤 (07에서 확인)
             if (cls != null) page.AddToClassList(cls);
             sv.Add(page);
             return page;

@@ -188,7 +188,7 @@ namespace Touching.Phone.UI
         }
 
         /// <summary>
-        /// 누르면 a. Unity Clickable은 손가락을 대는 순간 그 터치를 붙잡아 스크롤 안의 카드 위에서 스크롤이 안 됐다 (11/21 폰 확인).
+        /// 누르면 a. Unity Clickable은 손가락을 대는 순간 그 터치를 붙잡아 스크롤 안의 카드 위에서 스크롤이 안 됐다 (폰 확인).
         /// 그래서 <see cref="Tap"/>을 쓴다: 붙잡지 않고, 손을 뗄 때 거의 안 움직였으면 누른 것
         /// </summary>
         public static void Click(VisualElement e, Action a) { if (e != null) e.AddManipulator(new Tap(a)); }

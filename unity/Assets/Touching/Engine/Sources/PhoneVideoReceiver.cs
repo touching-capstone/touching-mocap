@@ -1,11 +1,11 @@
-// 폰 영상 받기 (결정 0009, #102) — 폰 VideoSender(TCP 9871)가 보내는 JPEG를 카메라별로 "가장 최근 한 장"만 들고 있는다. 순수 C#
+// 폰 영상 받기 — 폰 VideoSender(TCP 9871)가 보내는 JPEG를 카메라별로 "가장 최근 한 장"만 들고 있는다. 순수 C#
 //
 // 통로 (폰 Phone/Net/VideoSender.cs와 같은 약속)
 //   TCP 9871, 폰이 노트북으로 연결. 한 장 = [길이 4][찍은 시각 8][카메라 번호 1][JPEG], 리틀 엔디언, 길이 = 시각 8 + 카메라 1 + JPEG
 //   찍은 시각 = Frame2D.Time과 같은 노트북 시계(초) → LaptopClock.Now와 빼면 지연
 // 지키는 것
 //   - 영상은 저장하지 않는다. 카메라마다 마지막 한 장만 메모리에 두고 새 장이 오면 덮는다 (밀리면 버림)
-//   - Allow가 false인 주소(인사로 승인되지 않은 폰)는 바로 끊는다 (결정 0009: 연결 확인이 끝난 폰만)
+//   - Allow가 false인 주소(인사로 승인되지 않은 폰)는 바로 끊는다 (연결 확인이 끝난 폰만)
 using System;
 using System.Collections.Generic;
 using System.Net;

@@ -1,4 +1,4 @@
-// 제자리 · 추천 보정 자동 확인 (12/16, 개발 도구, Unity 창 없이)
+// 제자리 · 추천 보정 자동 확인 (개발 도구, Unity 창 없이)
 //   1) 노트북 앞(가운데에서 2.4m 앞)에서 처음 잡힌 뒤 가운데로 걸어가면 캐릭터가 제자리에 서는가 (예전 방식은 그만큼 멀어진다)
 //   2) data/recordings의 보정 중 어떤 것을 추천하는가
 // <Unity> -batchmode -projectPath unity -executeMethod Touching.EditorTools.HomeCheck.Run -logFile <로그>  → "[제자리 확인]" 줄
@@ -35,7 +35,7 @@ namespace Touching.EditorTools
                     CalibrationView.ReadCameras(p, null, out _, out float a); CalibrationView.ReadCameras(r, null, out _, out float b);
                     Debug.Log($"{Tag}최근 {Path.GetFileName(p).Substring(4, 15)} {a:0.0}px → 추천 {Path.GetFileName(r).Substring(4, 15)} {b:0.0}px");
                     if (b > a) ok = false;
-                    // 12/14 17:10 앞뒤로 정면 카메라가 10도쯤 돌아갔다 → 앞 · 뒤 보정이 섞이면 안 된다
+                    // 수업 도중(17:10 앞뒤)에 정면 카메라가 10도쯤 돌아갔다 → 앞 · 뒤 보정이 섞이면 안 된다
                     string sp = Path.GetFileName(p).Substring(4, 15), sr = Path.GetFileName(r).Substring(4, 15);
                     if (sp.StartsWith("20261214") && (string.CompareOrdinal(sp, "20261214_170000") < 0) != (string.CompareOrdinal(sr, "20261214_170000") < 0)) { ok = false; Debug.Log(Tag + "✕ 옮기기 전 보정을 추천함"); }
                 }

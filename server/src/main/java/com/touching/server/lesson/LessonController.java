@@ -31,7 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * 수업 · 수업 기록 · 체크포인트 · 핀 · 연습 (결정 0023). 모두 로그인 필요 (Authorization: Bearer <출입증>).
+ * 수업 · 수업 기록 · 체크포인트 · 핀 · 연습. 모두 로그인 필요 (Authorization: Bearer <출입증>).
  * 강사 = 그 방을 만든 계정. 수강생 = 방 코드로 "지금 수업"을 물어본 계정.
  *
  * 수업

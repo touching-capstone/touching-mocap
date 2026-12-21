@@ -5,7 +5,7 @@
 // - lateRate:  예전 패킷이 늦게 도착하는 비율 → RemoteAvatar가 버려야 정상 (droppedLate 증가)
 // - heldRate:  관절 하나를 "못 잡음"으로 표시하는 비율 → 빨갛게 보여야 정상
 //
-// LiveKit으로 실제로 보내 보려면 (#33): OnPacket에 연결하면 프레임마다 280바이트를 받는다.
+// LiveKit으로 실제로 보내 보려면: OnPacket에 연결하면 프레임마다 280바이트를 받는다.
 //   source.OnPacket += (data, length) => room.LocalParticipant.PublishData(...);
 // OnPacket은 잃어버림·늦게 도착 흉내를 거치지 않은 깨끗한 패킷이다 (진짜 네트워크가 그 일을 하므로).
 // target은 비워 둬도 된다 (그러면 화면에 그리지 않고 OnPacket만 낸다).
@@ -25,7 +25,7 @@ namespace Touching.Remote
         [Range(0f, 0.5f)] public float dropRate = 0.05f;
         [Range(0f, 0.5f)] public float lateRate = 0.03f;
         [Range(0f, 0.5f)] public float heldRate = 0.05f;
-        [Tooltip("손 값도 만든다: 왼손은 손바닥을 뒤집고, 오른손은 주먹을 쥐었다 편다 (결정 0021)")]
+        [Tooltip("손 값도 만든다: 왼손은 손바닥을 뒤집고, 오른손은 주먹을 쥐었다 편다")]
         public bool hands = true;
         [Tooltip("손 동작 한 번에 걸리는 시간(초)")]
         public float handPeriod = 4f;

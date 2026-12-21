@@ -7,7 +7,7 @@ using UnityEngine.XR.ARFoundation;
 namespace Touching.Phone.Pose
 {
     /// <summary>
-    /// #31 · 결정 0008: 아이폰 Core ML(Neural Engine)로 RTMW 실행 (Swift 쪽: Plugins/iOS/RtmwCoreML.swift).
+    /// 아이폰 Core ML(Neural Engine)로 RTMW 실행 (Swift 쪽: Plugins/iOS/RtmwCoreML.swift).
     /// 2단계: 카메라 새 화면마다 Swift에 "AR 세션 주소"만 넘기고, 결과(133×(x, y, 신뢰도))를 받아 숫자로 보여 준다.
     /// 모델 파일: StreamingAssets/Models/{modelName} (git 제외, 만드는 법: ml/coreml/README.md)
     /// 좌표: 센서 원래 방향 1920×1440 px (왼쪽 위가 0,0, 폰을 어떻게 들어도 같음). 신뢰도는 0~1이 아니라 모델 점수 그대로(사람이 있으면 5 근처).
@@ -34,7 +34,7 @@ namespace Touching.Phone.Pose
 #endif
 
         /// <summary>
-        /// 가장 최근 결과를 바로 읽는다 (#36). <b>다른 스레드에서 불러도 된다</b> (Swift 쪽이 lock으로 보호).
+        /// 가장 최근 결과를 바로 읽는다. <b>다른 스레드에서 불러도 된다</b> (Swift 쪽이 lock으로 보호).
         /// 화면 프레임(Update)을 기다리지 않으므로, 화면이 30fps로 떨어져도 전송은 결과가 나오는 대로 할 수 있다.
         /// points = 133×3 (센서 1920×1440 기준 x, y, 점수), times = 11개 (times[0] = 촬영 시각, 초). 반환 = 결과 번호, 없으면 0
         /// </summary>
@@ -95,9 +95,9 @@ namespace Touching.Phone.Pose
 #endif
         }
 
-        // #136 카메라 입력 고르기: 기본은 지금 그대로 ARKit(1×). AV는 AVFoundation으로 직접 연 카메라 (RtmwCamera.swift)
+        // 카메라 입력 고르기: 기본은 지금 그대로 ARKit(1×). AV는 AVFoundation으로 직접 연 카메라 (RtmwCamera.swift)
         //   AV 1×  = 렌즈는 같고 길만 다름 → 새 길이 ARKit과 같은 결과를 내는지 확인용
-        //   AV 0.5× = 광각 (ARKit은 광각 영상을 주지 않음, 11/19 확인)
+        //   AV 0.5× = 광각 (ARKit은 광각 영상을 주지 않음, 확인)
         // 카메라는 한 번에 한쪽만 → AV를 켜기 전에 AR 세션을 멈추고, ARKit으로 돌아올 땐 AV를 끈 뒤 AR 세션을 켠다.
         public enum CamSource { ArKit1x = 0, Av1x = 1, Av05x = 2 }
         static readonly string[] CamNames = { "ARKit 1×", "AV 1×", "AV 0.5×" };
@@ -158,7 +158,7 @@ namespace Touching.Phone.Pose
 
         /// <summary>
         /// 지금 화면이 카메라·관절 계산을 쓰는가 (PhoneScreens가 정함: 06·07·거치 모드 또는 개발자 화면).
-        /// 01~05에서는 아무도 안 쓰므로 꺼서 발열을 줄인다 (11/21 폰 발열). 사용자 스위치(CameraOff)와 따로
+        /// 01~05에서는 아무도 안 쓰므로 꺼서 발열을 줄인다 (폰 발열). 사용자 스위치(CameraOff)와 따로
         /// </summary>
         public void SetCameraNeeded(bool needed)
         {
@@ -236,12 +236,12 @@ namespace Touching.Phone.Pose
         ARSession _session;
         ARCameraManager _camera;
         bool _loaded;
-        bool _auto;                              // #36 Swift 자동 넣기가 켜졌는가 (Submit 3 = 자동)
+        bool _auto;                              // Swift 자동 넣기가 켜졌는가 (Submit 3 = 자동)
         readonly double[] _times = new double[11];
         string _status = "준비 중…";
         int _frames, _noSub, _lastSubmit = 999;   // 진단: 카메라 화면 수, 세션 없음, 마지막 Submit 반환값
 
-        // #31 속도 실험 ①: 계산 장치 (위쪽 버튼으로 바꿈). 원인 찾으면 정한 설정만 남기고 지운다.
+        // 속도 실험 ①: 계산 장치 (위쪽 버튼으로 바꿈). 원인 찾으면 정한 설정만 남기고 지운다.
         static readonly string[] UnitNames = { "전부(.all)", "ANE+CPU", "GPU+CPU", "CPU만" };
         const int WarmUp = 10;                 // 바꾼 뒤 처음 결과 10개는 빼고 잰다 (불러온 직후는 느림)
         int _unitsMode = 1, _statN, _statSkip;   // 기본 1 = ANE+CPU (Swift RtmwState.units와 같게)
@@ -279,8 +279,8 @@ namespace Touching.Phone.Pose
             _session = FindAnyObjectByType<ARSession>();
             _camera = FindAnyObjectByType<ARCameraManager>();
             if (GetComponent<PoseOverlay>() == null) gameObject.AddComponent<PoseOverlay>();   // 4단계: 점·뼈대·전신 표시
-            if (GetComponent<Net.PoseSender>() == null) gameObject.AddComponent<Net.PoseSender>();   // #32: 노트북으로 전송
-            if (GetComponent<Net.VideoSender>() == null) gameObject.AddComponent<Net.VideoSender>(); // #102: 영상 보내기 (시험)
+            if (GetComponent<Net.PoseSender>() == null) gameObject.AddComponent<Net.PoseSender>();   // 노트북으로 전송
+            if (GetComponent<Net.VideoSender>() == null) gameObject.AddComponent<Net.VideoSender>(); // 영상 보내기 (시험)
             if (GetComponent<UI.PhoneScreens>() == null) gameObject.AddComponent<UI.PhoneScreens>(); // Figma 01~07 화면 (UI Toolkit)
 #if UNITY_IOS && !UNITY_EDITOR
             string path = Path.Combine(Application.streamingAssetsPath, "Models", modelName);
@@ -289,7 +289,7 @@ namespace Touching.Phone.Pose
             ResetStats();
             _status = _loaded ? $"Core ML 모델 불러옴 · {ms:F0}ms · 카메라 기다리는 중" : $"모델 불러오기 실패: {path}";
             if (_loaded && _camera != null) _camera.frameReceived += OnFrame;
-            var saved = (CamSource)PlayerPrefs.GetInt(CamPref, 0);   // #136 지난번에 고른 카메라
+            var saved = (CamSource)PlayerPrefs.GetInt(CamPref, 0);   // 지난번에 고른 카메라
             if (_loaded && saved != CamSource.ArKit1x) StartCoroutine(SwitchSource(saved));
 #else
             _status = "Core ML은 아이폰에서만 (에디터·안드로이드는 Sentis 예정)";
@@ -314,7 +314,7 @@ namespace Touching.Phone.Pose
             _frames++;
             var sub = _session != null ? _session.subsystem : null;
             if (sub == null || sub.nativePtr == IntPtr.Zero) { _noSub++; return; }
-            // #36: 처음 한 번 Swift 자동 넣기를 켠다 → 그 뒤로는 화면 프레임과 상관없이 카메라 속도대로 돈다.
+            // 처음 한 번 Swift 자동 넣기를 켠다 → 그 뒤로는 화면 프레임과 상관없이 카메라 속도대로 돈다.
             // 자동 넣기가 안 켜지면 예전처럼 화면 프레임마다 넣는다
             if (!_auto) { _auto = Rtmw_StartAuto(sub.nativePtr) > 0; if (_auto) { _lastSubmit = 3; return; } }
             if (!_auto) _lastSubmit = Rtmw_Submit(sub.nativePtr);
@@ -386,10 +386,10 @@ namespace Touching.Phone.Pose
         }
 
         /// <summary>
-        /// #87 자동 초점 켬/끔 비교용 (스튜디오 11/16). 켜져 있으면 초점이 움직일 때 fx가 바뀐다 (결정 0006: 10초에 약 12%).
+        /// 자동 초점 켬/끔 비교용 (스튜디오). 켜져 있으면 초점이 움직일 때 fx가 바뀐다 (10초에 약 12%).
         /// 버튼에 지금 fx를 같이 보여 줘서 폰 화면만 보고 흔들림을 비교한다. 결정이 나면 정한 쪽만 남긴다.
         /// </summary>
-        // #87 초점 고정으로 30초 동안 fx 변화가 1% 이하인지 → 최근 30초 fx 흔들림을 버튼에 같이 보여 준다
+        // 초점 고정으로 30초 동안 fx 변화가 1% 이하인지 → 최근 30초 fx 흔들림을 버튼에 같이 보여 준다
         readonly System.Collections.Generic.Queue<(float t, float fx)> _fxHist = new System.Collections.Generic.Queue<(float, float)>();
         float _fxNextSample;
 
@@ -415,7 +415,7 @@ namespace Touching.Phone.Pose
         void DrawFocusButton()
         {
             var btn = new GUIStyle(GUI.skin.button) { fontSize = 36 };
-            if (UsingAv)                                     // #136 AV 카메라: 고정 = 한 번 맞추고 그대로
+            if (UsingAv)                                     // AV 카메라: 고정 = 한 번 맞추고 그대로
             {
                 btn.normal.textColor = _avAutoFocus ? Color.white : Color.cyan;
                 string afx = Event.current.type == EventType.Repaint ? FxLabel(_camInfo[0]) : _fxLabel;
@@ -489,7 +489,7 @@ namespace Touching.Phone.Pose
             var style = new GUIStyle(GUI.skin.label) { fontSize = 36 };
             style.normal.textColor = Color.yellow;
             GUI.Label(HudLayout.Status, _status, style);
-            if (_planText.Length > 0)   // #31 ANE 실험: ANE 밖으로 간 연산 (화면 가운데)
+            if (_planText.Length > 0)   // ANE 실험: ANE 밖으로 간 연산 (화면 가운데)
             {
                 var ps = new GUIStyle(GUI.skin.box) { fontSize = 34, alignment = TextAnchor.UpperLeft, wordWrap = true };
                 ps.normal.textColor = Color.white;

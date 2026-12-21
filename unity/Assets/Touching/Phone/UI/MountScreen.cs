@@ -12,7 +12,7 @@ namespace Touching.Phone.UI
     /// 레슨 동안 폰이 덜 데워지고 배터리를 덜 쓰게:
     /// - 화면을 검게, 밝기를 거의 0으로 (들어올 때 밝기를 기억했다가 나갈 때 되돌림)
     /// - Unity 화면 그리기를 1초 10번으로, AR 카메라 배경 그리기 끔
-    /// - 관절 계산·전송은 Swift가 화면과 따로 돌리므로 그대로 60fps (#36). 노트북 영상(#102)도 그대로
+    /// - 관절 계산·전송은 Swift가 화면과 따로 돌리므로 그대로 60fps. 노트북 영상도 그대로
     /// 두 번 톡하면 07로 돌아간다. 화면 꺼짐(자동 잠금)은 앱 전체에서 막는다 (PhoneScreens)
     /// </summary>
     public class MountScreen
@@ -91,7 +91,7 @@ namespace Touching.Phone.UI
             Application.targetFrameRate = MountFps;
             _arBg = UnityEngine.Object.FindAnyObjectByType<ARCameraBackground>();
             if (_arBg != null) { _arBgWas = _arBg.enabled; _arBg.enabled = false; }
-            // 마이크는 켜지 않는다: 12/4까지 레슨 음성은 노트북 마이크 (결정 0015 보류, #156 리뷰)
+            // 마이크는 켜지 않는다: 레슨 음성은 노트북 마이크 (폰 마이크는 보류)
         }
 
         /// <summary>나갈 때: 되돌리기 (다른 화면으로 가면 PhoneScreens가 부름)</summary>

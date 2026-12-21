@@ -1,17 +1,17 @@
-// 수업 기록 · 체크포인트 · 다른 곳 · 핀 (결정 0023). 3D 무대(LessonStage)가 필요할 때 스스로 붙인다: stage.Record
+// 수업 기록 · 체크포인트 · 다른 곳 · 핀. 3D 무대(LessonStage)가 필요할 때 스스로 붙인다: stage.Record
 //
 // 1) 수업 기록: Begin()부터 End()까지 내 동작과 상대 동작을 파일 두 개로 쌓는다 (관절 좌표만, me.tpl · peer.tpl)
 // 2) 체크포인트: StartCheckpoint() ~ StopCheckpoint() 사이가 목록에 남는다. 기록 파일의 구간만 가리킨다
-// 3) 체크포인트 보기: View(번호) → 그 구간을 되풀이한다. 나와 상대 모두 녹화 → 멈춤 · 0.5×가 둘 다에 걸린다 (12/4 시험 뒤 바꿈. myRecorded = false면 나는 지금 추는 춤)
+// 3) 체크포인트 보기: View(번호) → 그 구간을 되풀이한다. 나와 상대 모두 녹화 → 멈춤 · 0.5×가 둘 다에 걸린다 (시험 뒤 바꿈. myRecorded = false면 나는 지금 추는 춤)
 // 4) 다른 곳: 수강생 자세와 강사 자세에서 뼈 방향이 diffThresholdDeg 넘게 다른 뼈 → DiffMask (누가 수강생인지는 teacher로 정한다)
 // 5) 핀: 보는 중에 멈추고 MovePin(관절, 자리) · MovePinToward(관절, 방향) → 그 순간의 "바른 자세". 수강생 쪽에서는 그 관절만 핀과 비교한다
 //    핀은 언제나 수강생 몸에 붙는다: 멈춰 있으면 양쪽 화면 모두 수강생 캐릭터가 잡아 준 자세로 (강사 = 상대 캐릭터, 수강생 = 내 캐릭터).
-//    강사도 수강생도 고칠 수 있다 (12/4 노트북 2대 시험 뒤: 예전에는 수강생 화면에서 강사 캐릭터 자리에 보여서 "강사 몸을 만지는" 것처럼 보였다)
+//    강사도 수강생도 고칠 수 있다 (노트북 2대 시험 뒤: 예전에는 수강생 화면에서 강사 캐릭터 자리에 보여서 "강사 몸을 만지는" 것처럼 보였다)
 //
 // 상대 화면과 맞추기: 체크포인트 시작 · 정지 · 보는 자리 = 레슨 신호(LessonStage.PollSignal · ApplySignal), 핀 = OnPinPacket · ApplyPinPacket
-// 박자 맞추기는 하지 않는다: "지금 추는 춤"이 녹화와 같은 박자인지는 사람이 맞춘다 (결정 0023 남은 질문)
+// 박자 맞추기는 하지 않는다: "지금 추는 춤"이 녹화와 같은 박자인지는 사람이 맞춘다 (남은 질문)
 //
-// 수정안 5 (12/9, 최종 시나리오):
+// 수정안 5 (최종 시나리오):
 //   - 체크포인트 시작은 3·2·1 뒤 (countdownSec). 음악이 있으면 녹화와 함께 튼다(LessonMusic), 음악 자리는 Checkpoint.MusicStart
 //   - 보기 = 따라 추기 (followLive): 강사는 녹화, 수강생은 지금 추는 춤. 다른 곳 = 수강생 실시간 vs 강사 녹화, 한 번에 diffShowMax개만
 //   - 재생은 준비 preRollSec(1초) 뒤에 시작하고, 끝까지 가면 멈춘다(autoRepeat 끔). 다시 재생 = 다음 시도 (시도 1, 2, 3…)
@@ -39,7 +39,7 @@ namespace Touching.View
         [Header("체크포인트")]
         [Tooltip("이보다 짧으면 남기지 않는다 (잘못 누른 것)")]
         public float minCheckpointSec = 2f;
-        [Tooltip("보는 중에 나도 녹화로 보인다 (끄면 나는 지금 추는 춤). 12/4 노트북 2대 시험: 멈췄는데 나만 계속 움직이는 게 헷갈려서 켬. followLive가 켜져 있으면 쓰지 않는다")]
+        [Tooltip("보는 중에 나도 녹화로 보인다 (끄면 나는 지금 추는 춤). 노트북 2대 시험: 멈췄는데 나만 계속 움직이는 게 헷갈려서 켬. followLive가 켜져 있으면 쓰지 않는다")]
         public bool myRecorded = true;
         [Tooltip("수정안 5 따라 추기: 보는 중에 강사는 녹화, 수강생은 지금 추는 춤 (다른 곳 = 수강생 실시간 vs 강사 녹화). 끄면 예전처럼 둘 다 녹화 + 핀")]
         public bool followLive = true;
@@ -272,12 +272,12 @@ namespace Touching.View
         // 앞뒤 0.5초를 더 읽어서 다듬을 때 구간 끝도 자연스럽게
         PoseTrack Load(string path, Checkpoint c) => LoadRange(path, c.StartSec - 0.5f, c.EndSec + 0.5f);
 
-        [Tooltip("체크포인트를 볼 때 녹화된 동작을 앞뒤 프레임까지 보고 다듬는다: 튐 · 못 본 관절 메우기, 떨림 줄이기, 뼈 길이 고정 (12/11)")]
+        [Tooltip("체크포인트를 볼 때 녹화된 동작을 앞뒤 프레임까지 보고 다듬는다: 튐 · 못 본 관절 메우기, 떨림 줄이기, 뼈 길이 고정")]
         public bool smoothRecorded = true;
-        /// <summary>다듬는 정도. null = 기본. 전시의 가상 강사는 이미 다듬은 자료라 거의 그대로 튼다 (기본값은 빠른 손동작을 튄 것으로 보고 깎는다, 12/17)</summary>
+        /// <summary>다듬는 정도. null = 기본. 전시의 가상 강사는 이미 다듬은 자료라 거의 그대로 튼다 (기본값은 빠른 손동작을 튄 것으로 보고 깎는다)</summary>
         public PoseTrackSmoother.Options smoothOptions;
 
-        /// <summary>이미 다듬은 자료를 거의 그대로 트는 값 (기본값은 빠른 손동작을 튄 것으로 보고 깎아서 춤이 죽는다, 12/17)</summary>
+        /// <summary>이미 다듬은 자료를 거의 그대로 트는 값 (기본값은 빠른 손동작을 튄 것으로 보고 깎아서 춤이 죽는다)</summary>
         public static readonly PoseTrackSmoother.Options AsIs = new PoseTrackSmoother.Options { SpikeMeters = 10f, Sigma = 0.015f };
         /// <summary>tools/refine_lesson.py가 다듬어 둔 수업인가 (폴더에 refined 파일). 강사 자리의 원점 = 춤추는 자리 가운데</summary>
         public static bool IsRefined(string folder) => !string.IsNullOrEmpty(folder) && File.Exists(Path.Combine(folder, "refined"));
@@ -702,7 +702,7 @@ namespace Touching.View
             if (countdownLeft >= 0f)
             {
                 countdownLeft -= Time.unscaledDeltaTime;
-                if (countdownLeft < 0f) { countdownLeft = -1f; StartCheckpoint(countdownNumber, false, countdownMusic); }   // 3·2·1 뒤에도 정한 음악 자리 (12/14 고침: 예전엔 버려서 다음 자리로 감)
+                if (countdownLeft < 0f) { countdownLeft = -1f; StartCheckpoint(countdownNumber, false, countdownMusic); }   // 3·2·1 뒤에도 정한 음악 자리 (고침: 예전엔 버려서 다음 자리로 감)
             }
             Record();
             if (IsViewing) StepView();
@@ -780,7 +780,7 @@ namespace Touching.View
         }
 
         // 복습: 강사 녹화(peerTrack) + 수강생 녹화(myTrack)를 같이 튼다. 캐릭터는 역할을 따른다:
-        // 내가 수강생이면 강사 = 상대 캐릭터 · 수강생 = 내 캐릭터, 내가 강사면 그 반대 (색이 역할과 맞게, 12/10)
+        // 내가 수강생이면 강사 = 상대 캐릭터 · 수강생 = 내 캐릭터, 내가 강사면 그 반대 (색이 역할과 맞게)
         void StepReview(float at)
         {
             var tAv = teacher ? myAvatar : peerAvatar;
@@ -829,7 +829,7 @@ namespace Touching.View
 
         /// <summary>
         /// 지금(또는 마지막) 시도에서 강사와 가장 오래 달랐던 팔 · 다리 뼈 (PoseCompare 번호). 다른 곳이 없으면 -1.
-        /// 강사가 어디를 짚어 줄지 고를 때 쓴다 (12/16). 몸통 · 어깨 · 골반은 짚기 어려워서 뺀다
+        /// 강사가 어디를 짚어 줄지 고를 때 쓴다. 몸통 · 어깨 · 골반은 짚기 어려워서 뺀다
         /// </summary>
         public int WorstLimb()
         {

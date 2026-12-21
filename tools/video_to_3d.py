@@ -1,4 +1,4 @@
-"""춤 영상 하나(카메라 1대) → 3D 관절 CSV. Unity DanceClipPlayer가 그대로 재생한다 (#162).
+"""춤 영상 하나(카메라 1대) → 3D 관절 CSV. Unity DanceClipPlayer가 그대로 재생한다.
 
 사용:  .venv/bin/python tools/video_to_3d.py <영상.mp4> [-o 출력.csv] [--model mediapipe|rtmw3d]
 
@@ -7,7 +7,7 @@
     처음 실행할 때 내려받는다 (30MB, data/models/mediapipe/).   준비: pip install mediapipe
   - rtmw3d: RTMW3D-x (133점, 손가락 포함). 깊이가 약해서 뼈 길이 조건으로 다시 계산한다. 19초 영상 1분.
     처음 실행할 때 내려받는다 (450MB, ~/.cache/rtmlib).          준비: pip install rtmlib onnxruntime
-  - 11/21 같은 영상 비교: mediapipe가 골반·어깨 회전과 팔의 앞뒤가 더 사람답게 나온다 (뼈 길이 흔들림 9.5% vs 13%).
+  - 같은 영상 비교: mediapipe가 골반·어깨 회전과 팔의 앞뒤가 더 사람답게 나온다 (뼈 길이 흔들림 9.5% vs 13%).
 - 출력 CSV: 열 `t, <관절>_x, _y, _z`(미터). +x 화면 오른쪽, +y 위, +z 카메라 쪽. 바닥이 y = 0.
   mocap.py 녹화 CSV와 같은 모양이라 Unity `MocapJoints.ClipFromCsv`가 읽는다. 모델에 없는 점은 빈칸.
 - 한계: 카메라 1대라 앞뒤 깊이는 모델의 추정이다. 옆에서 보면 폰 3대보다 덜 정확하다.
@@ -100,7 +100,7 @@ def upright_angle(xyz: np.ndarray) -> float:
 def lift_depth(xy: np.ndarray, zm: np.ndarray, sc: np.ndarray, tau: float = 0.08) -> np.ndarray:
     """뼈 길이가 변하지 않는다는 조건으로 깊이를 다시 만든다.
 
-    모델이 준 깊이(zm)를 그대로 쓰면 뼈 길이가 13%쯤 흔들린다 (catch_man 영상, 11/21).
+    모델이 준 깊이(zm)를 그대로 쓰면 뼈 길이가 13%쯤 흔들린다 (catch_man 영상).
     그래서 뼈가 화면에서 확실히 짧아 보일 때는 모델에서 "어느 쪽이 앞인가"만 가져오고 크기는 계산한다:
         깊이 차이 = sqrt(뼈 길이² - 화면 길이²) × tanh(모델의 깊이 차이 / tau)
     뼈 길이 = 화면에서 가장 길게 보였을 때의 길이(상위 10%), 좌우는 평균. tanh는 앞뒤가 바뀔 때 튀지 않게 한다.

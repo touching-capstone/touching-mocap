@@ -71,41 +71,41 @@ namespace Touching.Retarget
         [Tooltip("캐릭터를 옆으로 옮겨 놓는다 (월드 미터, x·z만 씀). Play 중에 바꿔도 된다 — 나란히 보기에서 두 캐릭터를 벌릴 때 (LessonStage)")]
         public Vector3 placeOffset = Vector3.zero;
 
-        [Header("손 (결정 0021: 손바닥 뒤집힘 + 주먹)")]
+        [Header("손 (손바닥 뒤집힘 + 주먹)")]
         [Tooltip("손 값이 오면 손목을 돌리고 손가락을 쥔다. 끄면 손은 팔만 따라간다")]
         public bool hands = true;
         [Tooltip("손바닥을 뒤집을 때 아래팔이 같이 도는 비율 (0 = 손목만 돈다 → 손목 살이 꼬여 보인다)")]
         [Range(0f, 1f)] public float forearmTwist = 0.4f;
         [Tooltip("손이 아래팔에서 꺾일 수 있는 최대 각도(도). 넘는 값은 측정 오류로 보고 이 각도에서 멈춘다")]
         [Range(30f, 120f)] public float wristLimit = 80f;
-        [Tooltip("무릎이 앞으로만 굽게 허벅지 비틀림을 맞춘다 (0 = 끔, 1 = 다 맞춤). 끄면 허벅지 · 정강이를 따로 꺾어서 무릎을 들 때 옆으로 꺾인 것처럼 보였다 (12/8)")]
+        [Tooltip("무릎이 앞으로만 굽게 허벅지 비틀림을 맞춘다 (0 = 끔, 1 = 다 맞춤). 끄면 허벅지 · 정강이를 따로 꺾어서 무릎을 들 때 옆으로 꺾인 것처럼 보였다")]
         [Range(0f, 1f)] public float kneePlane = 1f;
         [Tooltip("허벅지를 축 둘레로 최대 몇 도까지 비트나 (사람 엉덩이 안쪽 · 바깥쪽 돌림은 약 40~45°)")]
         [Range(0f, 90f)] public float kneeTwistLimit = 60f;
-        [Tooltip("발 방향 따라가기 (발뒤꿈치 → 발가락). 끄면 발은 골반 방향만 따라간다 (12/9)")]
+        [Tooltip("발 방향 따라가기 (발뒤꿈치 → 발가락). 끄면 발은 골반 방향만 따라간다")]
         public bool feet = true;
         [Tooltip("발을 골반 방향에서 최대 몇 도까지 돌리나")]
         [Range(10f, 90f)] public float footLimit = 60f;
-        [Tooltip("손가락을 하나씩 굽힌다 (값이 없으면 주먹 값 하나로 다섯 손가락을 같이) (12/9)")]
-        public bool fingers = false;   // 12/9 시험: 손가락 하나하나는 데이터가 못 따라가서 끔 (주먹 값으로 같이 굽힘)
+        [Tooltip("손가락을 하나씩 굽힌다 (값이 없으면 주먹 값 하나로 다섯 손가락을 같이)")]
+        public bool fingers = false;   // 시험: 손가락 하나하나는 데이터가 못 따라가서 끔 (주먹 값으로 같이 굽힘)
         [Tooltip("손 방향 · 주먹을 몸보다 더 부드럽게 (0 = 몸과 같게, 0.9 = 아주 부드럽게). 손 점은 몸보다 많이 튄다")]
         [Range(0f, 0.95f)] public float handSmoothing = 0.5f;
         [Tooltip("손을 잡았다 놓쳤다 할 때 손목 · 손가락이 뚝 바뀌지 않게 이 시간(초)에 걸쳐 넘긴다")]
         [Range(0f, 1f)] public float handFadeSec = 0.3f;
         [Tooltip("어깨(쇄골) 따라가기: 으쓱 · 한쪽 어깨 올리기. 머리에서 각 어깨까지 높이가 평소보다 줄어든 만큼 쇄골을 올린다. 0 = 끔")]
-        [Range(0f, 4f)] public float shoulderGain = 2.2f;   // 2 → 1.2(12/10) → 0.6(12/11 어깨가 자꾸 솟음) → 2.2 (12/17 솟던 원인 = 평소 높이를 잘못 잡던 것을 고침)
+        [Range(0f, 4f)] public float shoulderGain = 2.2f;   // 2 → 1.2 → 0.6(어깨가 자꾸 솟음) → 2.2 (솟던 원인 = 평소 높이를 잘못 잡던 것을 고침)
         [Tooltip("쇄골을 올리는 최대 각도 / 내리는 최대 각도 (도)")]
         public float shoulderUpMax = 30f, shoulderDownMax = 8f;
         [Tooltip("이만큼(m)까지의 어깨 높이 변화는 떨림으로 보고 무시한다")]
         public float shoulderDead = 0.012f;
         [Tooltip("평소 어깨 높이를 잊는 속도 (m/초). 느릴수록 오래 으쓱해도 유지되지만 자세가 바뀌면 늦게 맞춘다")]
         public float shoulderForget = 0.003f;
-        /// <summary>쇄골을 늘 이만큼 내림 · 팔을 내렸을 때 더 내림 (도). 캐릭터는 팔을 벌린 자세로 만들어져서, 안 내리면 서 있을 때 어깨가 각지게 솟아 보인다 (12/17)</summary>
+        /// <summary>쇄골을 늘 이만큼 내림 · 팔을 내렸을 때 더 내림 (도). 캐릭터는 팔을 벌린 자세로 만들어져서, 안 내리면 서 있을 때 어깨가 각지게 솟아 보인다</summary>
         [System.NonSerialized] public float shoulderDrop, shoulderRhythm = 12f;
         [Tooltip("보기용: 머리 ↔ 어깨 거리가 평소보다 준 만큼 (cm, + = 올림). 0 근처에서 안 움직이면 데이터에 신호가 없는 것")]
         [SerializeField] float shrugLeftCm, shrugRightCm;
 
-        [Header("몸통 뚫지 않기 (12/17)")]
+        [Header("몸통 뚫지 않기")]
         [Tooltip("팔꿈치 · 아래팔 · 손이 캐릭터 몸통 안으로 들어가면 겉면까지 밀어낸다. 팔 길이는 그대로")]
         public bool bodyCollide = true;
         /// <summary>팔 · 손의 굵기(반지름, m)와 한 번에 밀어내는 최대 거리</summary>
@@ -156,7 +156,7 @@ namespace Touching.Retarget
         readonly float[] handTarget = new float[PoseFrame.HandFloats * 2], handSmooth = new float[PoseFrame.HandFloats * 2];
         readonly bool[] handShown = new bool[2];
         readonly float[] handW = new float[2];   // 손 값을 얼마나 쓰나 (0 = 팔만 따라감 ~ 1), handFadeSec에 걸쳐 바뀐다
-        // 발 방향 · 손가락별 굽힘 (12/9, PoseCodec Version 3)
+        // 발 방향 · 손가락별 굽힘 (PoseCodec Version 3)
         readonly float[] footTarget = new float[PoseFrame.FootFloats * 2], footSmooth = new float[PoseFrame.FootFloats * 2];
         readonly float[] fingerTarget = new float[PoseFrame.Fingers5 * 2], fingerSmooth = new float[PoseFrame.Fingers5 * 2];
         readonly bool[] footShown = new bool[2], fingerShown = new bool[2];
@@ -187,7 +187,7 @@ namespace Touching.Retarget
         const float JumpSqr = 1f;   // 한 프레임에 1m 넘게 움직이면 사람이 아니라 입력이 바뀐 것 (점프 기능과 상관없음)
 
         // 점프: 데이터의 바닥 높이를 따라가다가 두 발이 다 뜨면 캐릭터를 띄운다
-        // 11/23 · 11/26 녹화(폰 3대): 춤 · 빠른 춤 · 스쿼트 · 한 발 서기에서 낮은 발은 최대 1.5~2.8cm, 점프는 85~95cm 떴다 → 5cm부터 띄운다
+        // 녹화(폰 3대): 춤 · 빠른 춤 · 스쿼트 · 한 발 서기에서 낮은 발은 최대 1.5~2.8cm, 점프는 85~95cm 떴다 → 5cm부터 띄운다
         const float AirDead = 0.05f;    // 이보다 낮게 뜬 건 떨림으로 보고 바닥에 붙인다. 5~10cm는 0에서 부드럽게 이어 붙인다
         const float FloorRise = 0.05f;  // 바닥이 위로 따라가는 빠르기 (m/초). 떨림으로 한 번 내려간 바닥 · 바닥이 살짝 기운 보정을 따라간다
         float floorY, lastPushAt;
@@ -272,7 +272,7 @@ namespace Touching.Retarget
             Vector3 back = -(restHipsBasis * Vector3.forward);
             Transform lToe = B(HumanBodyBones.LeftToes), rToe = B(HumanBodyBones.RightToes);
             // 발목 뼈 → 발가락 뼈는 앞-아래로 기운다(발목이 높다). 데이터 발끝 방향(발뒤꿈치 → 발가락)은 서 있으면 수평이라
-            // 그대로 맞추면 발끝이 위로 들렸다 (12/9) → 휴식 방향을 수평으로 눕혀 비교한다
+            // 그대로 맞추면 발끝이 위로 들렸다 → 휴식 방향을 수평으로 눕혀 비교한다
             restLToe = Flat(lToe != null ? lToe.position - lFoot.position : -back, -back);
             restRToe = Flat(rToe != null ? rToe.position - rFoot.position : -back, -back);
             lKneeAxis = Vector3.Cross(lUL.restDir, back).normalized;
@@ -424,7 +424,7 @@ namespace Touching.Retarget
         /// <summary>
         /// 실시간 손 값 (PoseFrame.Hands 14개 + HandMask). PushLive와 같이 부른다. 값이 없는 손은 팔만 따라가고 편 손이 된다
         /// </summary>
-        /// <summary>발 방향 · 손가락별 굽힘 (12/9). RemoteAvatar가 PushHands 뒤에 부른다</summary>
+        /// <summary>발 방향 · 손가락별 굽힘. RemoteAvatar가 PushHands 뒤에 부른다</summary>
         public void PushExtra(float[] feet6, byte feetMask, float[] fingers10, byte fingersMask)
         {
             if (feet6 != null && feet6.Length == footTarget.Length) { System.Array.Copy(feet6, footTarget, footTarget.Length); footMask = feetMask; } else footMask = 0;
@@ -441,7 +441,7 @@ namespace Touching.Retarget
         /// <summary>다음에 들어오는 자세를 "시작 자리"로 삼는다 (입력을 바꾸거나 연결이 다시 됐을 때. 캐릭터가 놓인 자리로 돌아온다)</summary>
         public void Recenter() => recenter = true;
 
-        /// <summary>캐릭터의 제자리 (서 있을 때 골반 자리 + placeOffset). 무대가 바닥 표시 · 카메라 기준으로 쓴다 (12/11)</summary>
+        /// <summary>캐릭터의 제자리 (서 있을 때 골반 자리 + placeOffset). 무대가 바닥 표시 · 카메라 기준으로 쓴다</summary>
         public bool HasHome => ready;
         public Vector3 Home => restHipsPos + new Vector3(placeOffset.x, 0f, placeOffset.z);
 
@@ -599,7 +599,7 @@ namespace Touching.Retarget
             Vector3 pos = restHipsPos + new Vector3(placeOffset.x, 0f, placeOffset.z);
             if (rootMotion)
             {
-                // 12/16: 방에 들어갈 때 노트북 앞에 서 있으면 거기가 제자리가 되어, 뒤로 가면 캐릭터가 2m 넘게 멀어졌다 → 폰 3D는 맞춘 가운데가 늘 제자리
+                // 방에 들어갈 때 노트북 앞에 서 있으면 거기가 제자리가 되어, 뒤로 가면 캐릭터가 2m 넘게 멀어졌다 → 폰 3D는 맞춘 가운데가 늘 제자리
                 Vector3 m = (p[ROOT] - (homeAtOrigin && live ? Vector3.zero : root0)) * (rigLegLen / dataLegLen);
                 if (homeAtOrigin && live) { m.x = Mathf.Clamp(m.x, -homeRange, homeRange); m.z = Mathf.Clamp(m.z, -homeRange, homeRange); }
                 pos.x += m.x;
@@ -613,7 +613,7 @@ namespace Touching.Retarget
             }
         }
 
-        // 팔이 몸통을 뚫지 않게 (12/17): 캐릭터의 실제 어깨 자리 · 팔 길이로 팔꿈치 → 손목 → 손 자리를 구해 보고,
+        // 팔이 몸통을 뚫지 않게: 캐릭터의 실제 어깨 자리 · 팔 길이로 팔꿈치 → 손목 → 손 자리를 구해 보고,
         // 몸통 안이면 겉면까지 민 자리를 향하도록 위팔 · 아래팔 방향을 고친다. 안 닿는 자세는 그대로다
         void KeepOut(Seg ua, float upLen, float loLen, ref Vector3 up, ref Vector3 lo, bool withHands, int side)
         {
@@ -691,7 +691,7 @@ namespace Touching.Retarget
             return v.sqrMagnitude > 1e-8f ? v.normalized : fallback.normalized;
         }
 
-        // 발 (12/9): 골반 방향으로 돌린 휴식 발끝을 데이터 발끝 방향(발뒤꿈치 → 발가락)으로 꺾는다. footLimit까지만.
+        // 발: 골반 방향으로 돌린 휴식 발끝을 데이터 발끝 방향(발뒤꿈치 → 발가락)으로 꺾는다. footLimit까지만.
         // side = 캐릭터의 발. 거울 모드면 반대쪽 발 값을 좌우로 뒤집어 쓴다. 값이 없으면 골반 방향만
         Quaternion FootRot(Quaternion yaw, Vector3 restToe, bool live, int side)
         {
@@ -753,13 +753,13 @@ namespace Touching.Retarget
             for (int i = 0; i < r.curls.Length; i++)
             {
                 var c = r.curls[i];
-                // 손가락별 값이 있으면 그 손가락 값, 없으면 주먹 값 하나로 (12/9)
+                // 손가락별 값이 있으면 그 손가락 값, 없으면 주먹 값 하나로
                 float bend = has && fingers && fingerShown[src] ? Mathf.Clamp01(fingerSmooth[src * PoseFrame.Fingers5 + c.finger]) * w : fist;
                 c.bone.localRotation = bend > 0.001f ? c.restLocal * Quaternion.AngleAxis(bend * c.deg, c.axis) : c.restLocal;
             }
         }
 
-        // 어깨 (12/8): 으쓱하면 머리는 그대로이고 어깨만 귀 쪽으로 올라온다 → 머리 가운데(두 귀)에서 이 어깨까지의
+        // 어깨: 으쓱하면 머리는 그대로이고 어깨만 귀 쪽으로 올라온다 → 머리 가운데(두 귀)에서 이 어깨까지의
         // 거리를 왼쪽 · 오른쪽 따로 잰다. 평소 높이 = 최근에 가장 컸던 값(어깨를 내린 자세, 천천히 잊음).
         // 줄어든 만큼(= 올린 높이)을 어깨 반폭으로 나눈 각도로 쇄골을 가슴 앞쪽 축 둘레로 올린다. 위팔은 그 위에서 데이터 방향.
         // (예전 방법 = 골반 ↔ 어깨 몸통 길이는 으쓱해도 거의 안 변해서 반응이 없었다)
@@ -769,8 +769,8 @@ namespace Touching.Retarget
             float ang = 0f;
             Vector3 up = dChest * Vector3.up;
             // 높이가 아니라 거리: 고개를 숙이면 머리는 목 아래(두 어깨 사이)를 축으로 돌아서 어깨까지 거리가 거의 그대로다.
-            // 높이로 쟀더니 고개 숙이면 어깨가 솟았다 (12/9). 으쓱하면 어깨가 귀 쪽으로 와서 거리가 준다
-            // 고개를 옆으로 꺾으면 머리가 한쪽 어깨로 다가가 그쪽이 으쓱한 것처럼 보였다 (12/9) → 머리의 옆쪽(가슴 좌우축) 위치를 빼고
+            // 높이로 쟀더니 고개 숙이면 어깨가 솟았다. 으쓱하면 어깨가 귀 쪽으로 와서 거리가 준다
+            // 고개를 옆으로 꺾으면 머리가 한쪽 어깨로 다가가 그쪽이 으쓱한 것처럼 보였다 → 머리의 옆쪽(가슴 좌우축) 위치를 빼고
             // 두 어깨 가운데 면에 있다고 보고 잰다. 한쪽 으쓱은 어깨가 위로 가는 것이라 그대로 잡힌다
             Vector3 right = dChest * Vector3.right;
             Vector3 head = p[CHEAD] - right * Vector3.Dot(p[CHEAD] - p[CSH], right);
@@ -779,7 +779,7 @@ namespace Touching.Retarget
             ref float shown = ref (side < 0f ? ref lShrug : ref rShrug);
             if (h > 0.12f && h < 0.45f && half > 0.05f)
             {
-                // 팔을 들면 어깨도 저절로 올라가 거리가 준다 (12/10 · 12/14 녹화: 옆으로 90°에 약 2cm, 위로 140°에 3.5cm) → 으쓱이 아니니 되돌려 놓고 본다
+                // 팔을 들면 어깨도 저절로 올라가 거리가 준다 (녹화: 옆으로 90°에 약 2cm, 위로 140°에 3.5cm) → 으쓱이 아니니 되돌려 놓고 본다
                 float raise = Vector3.Angle(arm, Vector3.down);
                 float now = h + (raise < 90f ? 0.02f * Mathf.Clamp01((raise - 35f) / 55f) : 0.02f + 0.015f * Mathf.Clamp01((raise - 90f) / 50f));
                 ref float age = ref (side < 0f ? ref lAge : ref rAge);
@@ -792,7 +792,7 @@ namespace Touching.Retarget
                 }
                 else
                 {
-                    // 평소 높이 = 요즘 값의 위쪽 (약 77%). 예전엔 "가장 컸던 값"이라 한 번만 튀어도 어깨가 1분씩 솟아 있었다 (12/17)
+                    // 평소 높이 = 요즘 값의 위쪽 (약 77%). 예전엔 "가장 컸던 값"이라 한 번만 튀어도 어깨가 1분씩 솟아 있었다
                     off = 0f; age += shrugDt;
                     float fast = age < 3f ? 12f : 1f;
                     h0 += Mathf.Clamp(now - h0, -shoulderForget * fast * shrugDt, 0.01f * fast * shrugDt);
@@ -813,7 +813,7 @@ namespace Touching.Retarget
             return d;
         }
 
-        // 다리 (12/8): 허벅지를 꺾은 뒤, 무릎이 굽는 축이 데이터의 (골반 · 무릎 · 발목) 면에 오도록 허벅지를 축 둘레로 비튼다.
+        // 다리: 허벅지를 꺾은 뒤, 무릎이 굽는 축이 데이터의 (골반 · 무릎 · 발목) 면에 오도록 허벅지를 축 둘레로 비튼다.
         // 그래야 정강이가 무릎 경첩대로(앞으로) 굽는다. 다리가 거의 펴져 있으면 면이 정해지지 않으니 10~30°에서 서서히 켠다.
         // 데이터가 뒤로 굽은 것처럼 나오면(펴진 무릎의 떨림) 반대 면으로 보고 작은 쪽으로 돌린다
         void Leg(Seg ul, Seg ll, Quaternion parent, Vector3 thigh, Vector3 shin, Vector3 axisRest)

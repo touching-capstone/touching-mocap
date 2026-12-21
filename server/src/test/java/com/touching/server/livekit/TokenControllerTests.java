@@ -7,7 +7,7 @@ import java.util.Base64;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 
-/** 토큰 안에 방·이름·권한이 제대로 들어가는지, LiveKit 주소를 제대로 알려 주는지 (#34) */
+/** 토큰 안에 방·이름·권한이 제대로 들어가는지, LiveKit 주소를 제대로 알려 주는지 */
 class TokenControllerTests {
 
     private static String payload(String jwt) {

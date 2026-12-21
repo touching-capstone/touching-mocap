@@ -1,4 +1,4 @@
-// #29 LiveKit 연결 테스트 (개발용). Sandbox_C 에 빈 GameObject 를 만들고 이 컴포넌트를 붙여 쓴다.
+// LiveKit 연결 테스트 (개발용). Sandbox_C 에 빈 GameObject 를 만들고 이 컴포넌트를 붙여 쓴다.
 //
 // 하는 일
 //   1. 서버 주소 + 토큰으로 방에 입장
@@ -35,7 +35,7 @@ namespace Touching.App.Dev
         [SerializeField] int cameraHeight = 480;
         [SerializeField] int cameraFps = 30;
 
-        [Header("관절 (#33)")]
+        [Header("관절")]
         [Tooltip("내 자세를 보여 주는 캐릭터. 이 캐릭터가 지금 하는 자세를 상대에게 보낸다 (지금은 FakePoseSource가 움직임, W4에 엔진 출력으로 바뀜)")]
         [SerializeField] RemoteAvatar myAvatar;
         [Tooltip("상대가 보낸 관절로 움직이는 캐릭터")]
@@ -78,7 +78,7 @@ namespace Touching.App.Dev
             // 팀 공용 PlayerSettings 대신 여기서만 켠다. 실제 앱(Desktop)은 W3에 팀과 정해 PlayerSettings 로.
             Application.runInBackground = true;
 
-            // 앱 서버에서 토큰 받기 패널 (#34). 씬을 고치지 않고 자동으로 붙인다
+            // 앱 서버에서 토큰 받기 패널. 씬을 고치지 않고 자동으로 붙인다
             if (GetComponent<AppServerTokenPanel>() == null) gameObject.AddComponent<AppServerTokenPanel>();
         }
 
@@ -145,7 +145,7 @@ namespace Touching.App.Dev
         /// <summary>방에 들어갔거나 들어가는 중인가</summary>
         public bool IsInRoom => _room != null;
 
-        /// <summary>앱 서버가 준 LiveKit 주소와 토큰을 입력 칸에 채운다 (#34)</summary>
+        /// <summary>앱 서버가 준 LiveKit 주소와 토큰을 입력 칸에 채운다</summary>
         public void SetConnection(string url, string newToken)
         {
             serverUrl = url;
@@ -157,7 +157,7 @@ namespace Touching.App.Dev
 
         IEnumerator PublishCamera()
         {
-            // 동작 인식용 웹캠(Kiyo X)은 쓰지 않는다 (#218)
+            // 동작 인식용 웹캠(Kiyo X)은 쓰지 않는다
             var device = Touching.App.Lesson.LessonLiveKit.PickCallCamera(null);
             if (device == null) { Log("쓸 웹캠이 없습니다 (동작 인식용 웹캠은 빼고 찾음)"); yield break; }
             _webCam = new WebCamTexture(device, cameraWidth, cameraHeight, cameraFps);

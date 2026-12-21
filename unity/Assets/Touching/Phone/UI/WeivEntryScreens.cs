@@ -13,7 +13,7 @@ namespace Touching.Phone.UI
     // 화면 이름은 PhoneScreens.Go("Login") 등. 좌표·색은 Figma 그대로 (WeivScreen.Put의 붙는 쪽만 정함)
 
     /// <summary>
-    /// 시작 화면 (Figma 1194:2126 "스플래시 / 모바일/안내 깜빡", 12/10): 가운데 로고 + 아래 "화면을 터치해 시작하세요"(깜빡임).
+    /// 시작 화면 (Figma 1194:2126 "스플래시 / 모바일/안내 깜빡"): 가운데 로고 + 아래 "화면을 터치해 시작하세요"(깜빡임).
     /// 아무 곳이나 누르면 로그인(출입증이 있으면 고르기) 화면으로
     /// </summary>
     public class WeivSplash : WeivScreen
@@ -34,9 +34,9 @@ namespace Touching.Phone.UI
     }
 
     /// <summary>
-    /// 로그인 (Figma 903:1535, 12/10 판): 로고 · 아이디/이메일 · 비밀번호(비밀번호 찾기) · 로그인 상태 유지 · 수강생/강사 · 카카오 · 구글 · 애플 · 회원가입.
+    /// 로그인 (Figma 903:1535, 판): 로고 · 아이디/이메일 · 비밀번호(비밀번호 찾기) · 로그인 상태 유지 · 수강생/강사 · 카카오 · 구글 · 애플 · 회원가입.
     /// 아이디 로그인 = 앱 서버 /api/auth/login (노트북 앱과 같은 계정). Figma에 로그인 단추가 없어서 비밀번호 칸에서 키보드 "완료"(또는 칸을 벗어나면) 로그인.
-    /// 카카오 · 구글 · 애플 = 진짜 로그인 (12/9, Net/SocialLogin). 회원가입 = /api/auth/signup.
+    /// 카카오 · 구글 · 애플 = 진짜 로그인 (Net/SocialLogin). 회원가입 = /api/auth/signup.
     /// 로그인 상태 유지를 끄면 앱을 다시 켤 때 출입증을 지운다 (PhoneScreens.StartScreen). 실패하면 이유 + "로그인 없이 계속"(카메라는 로그인 없이 됨)
     /// </summary>
     public class WeivLogin : WeivScreen
@@ -137,7 +137,7 @@ namespace Touching.Phone.UI
 
         static TextField Field(VisualElement form, float y, string hint, bool password)
         {
-            var f = new TextField { isPasswordField = password, hideMobileInput = true };   // iOS 키보드 위 입력 띠가 칸을 가려서 숨김 (12/10 폰)
+            var f = new TextField { isPasswordField = password, hideMobileInput = true };   // iOS 키보드 위 입력 띠가 칸을 가려서 숨김 (폰)
             // 아이디: iOS 기본 키보드는 첫 글자를 대문자로 바꿈 → 이메일 키보드(대문자 자동 없음, @ 있음) + 자동 고침 끔
             if (!password) f.keyboardType = TouchScreenKeyboardType.EmailAddress;
             f.autoCorrection = false;
@@ -256,7 +256,7 @@ namespace Touching.Phone.UI
         }
     }
 
-    /// <summary>카메라 · 복습 영상 고르기 (Figma 1039:1287, 12/10 판): "오늘은 무엇을 할까요?" + 레슨 입장 · 복습 영상</summary>
+    /// <summary>카메라 · 복습 영상 고르기 (Figma 1039:1287, 판): "오늘은 무엇을 할까요?" + 레슨 입장 · 복습 영상</summary>
     public class WeivChoose : WeivScreen
     {
         public WeivChoose(Action<string> go)
@@ -301,12 +301,12 @@ namespace Touching.Phone.UI
             Pos(t, 0, 181 - 1 - 3, 327, 30); card.Add(t);
             var d = Text("휴대폰으로 스캔하면 카메라가 연결돼요.", 14, Text2, "r", TextAnchor.UpperCenter);
             Pos(d, 0, 223 - 1 - 2, 327, 22); card.Add(d);
-            // 이 폰의 카메라 자리 (QR에 번호가 없을 때 쓰는 번호, 결정 0025: 폰 = 1번 정면). 누르면 바꾸기
+            // 이 폰의 카메라 자리 (QR에 번호가 없을 때 쓰는 번호: 폰 = 1번 정면). 누르면 바꾸기
             _cam = Text("", 13, Text2, "m", TextAnchor.MiddleCenter);
             var camBox = Button(new Color(1, 1, 1, 0.7f), 16, () => CamSheet.Open(Root, _sender, UpdateCam), 1, LineC);
             camBox.Add(_cam);
             _cam.style.flexGrow = 1;
-            _cam.style.whiteSpace = WhiteSpace.NoWrap;      // 12/9 폰: 180 폭에서 "바꾸 / 기"로 줄바꿈됨
+            _cam.style.whiteSpace = WhiteSpace.NoWrap;      // 폰: 180 폭에서 "바꾸 / 기"로 줄바꿈됨
             Put(camBox, 66.5f, 512, 260, 34, 'C', 'M');
             UpdateCam();
 
@@ -324,7 +324,7 @@ namespace Touching.Phone.UI
     }
 
     /// <summary>
-    /// QR 스캔 (Figma 903:1538, 12/9 새 디자인): 가운데 네모 칸만 카메라가 그대로 보이고 바깥은 밝게 가린다(Figma "차광").
+    /// QR 스캔 (Figma 903:1538, 새 디자인): 가운데 네모 칸만 카메라가 그대로 보이고 바깥은 밝게 가린다(Figma "차광").
     /// 위 = 닫기(×) · "QR코드 스캔" · 안내, 아래 = 연결 코드 직접 입력(키보드, 노트북 QR 아래 4자리) · 손전등. QR을 읽으면 바로 후면 카메라 화면으로.
     /// 실제 카메라는 어두워서 Figma의 5% 차광으로는 글자가 안 읽힌다 → 바깥을 Figma 대기 화면 색으로 82% 덮는다
     /// </summary>
@@ -363,7 +363,7 @@ namespace Touching.Phone.UI
             // 스캔 칸: 흰 4px 테두리. 눌러도 다시 찾기
             _scan = Put(Button(new Color(1, 1, 1, 0.01f), 0, () => _sender?.ScanQr(true), 4, new Color(254 / 255f, 1, 253 / 255f, 0.95f)), BoxX, BoxY, BoxS, BoxS, 'C', 'M');
 
-            Back(() => go("QrGuide"), 44, 24, 1f);         // Figma 1048:1400 "스캔 닫기" (12/10: × → ←, 흰 바탕)
+            Back(() => go("QrGuide"), 44, 24, 1f);         // Figma 1048:1400 "스캔 닫기" (× → ←, 흰 바탕)
             Brand();
 
             _title = Put(Text("QR코드 스캔", 25, Ink, "b", TextAnchor.UpperCenter), 0, 120, 393, 36, 'C', 'M');
@@ -401,7 +401,7 @@ namespace Touching.Phone.UI
             float x, y, s;
             if (W > H)
             {
-                // 가로: 왼쪽 = 스캔 칸, 오른쪽 = 글자 · 단추 (세로 배치를 그대로 두면 칸이 너무 작아짐, 12/9 폰)
+                // 가로: 왼쪽 = 스캔 칸, 오른쪽 = 글자 · 단추 (세로 배치를 그대로 두면 칸이 너무 작아짐, 폰)
                 float l = SafeL, r = W - SafeR;
                 s = Mathf.Min(BoxS, H - 56f);
                 float lc = l + (r - l) * 0.36f, rc = l + (r - l) * 0.74f;
@@ -449,7 +449,7 @@ namespace Touching.Phone.UI
             else if (!_sender.Scanning) msg = "네모 칸을 누르면 다시 찾아요";
             else
             {
-                // 기본 안내는 위 설명과 같은 말이라 겹치지 않게 "찾는 중"만 (12/9 폰). 다른 QR이 보일 때 등만 그대로 보여 준다
+                // 기본 안내는 위 설명과 같은 말이라 겹치지 않게 "찾는 중"만 (폰). 다른 QR이 보일 때 등만 그대로 보여 준다
                 var q = _sender.QrMessage;
                 msg = string.IsNullOrEmpty(q) || q.StartsWith("노트북 화면의 QR을") ? "QR을 찾고 있어요…" : q;
             }
@@ -626,7 +626,7 @@ namespace Touching.Phone.UI
             _frame = Box(null, 26, 1, new Color(1, 1, 1, 0.95f));
             Root.Add(_frame);
             Brand(onCamera: true);
-            // 뒤로 (Figma 1283:35103, 12/10): 멈춤과 같음 = 연결돼 있으면 두 번 눌러야 끊고 QR 안내로
+            // 뒤로 (Figma 1283:35103): 멈춤과 같음 = 연결돼 있으면 두 번 눌러야 끊고 QR 안내로
             Back(Stop, 44, 24, 1f, C(0xD9E0D7));
 
             // 연결 상태 칩 (Figma 910:10054): 폰 그림 + 점. 점 색 = 초록 보내는 중 · 노랑 연결 중 · 빨강 못 찾음

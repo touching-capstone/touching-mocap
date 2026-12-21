@@ -1,5 +1,5 @@
-// 메뉴 Touching > 엔진: 리모트 캐릭터 프리팹(#66)과 Sandbox_B 시험 장면을 코드로 만든다.
-// 손으로 만들지 않는 이유: 캐릭터를 바꿀 때(11/20 D 캐릭터) 같은 순서로 다시 만들 수 있게.
+// 메뉴 Touching > 엔진: 리모트 캐릭터 프리팹과 Sandbox_B 시험 장면을 코드로 만든다.
+// 손으로 만들지 않는 이유: 캐릭터를 바꿀 때(D 캐릭터) 같은 순서로 다시 만들 수 있게.
 using Touching.Remote;
 using Touching.Retarget;
 using UnityEditor;
@@ -11,7 +11,7 @@ namespace Touching.EditorTools
     public static class RemoteAvatarBuilder
     {
         const string PrefabPath = "Assets/Touching/Engine/Remote/RemoteAvatar.prefab";
-        const string CharacterPath = "Assets/Touching/Engine/TestAssets/Human_Men.fbx";   // 12/9: 디자이너 최종 남자 모델 (예전 시험용 Test_Ybot은 목록에서 뺐다 — 전시 빌드에 넣지 않는다)
+        const string CharacterPath = "Assets/Touching/Engine/TestAssets/Human_Men.fbx";   // 디자이너 최종 남자 모델 (예전 시험용 Test_Ybot은 목록에서 뺐다 — 전시 빌드에 넣지 않는다)
         const string SandboxB = "Assets/Touching/Scenes/Sandbox_B.unity";
 
         [MenuItem("Touching/엔진/리모트 캐릭터 프리팹 다시 만들기", priority = 100)]
@@ -76,7 +76,7 @@ namespace Touching.EditorTools
             Debug.Log("[Touching] Sandbox_B 준비 완료 → Play 하면 가짜 상대가 움직입니다.");
         }
 
-        // 영상에서 뽑은 춤(#162)을 지금 열린 장면의 캐릭터로 튼다.
+        // 영상에서 뽑은 춤을 지금 열린 장면의 캐릭터로 튼다.
         // Play를 시작한 뒤에 오브젝트를 만든다 → 장면 파일에 남지 않고, Play를 멈추면 사라진다
         const string DancePref = "Touching.PlayDanceClip";
 
@@ -99,7 +99,7 @@ namespace Touching.EditorTools
             };
         }
 
-        // 캐릭터 잡고 돌려 보기(#69)를 지금 Play 중인 장면의 카메라에 붙인다. Play를 멈추면 사라진다
+        // 캐릭터 잡고 돌려 보기를 지금 Play 중인 장면의 카메라에 붙인다. Play를 멈추면 사라진다
         [MenuItem("Touching/엔진/캐릭터 돌려 보기 켜기 (Play 중)", priority = 103)]
         public static void AddOrbitView()
         {
@@ -110,7 +110,7 @@ namespace Touching.EditorTools
             Debug.Log("[Touching] 돌려 보기: Game 화면에서 드래그 = 회전 · 휠/두 손가락 스크롤/오른쪽 드래그/↑↓ = 확대 · 더블 클릭 또는 R = 처음 각도");
         }
 
-        // 끝까지 연결 시험(#41): 지금 Play 중인 장면(Sandbox_C의 LiveKit 화면 등)에 단추 3개를 띄운다. Play를 멈추면 사라진다
+        // 끝까지 연결 시험: 지금 Play 중인 장면(Sandbox_C의 LiveKit 화면 등)에 단추 3개를 띄운다. Play를 멈추면 사라진다
         [MenuItem("Touching/엔진/끝까지 연결 시험 켜기 (Play 중)", priority = 104)]
         public static void AddEndToEndTest()
         {
@@ -120,7 +120,7 @@ namespace Touching.EditorTools
             Debug.Log("[Touching] 끝까지 연결 시험: Game 화면 오른쪽 위 단추 — 진짜 3D(폰 3대) · 영상 춤 · 돌려 보기 2칸");
         }
 
-        // ───────── 3D 무대 (LessonStage, #41 · #166): 3D 칸 하나에 내 캐릭터 + 상대 캐릭터(회색 반투명) ─────────
+        // ───────── 3D 무대 (LessonStage): 3D 칸 하나에 내 캐릭터 + 상대 캐릭터(회색 반투명) ─────────
         const string StagePath = "Assets/Touching/Engine/View/LessonStage.prefab";
         const string GhostPath = "Assets/Touching/Engine/View/LessonGhost.mat";
         const string StagePref = "Touching.PlayLessonStage";
@@ -201,7 +201,7 @@ namespace Touching.EditorTools
                 mat = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "LessonGhost" };
                 AssetDatabase.CreateAsset(mat, GhostPath);
             }
-            // 12/10: URP Lit 투명은 Unity가 재질을 다시 읽을 때 깊이 쓰기를 꺼 버려서 몸 안쪽이 비쳤다 → 깊이 먼저 그리는 전용 셰이더
+            // URP Lit 투명은 Unity가 재질을 다시 읽을 때 깊이 쓰기를 꺼 버려서 몸 안쪽이 비쳤다 → 깊이 먼저 그리는 전용 셰이더
             var ghostShader = Shader.Find("Touching/Ghost");
             if (ghostShader != null)
             {
@@ -263,7 +263,7 @@ namespace Touching.EditorTools
             Debug.Log("[Touching] 3D 무대 시험: 색 = 나, 회색 = 상대(가짜 동작). 드래그 = 회전 · 휠/두 손가락 스크롤 = 확대. 위 단추로 진짜 3D · 영상 춤 · 겹쳐/나란히/내 동작만");
         }
 
-        // 실험 녹화 화면 (11/26 카메라 수 실험 · 데모 영상): 3D 무대 + 폰 3대 영상(없으면 2D 관절) + 회차 · 녹화 단추 + 숫자 줄
+        // 실험 녹화 화면 (카메라 수 실험 · 데모 영상): 3D 무대 + 폰 3대 영상(없으면 2D 관절) + 회차 · 녹화 단추 + 숫자 줄
         // Play를 시작한 뒤에 만든다 → 장면 파일에 남지 않는다. Sandbox_B에서 쓰는 것을 권한다 (Desktop 장면이면 앱 화면을 가린다)
         const string ExperimentPref = "Touching.PlayExperimentScreen";
 

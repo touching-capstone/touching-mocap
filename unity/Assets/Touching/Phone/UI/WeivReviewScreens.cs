@@ -9,7 +9,7 @@ using static Touching.Phone.UI.UiKit;
 
 namespace Touching.Phone.UI
 {
-    // 복습 영상 (수강생 시나리오 수정안5 10단계 "다시 보기", 쇼케이스 영상 1:35 · 12/10 테스트 컷 C12).
+    // 복습 영상 (수강생 시나리오 수정안5 10단계 "다시 보기", 쇼케이스 영상 1:35 · 테스트 컷 C12).
     // 구간 기록(Figma 903:1566) = 체크포인트 목록 → 구간 재생(Figma 903:1567) = 강사 동작과 내 동작을 나란히, 자주 틀린 뼈는 빨강
     // 데이터는 ReviewStore (앱 서버의 수업 기록, 노트북 앱과 같은 계정)
 
@@ -48,7 +48,7 @@ namespace Touching.Phone.UI
             _lessonChip.Add(mid);
             _newer = StepBtn(false); _lessonChip.Add(_newer);
             Put(_lessonChip, 96.5f, 23.5f, 200, 45, 'C', 'T');
-            Back(() => go(_back, 0), 45, 19, 0.95f, LineC, 20, 23.5f);   // Figma 910:6185 (12/10: 왼쪽 위)
+            Back(() => go(_back, 0), 45, 19, 0.95f, LineC, 20, 23.5f);   // Figma 910:6185 (왼쪽 위)
         }
 
         public override void Enter()
@@ -81,7 +81,7 @@ namespace Touching.Phone.UI
             switch (ReviewStore.St)
             {
                 case ReviewStore.State.NeedLogin:
-                    // 12/9: 로그인은 처음 화면의 카카오 · 구글 · 애플로 한 번만 (복습에서 다시 묻지 않게). 노트북 앱과 같은 방법으로 로그인해야 같은 수업이 보인다
+                    // 로그인은 처음 화면의 카카오 · 구글 · 애플로 한 번만 (복습에서 다시 묻지 않게). 노트북 앱과 같은 방법으로 로그인해야 같은 수업이 보인다
                     Notice(string.IsNullOrEmpty(ReviewStore.Message) ? "로그인하면 수업의 체크포인트를\n다시 볼 수 있어요" : ReviewStore.Message,
                         "로그인하러 가기", () => _go("Login", 0));
                     return;
@@ -133,7 +133,7 @@ namespace Touching.Phone.UI
                 w.style.backgroundColor = new Color(1, 1, 1, 0.8f);
                 Radius(w, 13);
                 w.style.paddingLeft = 12; w.style.paddingRight = 12; w.style.height = 26;
-                w.style.position = Position.Absolute; w.style.top = 311 - 26 - 10; w.style.left = 14;   // 12/10: 오른쪽 위는 로고(Brand)에 가려서 → 어두운 띠 바로 위 왼쪽
+                w.style.position = Position.Absolute; w.style.top = 311 - 26 - 10; w.style.left = 14;   // 오른쪽 위는 로고(Brand)에 가려서 → 어두운 띠 바로 위 왼쪽
                 card.Add(w);
             }
 
@@ -154,7 +154,7 @@ namespace Touching.Phone.UI
         {
             var box = Box(new Color(1, 1, 1, 0.72f), 24, 1, new Color(1, 1, 1, 0.95f));
             box.style.position = Position.Relative;
-            box.style.width = 373; box.style.minHeight = h; box.style.marginBottom = 12; box.style.marginTop = h > 150 ? 96 : 84;   // 12/9 폰: 70이면 로고 바로 밑에 붙어 답답함
+            box.style.width = 373; box.style.minHeight = h; box.style.marginBottom = 12; box.style.marginTop = h > 150 ? 96 : 84;   // 폰: 70이면 로고 바로 밑에 붙어 답답함
             box.style.alignItems = Align.Center; box.style.justifyContent = Justify.Center;
             box.style.paddingLeft = 24; box.style.paddingRight = 24; box.style.paddingTop = 20; box.style.paddingBottom = 20;
             var l = Text(msg, 15, Text1, "m", TextAnchor.MiddleCenter);
@@ -247,7 +247,7 @@ namespace Touching.Phone.UI
             PicIn(chip, "bookmark_dark", 11 - 1, 10 - 1, 22, 22);
             _cpText = Text("", 14, C(0x1E1F22), "m", TextAnchor.MiddleLeft);
             Pos(_cpText, 44, 0, 80, 43); chip.Add(_cpText);
-            Back(() => go("ReviewList", 0), 52, 22, 0.95f, LineC, 20, 20);   // Figma 1283:35231 "체크포인트 목록" (12/10: 왼쪽 위 ←)
+            Back(() => go("ReviewList", 0), 52, 22, 0.95f, LineC, 20, 20);   // Figma 1283:35231 "체크포인트 목록" (왼쪽 위 ←)
 
             _worst = Text("", 13, C(0xB4232A), "m", TextAnchor.MiddleCenter);
             _worst.style.backgroundColor = new Color(1, 1, 1, 0.85f);
@@ -343,7 +343,7 @@ namespace Touching.Phone.UI
             _next.style.backgroundColor = hasNext ? C(0x3B4350) : new Color(0, 0, 0, 0);
         }
 
-        /// <summary>구간 전체에서 강사·나의 가장 큰 몸 크기를 재서 세 칸에 같이 넣는다 (뼈대가 칸 밖으로 잘리지 않게, 12/10)</summary>
+        /// <summary>구간 전체에서 강사·나의 가장 큰 몸 크기를 재서 세 칸에 같이 넣는다 (뼈대가 칸 밖으로 잘리지 않게)</summary>
         void FitBodies()
         {
             float r = 0.45f, h = 1.9f;

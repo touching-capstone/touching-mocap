@@ -16,7 +16,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * 애플 · 구글이 준 증표(JWT) 확인 (#238).
+ * 애플 · 구글이 준 증표(JWT) 확인.
  * ① 그 회사 공개 키로 서명 확인 (RS256) ② 만료(exp) ③ 발급자(iss) ④ 받는 앱(aud = 우리 앱) → 맞으면 sub(사용자 번호).
  */
 public class JwtIdTokenChecker {

@@ -84,7 +84,7 @@ namespace Touching.Phone.UI
 
         void Start()
         {
-            // 12/10 폰: iOS 키보드 위 입력 띠가 로그인 칸을 가림 → 띠를 숨기고 글자는 칸 안에서 보이게 (FollowKeyboard가 칸을 키보드 위로 올림)
+            // 폰: iOS 키보드 위 입력 띠가 로그인 칸을 가림 → 띠를 숨기고 글자는 칸 안에서 보이게 (FollowKeyboard가 칸을 키보드 위로 올림)
             TouchScreenKeyboard.hideInput = true;
             _host = _doc.rootVisualElement;
             _host.AddToClassList("weiv-host");             // 가로 배경을 화면 전체에 (Theme.uss .weiv-host)
@@ -93,7 +93,7 @@ namespace Touching.Phone.UI
             ApplyLayout();
             Light = ReadLight();
             ApplyTheme();
-            Go(StartScreen());    // 12/9 시나리오 버전부터 (예전 01~07은 로그인 화면 로고를 3초 눌러서)
+            Go(StartScreen());    // 시나리오 버전부터 (예전 01~07은 로그인 화면 로고를 3초 눌러서)
             ApplyDev();
         }
 
@@ -121,7 +121,7 @@ namespace Touching.Phone.UI
 #endif
         }
 
-        /// <summary>매 프레임 아이폰 설정을 확인 (값 하나 읽기라 가벼움 · 11/21 "1초 딜레이" → 0.5초 간격을 없앰). 에디터는 F2</summary>
+        /// <summary>매 프레임 아이폰 설정을 확인 (값 하나 읽기라 가벼움 · "1초 딜레이" → 0.5초 간격을 없앰). 에디터는 F2</summary>
         void CheckTheme()
         {
 #if ENABLE_INPUT_SYSTEM && UNITY_EDITOR
@@ -186,7 +186,7 @@ namespace Touching.Phone.UI
             else if (_ignoreIsland) _panel.scale = Screen.height / DesignShortSide;   // 예전처럼 화면 폭 전체, 줄이지 않음
             else
             {
-                // 가로: 카메라(다이내믹 아일랜드)가 있는 쪽만 안전 영역 폭만큼 비우고, 나머지에 Figma 852pt가 들어가게 (11/21 폰: 노치 쪽이 잘림)
+                // 가로: 카메라(다이내믹 아일랜드)가 있는 쪽만 안전 영역 폭만큼 비우고, 나머지에 Figma 852pt가 들어가게 (폰: 노치 쪽이 잘림)
                 float inset = IslandInsetPx();
                 _panel.scale = Mathf.Min((Screen.width - inset) / DesignLongSide, Screen.height / DesignShortSide);
             }
@@ -242,7 +242,7 @@ namespace Touching.Phone.UI
         {
             if (_host == null) return;
             _host.EnableInClassList("mount", _mount != null);
-            // 거치 모드는 화면 전체 검정: 가로 배경 그림(.weiv-host.landscape.light 등)이 USS 우선순위로 이기므로 코드에서 직접 지움 (11/21 폰: 띠에 밝은 배경이 보임)
+            // 거치 모드는 화면 전체 검정: 가로 배경 그림(.weiv-host.landscape.light 등)이 USS 우선순위로 이기므로 코드에서 직접 지움 (폰: 띠에 밝은 배경이 보임)
             _host.style.backgroundImage = _mount != null ? new StyleBackground(StyleKeyword.None) : new StyleBackground(StyleKeyword.Null);
             bool portrait = Screen.height >= Screen.width;
             if (_mount == null && _weiv != null)
@@ -287,7 +287,7 @@ namespace Touching.Phone.UI
             _index = i;
             _weiv = null; _weivName = "";
             SetRotates(true);
-            // 모든 화면이 같은 크기·위치 (06만 빼면 05 → 06에서 화면이 커지며 튀었음, 11/21). 예외가 필요하면 여기 화면 이름을 넣는다
+            // 모든 화면이 같은 크기·위치 (06만 빼면 05 → 06에서 화면이 커지며 튀었음). 예외가 필요하면 여기 화면 이름을 넣는다
             bool ignore = false;
             if (ignore != _ignoreIsland) { _ignoreIsland = ignore; ApplyLayout(); }
             // 모드가 바뀌면 다시 그릴 화면: 색을 코드로 정하는 05~07만 (01~04는 USS라 클래스만 바꾸면 됨, 01 등장 움직임도 다시 안 나옴)
@@ -352,7 +352,7 @@ namespace Touching.Phone.UI
             if (!string.IsNullOrEmpty(env)) return env;
             var args = System.Environment.GetCommandLineArgs();
             for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "-weivScreen") return args[i + 1];
-            // 12/10 Figma: 시작 화면(터치해 시작) → 로그인. 출입증이 있으면 터치 뒤 고르기 화면으로. 로그아웃은 복습 목록 아래 "계정 · 로그아웃"
+            // Figma: 시작 화면(터치해 시작) → 로그인. 출입증이 있으면 터치 뒤 고르기 화면으로. 로그아웃은 복습 목록 아래 "계정 · 로그아웃"
             // 로그인 화면의 "로그인 상태 유지"를 안 켰으면 앱을 새로 켤 때 출입증을 지운다 (전시 폰을 여러 사람이 씀)
             if (PlayerPrefs.GetInt(WeivLogin.KeepPref, 0) == 0) Touching.Phone.Net.LessonClient.Logout();
             return "Start";
@@ -390,7 +390,7 @@ namespace Touching.Phone.UI
         }
 
         /// <summary>
-        /// 카메라·관절 계산은 06·07·거치 모드에서만 (또는 개발자 화면을 볼 때). 01~05에서는 꺼서 발열을 줄인다 (11/21)
+        /// 카메라·관절 계산은 06·07·거치 모드에서만 (또는 개발자 화면을 볼 때). 01~05에서는 꺼서 발열을 줄인다
         /// </summary>
         void UpdateCamera()
         {
@@ -526,7 +526,7 @@ namespace Touching.Phone.UI
                     // 내 카메라 칸에 센터 스테이지 영상을 쓰는 동안만 Swift가 영상을 만든다 (떠날 때 끔)
                     var runner = GetComponent<Touching.Phone.Pose.RtmwCoreMLRunner>();
                     if (runner != null) runner.RequestCenterStageTexture(true);
-                    Touching.Phone.Net.PhoneMic.Use(true);       // 입력 레벨 표시만 (결정 0015 보류)
+                    Touching.Phone.Net.PhoneMic.Use(true);       // 입력 레벨 표시만 (보류)
                     _onLeave = () => { if (runner != null) runner.RequestCenterStageTexture(false); Touching.Phone.Net.PhoneMic.Use(false); };
                     var check = new DeviceCheckScreen(tree, runner, () => Show(4), () => Show(5), title => ShowPlaceholder(title, 6), ShowMount);
                     _onLayout = check.Arrange;

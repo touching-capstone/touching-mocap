@@ -19,7 +19,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
-/** 수업 시작 → 체크포인트 → 핀 → 수업 기록 올리기 · 받기 → 연습 → 수업 끝 (결정 0023). 메모리 DB + build/ 아래 폴더로 서버 전체를 돌린다 */
+/** 수업 시작 → 체크포인트 → 핀 → 수업 기록 올리기 · 받기 → 연습 → 수업 끝. 메모리 DB + build/ 아래 폴더로 서버 전체를 돌린다 */
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:lesson",
         "touching.lesson.dir=build/test-lessons",

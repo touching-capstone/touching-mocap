@@ -1,15 +1,15 @@
-// #116 폰 연결 화면 (노트북 쪽, C).
+// 폰 연결 화면 (노트북 쪽, C).
 //
 // 폰 앱에서 입력할 두 가지를 크게 보여 주고, 폰 3대가 붙었는지 카메라별로 보여 준다.
 //   1) 이 노트북 주소 (와이파이 IP) — 폰 앱의 "노트북 주소" 칸
 //   2) 확인 번호 4자리 — 아무 폰이나 붙지 못하게, 이 화면을 보는 사람만 아는 번호 (블루투스 연결 확인 숫자처럼)
 //   3) 카메라 1 정면 · 2 왼쪽 뒤 · 3 오른쪽 뒤 — 기다리는 중 / 연결됨(fps, 사람 잡힘) / 끊김
 //
-// 받기는 B의 수신기(Engine/Sources/PhoneReceiverView, #32)가 한다. 이 화면은 그 상태를 읽기만 한다.
-// 확인 번호 검사 (#160, 인사 HELLO 결정 0012): "인사 필수"(requireHello)를 켜면 이 확인 번호로 인사한 폰만 받는다.
+// 받기는 B의 수신기(Engine/Sources/PhoneReceiverView)가 한다. 이 화면은 그 상태를 읽기만 한다.
+// 확인 번호 검사 (인사 HELLO): "인사 필수"(requireHello)를 켜면 이 확인 번호로 인사한 폰만 받는다.
 //   기본은 꺼짐 = 지금처럼 인사 없이 다 받는다 (A 폰 앱이 인사를 보내게 되는 날 켠다).
 //   확인 번호는 노트북에 저장한다 (PlayerPrefs) → 앱을 다시 켜도 같은 번호라 폰에 다시 입력하지 않아도 된다.
-// 화면 모양은 임시(IMGUI). D 와이어프레임(#67)이 오면 Desktop 화면으로 옮긴다.
+// 화면 모양은 임시(IMGUI). D 와이어프레임이 오면 Desktop 화면으로 옮긴다.
 
 using System;
 using System.Net;
@@ -24,7 +24,7 @@ namespace Touching.App.Connect
     [RequireComponent(typeof(PhoneReceiverView))]
     public class PhoneConnectPanel : MonoBehaviour
     {
-        /// <summary>카메라 번호와 이름 (결정 0009 · #116). 폰 앱이 같은 번호를 쓴다</summary>
+        /// <summary>카메라 번호와 이름. 폰 앱이 같은 번호를 쓴다</summary>
         public static readonly (int cam, string name)[] Cameras = { (1, "정면"), (2, "왼쪽 뒤"), (3, "오른쪽 뒤") };
 
         [Tooltip("관절이 이 시간(초) 넘게 안 오면 '끊김'")]
@@ -33,7 +33,7 @@ namespace Touching.App.Connect
         [SerializeField] bool showOnScreen = true;
         [Tooltip("수신기의 자세한 글씨(fps·시계·지연)도 같이 보여 준다 (개발용)")]
         [SerializeField] bool showDetail;
-        [Tooltip("인사 필수: 켜면 화면의 확인 번호로 인사(HELLO)한 폰만 받는다. 끄면 인사 없이 다 받는다 (예전 폰 앱 · 가짜 폰 --code 없이). 폰 앱이 인사를 보내게 돼서(#171) 기본으로 켠다 (12/3)")]
+        [Tooltip("인사 필수: 켜면 화면의 확인 번호로 인사(HELLO)한 폰만 받는다. 끄면 인사 없이 다 받는다 (예전 폰 앱 · 가짜 폰 --code 없이). 폰 앱이 인사를 보내게 돼서 기본으로 켠다")]
         [SerializeField] bool requireHello = true;
 
         const string CodeKey = "Touching.App.ConfirmCode";
@@ -44,9 +44,9 @@ namespace Touching.App.Connect
         public event Action<string> CodeChanged;
         /// <summary>폰 앱에 입력할 이 노트북 주소 (와이파이 우선). 못 찾으면 빈 문자열</summary>
         public string LaptopAddress { get; private set; } = "";
-        /// <summary>QR에 담는 글자 (#172, shared/schema 1-2): touching://주소:9870?k=확인 번호. 주소를 못 찾았으면 빈 글자</summary>
+        /// <summary>QR에 담는 글자 (shared/schema 1-2): touching://주소:9870?k=확인 번호. 주소를 못 찾았으면 빈 글자</summary>
         public string QrText => LaptopAddress.Length > 0 ? LaptopQr.Text(LaptopAddress, ConfirmCode) : "";
-        /// <summary>폰이 보낼 포트 (결정 0004)</summary>
+        /// <summary>폰이 보낼 포트</summary>
         public int Port => _view != null ? _view.port : PhoneReceiver.DefaultPort;
 
         PhoneReceiverView _view;
@@ -161,7 +161,7 @@ namespace Touching.App.Connect
             _nextRefresh = Time.unscaledTime + 0.25f;   // 1초에 4번만 글씨를 다시 만든다
             if (Time.unscaledTime >= _nextAddress)
             {
-                _nextAddress = Time.unscaledTime + 2f;   // 와이파이를 늦게 켜거나 다른 망으로 옮긴 경우 (11/23: 인터넷 공유를 켜고 끄면 주소가 바뀐다)
+                _nextAddress = Time.unscaledTime + 2f;   // 와이파이를 늦게 켜거나 다른 망으로 옮긴 경우 (인터넷 공유를 켜고 끄면 주소가 바뀐다)
                 LaptopAddress = FindLaptopAddress();
             }
 
@@ -254,7 +254,7 @@ namespace Touching.App.Connect
             GUILayout.EndArea();
         }
 
-        /// <summary>폰이 찾아올 주소 하나. 고르는 규칙은 B의 Engine/Sources/LaptopAddress (#172):
+        /// <summary>폰이 찾아올 주소 하나. 고르는 규칙은 B의 Engine/Sources/LaptopAddress:
         /// 이미 붙은 폰이 있으면 그 폰 쪽으로 나가는 주소, 없으면 집·공유기 주소 먼저. VPN · 테더링 가짜 주소는 뺀다</summary>
         string FindLaptopAddress()
         {

@@ -1,4 +1,4 @@
-// 수업 기록 (결정 0023): 수업 내내 받은 자세를 파일 하나에 차례로 쌓는다. 순수 C#
+// 수업 기록: 수업 내내 받은 자세를 파일 하나에 차례로 쌓는다. 순수 C#
 //
 // 기록하는 것은 관절 좌표뿐이다 (영상 아님). 사람마다 파일 하나 (내 동작 · 상대 동작).
 // 체크포인트는 이 파일을 복사하지 않고 "몇 초부터 몇 초까지"만 가리킨다 → 볼 때 그 구간만 PoseTrack으로 읽는다.
@@ -117,7 +117,7 @@ namespace Touching.Core
             s.Position = 0;
             if (s.Read(h, 0, h.Length) != h.Length) return null;
             if (h[0] != 'T' || h[1] != 'P' || h[2] != 'L' || h[3] != '1') return null;
-            int poseSize = PoseCodec.SizeOf(h[4]);                       // Version 2 기록(12/9 전)도 읽는다
+            int poseSize = PoseCodec.SizeOf(h[4]);                       // 옛 Version 2 기록도 읽는다
             int recSize = 4 + poseSize;
             if (poseSize == 0 || (h[6] | (h[7] << 8)) != recSize) return null;
 

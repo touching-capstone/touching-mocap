@@ -1,4 +1,4 @@
-"""폰 수신 녹화 파일(.tmr, #117)을 읽는 도구. 파이썬 기본 기능만 사용 (npz로 바꿀 때만 numpy 필요).
+"""폰 수신 녹화 파일(.tmr)을 읽는 도구. 파이썬 기본 기능만 사용 (npz로 바꿀 때만 numpy 필요).
 
 녹화는 Unity의 PhoneReceiverView 화면에서 "● 녹화 시작"으로 만든다 → data/recordings/rec_*.tmr (+ .json 요약).
 형식은 Engine/Sources/PhoneRecording.cs, shared/schema/README.md "1-3. 녹화 파일"과 같다. 바뀌면 같이 고친다.

@@ -20,7 +20,7 @@ namespace Touching.Core
         public const int LeftHand = 0, RightHand = 1;
 
         /// <summary>
-        /// 손 값 (결정 0021): 왼손 7개 + 오른손 7개. 방향은 관절과 같은 좌표의 길이 1 벡터.
+        /// 손 값: 왼손 7개 + 오른손 7개. 방향은 관절과 같은 좌표의 길이 1 벡터.
         /// 손가락 방향 = 손목 → 손가락 뿌리 쪽, 손바닥 방향 = 손바닥이 향하는 쪽 (손등의 반대)
         /// </summary>
         public readonly float[] Hands = new float[HandFloats * 2];
@@ -37,7 +37,7 @@ namespace Touching.Core
             if (has) HandMask |= (byte)((held ? 5 : 1) << side);
         }
 
-        /// <summary>발 한쪽: 발끝 방향 x,y,z (발뒤꿈치 → 엄지 · 새끼발가락 가운데, 길이 1). 12/9 Version 3</summary>
+        /// <summary>발 한쪽: 발끝 방향 x,y,z (발뒤꿈치 → 엄지 · 새끼발가락 가운데, 길이 1). Version 3</summary>
         public const int FootFloats = 3;
         /// <summary>발 방향: 왼발 3개 + 오른발 3개. 비트 0/1 = FootMask</summary>
         public readonly float[] Feet = new float[FootFloats * 2];
@@ -45,7 +45,7 @@ namespace Touching.Core
         public bool HasFoot(int side) => (FootMask & (1 << side)) != 0;
         public void SetFoot(int side, bool has) { if (has) FootMask |= (byte)(1 << side); else FootMask &= (byte)~(1 << side); }
 
-        /// <summary>손가락별 굽힘 (0 = 폄 ~ 1 = 다 굽힘): 엄지 · 검지 · 중지 · 약지 · 새끼 × 왼손, 오른손. 12/9 Version 3</summary>
+        /// <summary>손가락별 굽힘 (0 = 폄 ~ 1 = 다 굽힘): 엄지 · 검지 · 중지 · 약지 · 새끼 × 왼손, 오른손. Version 3</summary>
         public const int Fingers5 = 5;
         public readonly float[] Fingers = new float[Fingers5 * 2];
         /// <summary>비트 0/1 = 그 손의 손가락 값 있음. 없으면 받는 쪽은 주먹 값(Hands)을 쓴다</summary>

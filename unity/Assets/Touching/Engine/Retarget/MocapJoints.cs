@@ -199,7 +199,7 @@ namespace Touching.Retarget
             return true;
         }
 
-        // ── 손 (결정 0021): 손바닥 뒤집힘 + 주먹. 손가락 하나하나는 보지 않는다 ──
+        // ── 손: 손바닥 뒤집힘 + 주먹. 손가락 하나하나는 보지 않는다 ──
         // 손 21점: 0 손목 · 1~4 엄지 · 5~8 검지 · 9~12 중지 · 13~16 약지 · 17~20 새끼 (뿌리 → 끝)
         const float PalmMin = 0.04f, PalmMax = 0.14f;   // 손목 → 손가락 뿌리 길이(m). 벗어나면 잘못 잡은 것
         const float WristMaxCos = -0.17f;               // 손이 아래팔 방향에서 100° 넘게 꺾이면 잘못 잡은 것
@@ -261,11 +261,11 @@ namespace Touching.Retarget
             return true;
         }
 
-        /// <summary>엄지의 펴짐 비율 기준 (엄지는 마디가 짧고 덜 굽어서 따로). 시작값 — 녹화로 확정 전 (12/9)</summary>
+        /// <summary>엄지의 펴짐 비율 기준 (엄지는 마디가 짧고 덜 굽어서 따로). 시작값 — 녹화로 확정 전</summary>
         public const float ThumbOpen = 0.88f, ThumbClosed = 0.62f;
 
         /// <summary>
-        /// 손가락별 굽힘 (12/9): 엄지 · 검지 · 중지 · 약지 · 새끼 5개를 into[o..o+4]에 0(폄)~1(다 굽힘). 못 구한 손가락은 NaN.
+        /// 손가락별 굽힘: 엄지 · 검지 · 중지 · 약지 · 새끼 5개를 into[o..o+4]에 0(폄)~1(다 굽힘). 못 구한 손가락은 NaN.
         /// 굽힘 = 펴짐 비율(끝↔뿌리 ÷ 마디 길이 합)을 주먹 기준(FistOpen · FistClosed, 엄지는 ThumbOpen · ThumbClosed)으로 바꾼 값.
         /// 3개 이상 구해지면 true
         /// </summary>
@@ -291,7 +291,7 @@ namespace Touching.Retarget
         }
 
         /// <summary>
-        /// 발끝 방향 (12/9): 발뒤꿈치 → 엄지 · 새끼발가락 가운데 (길이 1, 데이터 좌표). 발뒤꿈치가 꼭 있어야 한다
+        /// 발끝 방향: 발뒤꿈치 → 엄지 · 새끼발가락 가운데 (길이 1, 데이터 좌표). 발뒤꿈치가 꼭 있어야 한다
         /// (발목 → 발가락은 아래로 기울어서 리타게터의 수평 기준과 안 맞는다).
         /// 발 길이가 사람 발이 아니면(8~35cm 밖) false
         /// </summary>

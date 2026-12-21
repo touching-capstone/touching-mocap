@@ -1,7 +1,7 @@
-"""#32 확인용 노트북 수신기 (폰 → 노트북 UDP 9870). 파이썬 기본 기능만 사용, 설치할 것 없음.
+"""확인용 노트북 수신기 (폰 → 노트북 UDP 9870). 파이썬 기본 기능만 사용, 설치할 것 없음.
 
 B의 Unity 수신기(Engine)가 나오기 전 확인용이고, 나중에 그 수신기의 정답 비교용으로도 쓴다.
-형식은 Core/Capture/Frame2DCodec.cs, ClockSync.cs (결정 0004)와 같다. 바뀌면 같이 고친다.
+형식은 Core/Capture/Frame2DCodec.cs, ClockSync.cs와 같다. 바뀌면 같이 고친다.
 
   python3 udp_receiver.py          # 받기 (맥 주소를 출력 → 폰 앱에 입력)
   python3 udp_receiver.py --fake   # 같은 맥 안에 가짜 폰 1대를 같이 돌려 시험 (아이폰 없이)

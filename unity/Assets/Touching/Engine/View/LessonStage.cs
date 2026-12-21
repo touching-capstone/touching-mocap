@@ -1,4 +1,4 @@
-// 레슨 화면의 3D 무대 (B → C, #41 · #166): 3D 칸 하나에 나와 상대를 같이 보여 주고, 잡고 돌려 본다
+// 레슨 화면의 3D 무대 (B → C): 3D 칸 하나에 나와 상대를 같이 보여 주고, 잡고 돌려 본다
 //
 // 디자인(WEIV 클릭 프로토타입 · Figma weiv app)에 맞춘 것
 //   - 3D 칸은 하나. 그 안에 상대 = 회색 반투명, 나 = 역할 색(수강생 라임 · 강사 핑크)
@@ -17,12 +17,12 @@
 //      화면에 단추가 생기기 전까지는 F8(또는 Option/Alt + P)로 켜고 끈다 (devKeys)
 //   6) 보기·색:  stage.SetView(LessonStage.View.Overlay) · stage.SetRole(강사인가)
 //   7) 돌려 보기 단추를 따로 둘 때:  stage.Orbit.Rotate(dx, dy) · Zoom(steps) · ResetView()
-//   8) 멈춤 · 되감기 · 느리게 (#166, 나와 상대를 같이 움직인다. 최근 30초):
+//   8) 멈춤 · 되감기 · 느리게 (나와 상대를 같이 움직인다. 최근 30초):
 //        stage.Pause() · stage.Play(속도 = 1, 느리게 = 0.5) · stage.Rewind(초) · stage.Forward(초) · stage.SeekBehind(초) · stage.GoLive()
 //        조작 막대에 보여 줄 값: stage.IsLive · IsPaused · PlaySpeed · Behind(지금 몇 초 전을 보는가) · HistorySeconds(되감을 수 있는 길이)
 //      돌려 보는 동안에도 상대에게는 내 실시간 자세가 그대로 간다 (내 화면만 멈춘다)
-//   9) 가리키기 (#46):  3D 칸을 눌렀을 때 stage.PickJoint(화면 좌표, out 상대 것인가, out 관절) → stage.Point(상대 것인가, 관절) · stage.ClearPoint()
-//  10) 상대 화면도 같이 멈추고 같은 관절을 보이게 (레슨 신호, 결정 0020 · #70) — 강사 쪽만 보낸다:
+//   9) 가리키기:  3D 칸을 눌렀을 때 stage.PickJoint(화면 좌표, out 상대 것인가, out 관절) → stage.Point(상대 것인가, 관절) · stage.ClearPoint
+//  10) 상대 화면도 같이 멈추고 같은 관절을 보이게 (레슨 신호) — 강사 쪽만 보낸다:
 //        보내기:  if (stage.PollSignal(signal)) { LessonSignalCodec.Encode(signal, buf); room.LocalParticipant.PublishData(buf, reliable: true, topic: "lesson"); }   // 매 프레임 불러도 된다 (바뀔 때 + 0.5초마다만 true)
 //        받기:    if (LessonSignalCodec.TryDecode(data, data.Length, signal)) stage.ApplySignal(signal);   // DataReceived는 다른 스레드일 수 있다 → 메인 스레드(Update)에서 부른다
 // 프리팹은 손으로 고치지 않고 메뉴 Touching > 엔진 > 3D 무대 프리팹 다시 만들기 로 만든다.
@@ -52,14 +52,14 @@ namespace Touching.View
         public float sideGap = 1.8f;
         [Tooltip("나란히 보기로 바꿀 때 카메라가 물러나는 비율 (두 캐릭터가 팔을 벌려도 칸에 들어오게)")]
         public float sideZoomOut = 1.35f;
-        [Tooltip("나란히 보기: 칸을 왼쪽(나) · 오른쪽(상대)으로 나눠 따로 돌려 · 확대해 본다 (12/10). 끄면 예전처럼 한 화면에 둘")]
+        [Tooltip("나란히 보기: 칸을 왼쪽(나) · 오른쪽(상대)으로 나눠 따로 돌려 · 확대해 본다. 끄면 예전처럼 한 화면에 둘")]
         public bool splitSideBySide = true;
         [Tooltip("겹쳐 · 나란히 보기에서 두 캐릭터를 제자리에 둔다 (걸어서 움직인 만큼은 반영하지 않음). 나와 상대의 좌표 원점이 달라도 자세를 겹쳐 비교할 수 있다. 내 동작만 보기는 실제 이동을 그대로 보여 준다")]
-        public bool keepInPlace = false;   // 12/11 안무가: 앞뒤로 걸어도 제자리라 안 보인다 → 기본 끔 (카메라는 제자리를 본다, 아래 fixedCamera)
-        [Tooltip("카메라가 캐릭터 골반이 아니라 제자리를 본다 → 앞뒤 · 좌우로 걷거나 굴신으로 낮아지는 게 화면에서 보인다 (12/11). 제자리에서 이만큼(m) 넘게 벗어나면 그만큼만 따라간다")]
+        public bool keepInPlace = false;   // 안무가: 앞뒤로 걸어도 제자리라 안 보인다 → 기본 끔 (카메라는 제자리를 본다, 아래 fixedCamera)
+        [Tooltip("카메라가 캐릭터 골반이 아니라 제자리를 본다 → 앞뒤 · 좌우로 걷거나 굴신으로 낮아지는 게 화면에서 보인다. 제자리에서 이만큼(m) 넘게 벗어나면 그만큼만 따라간다")]
         public bool fixedCamera = true;
         public float cameraFollowBeyond = 0.9f;
-        [Tooltip("바닥 표시: 제자리 십자 + 발밑 그림자 (12/11 안무가: 공중에 떠 있는 느낌, 앞뒤 이동이 안 보임)")]
+        [Tooltip("바닥 표시: 제자리 십자 + 발밑 그림자 (안무가: 공중에 떠 있는 느낌, 앞뒤 이동이 안 보임)")]
         public bool floorMarks = true;
         public Color shadowColor = new Color(0.10f, 0.12f, 0.18f, 0.35f);
         public Color crossColor = new Color(0.20f, 0.24f, 0.32f, 0.55f);
@@ -90,7 +90,7 @@ namespace Touching.View
         [Tooltip("상대 캐릭터에 씌우는 반투명 재질 (메뉴가 만들어 넣는다)")]
         public Material ghostMaterial;
 
-        [Header("캐릭터 고르기 (12/9: 0 = 남자 · 1 = 여자)")]
+        [Header("캐릭터 고르기 (0 = 남자 · 1 = 여자)")]
         [Tooltip("고를 수 있는 Humanoid 모델(FBX). 0번 = 처음 프리팹에 들어 있는 것과 같은 캐릭터. 메뉴 '3D 무대 프리팹 다시 만들기'가 채운다")]
         public GameObject[] characters = new GameObject[0];
 
@@ -107,7 +107,7 @@ namespace Touching.View
             CharacterIndex = i; PeerCharacterIndex = i;
             myHips = Hips(myAvatar); peerHips = Hips(peerAvatar);
             myBones = Bones(myAvatar); peerBones = Bones(peerAvatar);
-            myRenderers = Renderers(myAvatar); peerRenderers = Renderers(peerAvatar); myShown = true; KeepPeerOriginal();   // 캐릭터가 바뀌면 원래 재질도 새로 (12/14: 예전 것을 쓰다 칸 수가 달라 멈춤)
+            myRenderers = Renderers(myAvatar); peerRenderers = Renderers(peerAvatar); myShown = true; KeepPeerOriginal();   // 캐릭터가 바뀌면 원래 재질도 새로 (예전 것을 쓰다 칸 수가 달라 멈춤)
             ApplyColors();
             bool show = peerShown; peerShown = !show; ShowPeer(show);
             SetView(view);
@@ -127,7 +127,7 @@ namespace Touching.View
             if (okPeer && peerAvatar != null) { peerAvatar.SetCharacter(characters[peer]); PeerCharacterIndex = peer; }
             myHips = Hips(myAvatar); peerHips = Hips(peerAvatar);
             myBones = Bones(myAvatar); peerBones = Bones(peerAvatar);
-            myRenderers = Renderers(myAvatar); peerRenderers = Renderers(peerAvatar); myShown = true; if (okPeer) KeepPeerOriginal();   // 상대 캐릭터가 바뀌면 원래 재질도 새로 (12/14: 예전 것을 쓰다 칸 수가 달라 멈춤)
+            myRenderers = Renderers(myAvatar); peerRenderers = Renderers(peerAvatar); myShown = true; if (okPeer) KeepPeerOriginal();   // 상대 캐릭터가 바뀌면 원래 재질도 새로 (예전 것을 쓰다 칸 수가 달라 멈춤)
             ApplyColors();
             bool show = peerShown; peerShown = !show; ShowPeer(show);
             SetView(view);
@@ -154,7 +154,7 @@ namespace Touching.View
 
         /// <summary>3D 칸 그림</summary>
         public RenderTexture Texture => texture;
-        /// <summary>체크포인트 재생 막대의 미리보기 그림 (12/14). 처음 부를 때 붙는다</summary>
+        /// <summary>체크포인트 재생 막대의 미리보기 그림. 처음 부를 때 붙는다</summary>
         public CheckpointThumbs Thumbs { get { var t = GetComponent<CheckpointThumbs>(); return t != null ? t : gameObject.AddComponent<CheckpointThumbs>(); } }
         public OrbitView Orbit => orbit;
         public Source Current => current;
@@ -170,7 +170,7 @@ namespace Touching.View
         /// <summary>영상 춤 재생기 (UseDance 뒤에만 있다). 멈춤·이동(Seek)을 화면에서 부를 때</summary>
         public DanceClipPlayer Dance => dance;
 
-        // ───────────────────────── 멈춤 · 되감기 · 느리게 (#166) ─────────────────────────
+        // ───────────────────────── 멈춤 · 되감기 · 느리게 ─────────────────────────
 
         /// <summary>실시간을 보는 중인가 (false = 기록을 돌려 보는 중)</summary>
         public bool IsLive => myAvatar == null || myAvatar.IsLive;
@@ -224,7 +224,7 @@ namespace Touching.View
             if (peerAvatar != null) peerAvatar.GoLive();
         }
 
-        // ───────────────────────── 가리키기 (#46) ─────────────────────────
+        // ───────────────────────── 가리키기 ─────────────────────────
 
         [Header("가리키기")]
         [Tooltip("가리킨 관절에 띄우는 표시의 색")]
@@ -288,9 +288,9 @@ namespace Touching.View
             return joint >= 0;
         }
 
-        // ───── 핀: 관절을 잡아 끌어 자세 잡아 주기 (결정 0023, 12/4) ─────
+        // ───── 핀: 관절을 잡아 끌어 자세 잡아 주기 ─────
         // 체크포인트를 멈춘 채로 수강생 캐릭터의 팔꿈치 · 손목 · 무릎 · 발목을 잡아 끈다 → Record.MovePinToward.
-        // 강사 = 상대 캐릭터를, 수강생 = 내 캐릭터를 잡는다 (핀은 언제나 수강생 몸, 12/4 노트북 2대 시험 뒤 수강생도 끌 수 있게)
+        // 강사 = 상대 캐릭터를, 수강생 = 내 캐릭터를 잡는다 (핀은 언제나 수강생 몸, 노트북 2대 시험 뒤 수강생도 끌 수 있게)
         // 리타게팅은 뼈 "방향"만 캐릭터에 옮기므로, 부모 관절 → 마우스 자리의 방향을 데이터 좌표로 바꿔 넘기면 뼈 길이는 그대로 팔이 따라 움직인다.
         // 마우스 자리 = 잡은 관절을 지나고 카메라를 마주 보는 평면 위의 점. 돌려 보기와 구분은 부르는 쪽이 (BeginPinDrag가 true면 그동안 돌려 보기를 끈다)
         int pinJoint = -1;
@@ -342,7 +342,7 @@ namespace Touching.View
             Vector3 target = ray.GetPoint(t);
 
             // 손목 · 발목을 잡으면 팔 · 다리 전체가 따라간다 (뼈 두 개 IK): 끝이 마우스 자리에 오도록 팔꿈치 · 무릎 자리를 푼다.
-            // 12/4 노트북 2대 시험: 손목만 돌면 팔꿈치가 그대로라 "들어 올리기"가 안 됐다
+            // 노트북 2대 시험: 손목만 돌면 팔꿈치가 그대로라 "들어 올리기"가 안 됐다
             bool end = pinJoint == Joints17.LWrist || pinJoint == Joints17.RWrist || pinJoint == Joints17.LAnkle || pinJoint == Joints17.RAnkle;
             int root = Joints17.Parent[parent];
             if (end && JointPosition(sp, root, out Vector3 s) && SolveTwoBone(s, p, j, target, out Vector3 mid, out Vector3 tip))
@@ -447,7 +447,7 @@ namespace Touching.View
             markerRenderer.SetPropertyBlock(block);
         }
 
-        // ───────────────────────── 수업 기록 · 체크포인트 (결정 0023) ─────────────────────────
+        // ───────────────────────── 수업 기록 · 체크포인트 ─────────────────────────
 
         /// <summary>
         /// 수업 기록 · 체크포인트 · 다른 곳 · 핀. 처음 부를 때 붙는다. 쓰는 법은 LessonRecord.cs 머리말.
@@ -513,7 +513,7 @@ namespace Touching.View
         public bool InPractice { get; private set; }
 
         /// <summary>
-        /// 나만의 연습실 (12/11, 전시 체험): 왼쪽 = 강사 녹화, 오른쪽 = 지금 추는 나(실시간). 나란히 보기로 첫 체크포인트를 열고 멈춰서 기다린다.
+        /// 나만의 연습실 (전시 체험): 왼쪽 = 강사 녹화, 오른쪽 = 지금 추는 나(실시간). 나란히 보기로 첫 체크포인트를 열고 멈춰서 기다린다.
         /// 혼자 모드(StartSolo)라 방 · 서버가 필요 없고, 녹화 폴더에는 아무것도 쓰지 않는다. 끝내기 = StopSolo()
         /// </summary>
         public bool StartPractice(string folder)
@@ -558,12 +558,12 @@ namespace Touching.View
         /// <summary>체크포인트 보기를 끝내고 실시간으로</summary>
         public void CloseCheckpoint() { if (record != null) record.Close(); }
 
-        // ───────────────────────── 레슨 신호 (결정 0020, #70): 상대 화면도 같이 멈추고 같은 관절을 보이게 ─────────────────────────
+        // ───────────────────────── 레슨 신호: 상대 화면도 같이 멈추고 같은 관절을 보이게 ─────────────────────────
 
         [Header("레슨 신호")]
         [Tooltip("상태가 안 바뀌어도 이 시간(초)마다 다시 보낸다 (잃어버린 신호 · 늦게 들어온 상대 맞추기)")]
         public float signalRepeatSec = 0.5f;
-        [Tooltip("강사: 내가 돌리고 확대한 시점을 신호에 싣는다 (12/14 안무가 피드백, 레슨 신호 Version 4)")]
+        [Tooltip("강사: 내가 돌리고 확대한 시점을 신호에 싣는다 (안무가 피드백, 레슨 신호 Version 4)")]
         public bool syncView = true;
         [Tooltip("수강생: 강사가 시점을 바꾸면 내 화면도 따라간다 (그 사이에 내가 돌린 것은 강사가 다시 바꿀 때까지 그대로)")]
         public bool followView = true;
@@ -579,7 +579,7 @@ namespace Touching.View
             if (into == null) return false;
             scratch.Review = !IsLive; scratch.Playing = !IsLive && !IsPaused; scratch.Speed = PlaySpeed; scratch.Behind = Behind;
             scratch.Pointing = pointing; scratch.PointAtReceiver = pointing && pointOnPeer; scratch.PointJoint = pointJoint;
-            // 체크포인트 (결정 0023): 남기는 중 · 보는 중이면 그 번호와 자리도 같이
+            // 체크포인트: 남기는 중 · 보는 중이면 그 번호와 자리도 같이
             bool view = record != null && record.IsViewing, mark = record != null && record.IsMarking;
             scratch.Marking = mark; scratch.InCheckpoint = view;
             scratch.CheckpointNo = view ? record.Viewing.Number : mark ? record.MarkingNumber : 0;
@@ -702,7 +702,7 @@ namespace Touching.View
         OrbitView peerOrbit;
         Transform peerFocus;
         bool split;
-        /// <summary>나란히 보기에서 상대(강사)가 왼쪽인가. 나만의 연습실에서 켜진다 (12/11). 보통 = 왼쪽 나 · 오른쪽 상대</summary>
+        /// <summary>나란히 보기에서 상대(강사)가 왼쪽인가. 나만의 연습실에서 켜진다. 보통 = 왼쪽 나 · 오른쪽 상대</summary>
         public bool PeerOnLeft => peerOnLeft;
         bool peerOnLeft;
         Rect stageViewport = new Rect(0f, 0f, 1f, 1f);
@@ -953,7 +953,7 @@ namespace Touching.View
             }
         }
 
-        // 폰 3대 3D만 원점이 "위치 맞추기의 가운데"다 → 그때만 원점을 제자리로 (12/16)
+        // 폰 3대 3D만 원점이 "위치 맞추기의 가운데"다 → 그때만 원점을 제자리로
         void HomeAtOrigin(bool on)
         {
             if (myAvatar != null && myAvatar.character != null) myAvatar.character.homeAtOrigin = on;
@@ -979,7 +979,7 @@ namespace Touching.View
             peerOriginal = new Material[peerRenderers.Length][];
             for (int i = 0; i < peerRenderers.Length; i++) peerOriginal[i] = peerRenderers[i] != null ? peerRenderers[i].sharedMaterials : null;
         }
-        [Tooltip("상대 캐릭터를 겹쳐 보기에서만 반투명으로 (나란히 · 상대만 보기는 불투명). 12/11 안무가: 투명하면 앞인지 뒤인지 안 보인다")]
+        [Tooltip("상대 캐릭터를 겹쳐 보기에서만 반투명으로 (나란히 · 상대만 보기는 불투명). 안무가: 투명하면 앞인지 뒤인지 안 보인다")]
         public bool ghostOnlyInOverlay = true;
 
         void ApplyColors()
@@ -1168,8 +1168,8 @@ namespace Touching.View
                     else if (!UseReplay()) Debug.LogWarning("[3D 무대] 녹화를 틀지 못했습니다. data/recordings/ 에 .tmr이 있는지 확인하세요.");
                 }
                 if (kb != null && (kb.f9Key.wasPressedThisFrame || (kb.altKey.isPressed && kb.cKey.wasPressedThisFrame)))
-                    NextCharacter();   // 캐릭터 고르기 시험 (12/8): F9 또는 Option/Alt + C
-                // 수정안 5 (12/9): F10 = 혼자 모드 켜기/끄기 · F11 = 다음 곡 · Option/Alt + B = 뒤에서 보기
+                    NextCharacter();   // 캐릭터 고르기 시험: F9 또는 Option/Alt + C
+                // 수정안 5: F10 = 혼자 모드 켜기/끄기 · F11 = 다음 곡 · Option/Alt + B = 뒤에서 보기
                 if (kb != null && (kb.f10Key.wasPressedThisFrame || (kb.altKey.isPressed && kb.sKey.wasPressedThisFrame)))
                 {
                     if (record != null && record.Solo) StopSolo();
@@ -1206,7 +1206,7 @@ namespace Touching.View
             if (Mathf.Abs(yawDeg) > 0.01f) peerOrbit.Rotate(yawDeg / Mathf.Max(0.0001f, peerOrbit.rotateSpeed), 0f);
         }
 
-        // 화면에 보여 줄 짧은 상태 (12/4): 보정 파일 이름 · fps 같은 개발용 값은 statusDetail에만
+        // 화면에 보여 줄 짧은 상태: 보정 파일 이름 · fps 같은 개발용 값은 statusDetail에만
         string ShortMocapStatus()
         {
             string s = mocap.status ?? "";
@@ -1226,16 +1226,16 @@ namespace Touching.View
             UpdateBodyMarks();
         }
 
-        // ───── 수강생 몸에 그리는 표시 (12/4 노트북 2대 시험 뒤) ─────
+        // ───── 수강생 몸에 그리는 표시 ─────
         // 1) 다른 곳: 강사와 뼈 방향이 다른 뼈를 빨간 막대로 덮는다 (예전엔 막대 인형만 칠해서 사람 모양 캐릭터에는 안 보였다)
         // 2) 핀 "옮기기 전": 멈춰서 핀을 보는 동안, 옮긴 팔 · 다리의 원래 자리를 흰 막대 + 점으로 (지금 캐릭터는 잡아 준 자세)
         //    원래 자리 = 옮기지 않은 조상 관절(어깨 · 골반)에서 녹화의 뼈 방향 × 캐릭터 뼈 길이로 이어 간다 (리타게팅과 같은 방향 변환)
         [Header("수강생 몸 표시")]
         public Color diffColor = new Color32(0xFF, 0x3B, 0x3B, 0xFF);
         public float diffRadius = 0.04f;
-        /// <summary>다른 곳(빨강) · 자주 틀린 곳(분홍) 막대를 그릴까. 꺼도 계산 · 교정 횟수는 그대로 센다 (전시 모드 Option/Alt+5, 12/17)</summary>
+        /// <summary>다른 곳(빨강) · 자주 틀린 곳(분홍) 막대를 그릴까. 꺼도 계산 · 교정 횟수는 그대로 센다 (전시 모드 Option/Alt+5)</summary>
         [System.NonSerialized] public bool showDiffMarks = true;
-        [Tooltip("빨간 막대를 카메라 쪽으로 당기는 거리(m): 팔 · 다리 / 몸통. 불투명한 내 캐릭터 안에 묻히지 않고 겉에 보이게 (12/4 수강생 화면에서 막대가 몸 속에 숨어 끝만 보였다)")]
+        [Tooltip("빨간 막대를 카메라 쪽으로 당기는 거리(m): 팔 · 다리 / 몸통. 불투명한 내 캐릭터 안에 묻히지 않고 겉에 보이게 (수강생 화면에서 막대가 몸 속에 숨어 끝만 보였다)")]
         public float diffLiftLimb = 0.07f, diffLiftTorso = 0.17f;
         public Color beforeColor = new Color(1f, 1f, 1f, 1f);
         public float beforeRadius = 0.025f;
@@ -1378,7 +1378,7 @@ namespace Touching.View
             r.SetPropertyBlock(block);
         }
 
-        // ───── 바닥 표시 (12/11): 제자리 십자 + 발밑 그림자. 앞뒤로 걸으면 그림자가 십자에서 멀어진다 ─────
+        // ───── 바닥 표시: 제자리 십자 + 발밑 그림자. 앞뒤로 걸으면 그림자가 십자에서 멀어진다 ─────
         Renderer[] myFloor = new Renderer[0], peerFloor = new Renderer[0];
         Material shadowMat, crossMat;
         float floorY = float.NaN;

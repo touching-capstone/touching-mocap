@@ -1,14 +1,14 @@
-// 노트북 앱 화면 넘기기 + 입장 흐름 (12/10 다시 짬, 기준 = Figma "시나리오 버전 ui" 데스크톱 · 수강생)
+// 노트북 앱 화면 넘기기 + 입장 흐름 (다시 짬, 기준 = Figma "시나리오 버전 ui" 데스크톱 · 수강생)
 //   로그인 → 오늘은 무엇을 할까요(home) → 초대 코드(code) → QR 연결(connect) → 연결 확인(check)
 //   → 준비 · 측정 · 위치 보정(calib, 한 화면이 세 모양) → 입장 미리보기(preview) → 라이브 레슨(lesson) ⇄ 구간 기록(parts)
 // 모양은 EntryScreens.uxml + Theme/WeivTheme.uss. 입장 · 레슨룸의 동작은 LessonRoomScreen, 로그인은 LoginScreen
 //
 // 데이터는 모두 기존 코드에서 읽는다
-//   - 노트북 주소 · 연결 코드 · 카메라 상태: PhoneConnectPanel (#116, B 수신기 위)
-//   - 카메라 칸의 막대 인형: 카메라가 보낸 2D 관절, 수신기 TryPeek로 보기만. 정면 칸은 정면 영상(FrontVideo, 내 노트북 안에서만 — 결정 0009)
-//   - 준비 · 측정 · 위치 보정: B의 CameraCalibrator · CalibrationView 숫자 (#207). 빌드한 앱은 보정 계산(파이썬)이 없어 지난번 위치만 쓴다
+//   - 노트북 주소 · 연결 코드 · 카메라 상태: PhoneConnectPanel (B 수신기 위)
+//   - 카메라 칸의 막대 인형: 카메라가 보낸 2D 관절, 수신기 TryPeek로 보기만. 정면 칸은 정면 영상(FrontVideo, 내 노트북 안에서만)
+//   - 준비 · 측정 · 위치 보정: B의 CameraCalibrator · CalibrationView 숫자. 빌드한 앱은 보정 계산(파이썬)이 없어 지난번 위치만 쓴다
 //   - 성별(남 · 여) = 3D 캐릭터 고르기 (LessonStage.SetCharacter, 0 = 남 · 1 = 여)
-//   - 웹캠 2대는 카메라가 필요한 화면에 있는 동안 자동으로 켠다 (#241)
+//   - 웹캠 2대는 카메라가 필요한 화면에 있는 동안 자동으로 켠다
 
 using System;
 using System.Collections.Generic;
@@ -219,7 +219,7 @@ namespace Touching.App.UI
             Hook("gender-f", () => SetGender(1));
             BuildCalibCams(_root.Q("calib-cams"));
             _calib = null; _calibHasExisting = false; _calibRetryAt = 0f; _mapKey = ""; _calibMode = -1; _genderApplied = false;
-            SetGender(ExhibitMode.On ? 1 : PlayerPrefs.GetInt(KeyGender, 1), false);   // 처음 = 여자. 전시는 늘 여자에서 시작 (12/17)
+            SetGender(ExhibitMode.On ? 1 : PlayerPrefs.GetInt(KeyGender, 1), false);   // 처음 = 여자. 전시는 늘 여자에서 시작
 
             // 입장 미리보기
             _preWait = _root.Q("pre-wait");
@@ -292,7 +292,7 @@ namespace Touching.App.UI
             return ui;
         }
 
-        /// <summary>카메라 영상 칸. 정면만 거울처럼 뒤집는다 (레슨룸의 내 영상과 같게, #218). 뒤에서 찍는 두 대는 그대로</summary>
+        /// <summary>카메라 영상 칸. 정면만 거울처럼 뒤집는다 (레슨룸의 내 영상과 같게). 뒤에서 찍는 두 대는 그대로</summary>
         static Image CamImage(int i)
         {
             var img = new Image { scaleMode = ScaleMode.ScaleAndCrop, pickingMode = PickingMode.Ignore };
@@ -341,7 +341,7 @@ namespace Touching.App.UI
             if (_back != null) _back.style.display = name == "login" || (ExhibitMode.On && name == ExhibitMode.Start) ? DisplayStyle.None : DisplayStyle.Flex;
             if (_brand != null) _brand.style.display = name == "login" || name == "calib" ? DisplayStyle.None : DisplayStyle.Flex;
             if (name == "calib" && (_calib == null || !_calib.Busy)) { _calibMeasured = false; _calibNoteText = ""; }
-            // 초대 코드 화면: 빈 칸에서 시작한다 (지난번 코드 6자리가 남아 있으면 칸이 꽉 차서 더 못 친다, 12/10).
+            // 초대 코드 화면: 빈 칸에서 시작한다 (지난번 코드 6자리가 남아 있으면 칸이 꽉 차서 더 못 친다).
             // 뒤로 온 것이면 코드를 남기고 전체를 골라 둔다 → 그대로 다음으로 가거나, 바로 새로 칠 수 있다
             if (name == "code")
             {
@@ -551,7 +551,7 @@ namespace Touching.App.UI
             _calibBtn.SetEnabled(canStart || busy);
             if (_calibBtnText != null) _calibBtnText.text = busy ? "측정 취소" : "측정 시작 · 30초";
             _calibReuse?.SetEnabled(_calibHasExisting && !busy);
-            // 추천 = 같은 날 · 같은 카메라 배치로 잰 것 중 오차가 가장 작은 것 (12/16). 측정이 끝난 화면에서는 방금 것보다 나은 게 있을 때만
+            // 추천 = 같은 날 · 같은 카메라 배치로 잰 것 중 오차가 가장 작은 것. 측정이 끝난 화면에서는 방금 것보다 나은 게 있을 때만
             if (mode == 2 && _recFor != _calib.ResultFile) { _recFor = _calib.ResultFile; _calib.FindRecommended(); }
             bool hasRec = _calib.RecommendedFile.Length > 0;
             if (_calibReuse != null)
@@ -754,7 +754,7 @@ namespace Touching.App.UI
 
         void OnCodeChanged(string code) { if (_code != null) _code.text = code; }
 
-        // ───────────────────────── 웹캠 자동 켜기 (#241) ─────────────────────────
+        // ───────────────────────── 웹캠 자동 켜기 ─────────────────────────
         // 카메라가 필요한 화면(QR 연결 · 연결 확인 · 준비/측정 · 입장 미리보기 · 레슨룸)에 있으면 웹캠 보내기 프로그램을 켜고, 나가면 끈다.
         // "카메라 없이 들어가기"를 골랐으면 입장 미리보기 · 레슨룸에서는 켜지 않는다. 설정 = data/webcam.json (WebcamLauncher 머리말)
 

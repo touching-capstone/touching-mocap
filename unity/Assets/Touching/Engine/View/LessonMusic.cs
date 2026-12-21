@@ -1,4 +1,4 @@
-// 체크포인트와 같이 트는 음악 (수정안 5, 12/9). LessonStage.Music이 처음 부를 때 무대에 붙는다.
+// 체크포인트와 같이 트는 음악 (수정안 5). LessonStage.Music이 처음 부를 때 무대에 붙는다.
 //
 // 곡 파일은 양쪽 노트북에 같은 것을 둔다: 에디터 = 저장소의 data/music (git 제외), 빌드한 앱 = 앱 데이터 폴더의 music.
 // mp3 · wav · ogg. musicFile을 비우면 이름 순으로 첫 곡. F11(또는 Option/Alt + N) = 다음 곡.
@@ -65,7 +65,7 @@ namespace Touching.View
             if (!loading) StartCoroutine(LoadRoutine(path));
         }
 
-        /// <summary>곡 넣기 (12/14): 곡 폴더를 Finder · 탐색기로 연다. 거기에 곡을 끌어 넣으면 스스로 읽는다 (Update에서 새 파일을 본다)</summary>
+        /// <summary>곡 넣기: 곡 폴더를 Finder · 탐색기로 연다. 거기에 곡을 끌어 넣으면 스스로 읽는다 (Update에서 새 파일을 본다)</summary>
         public void OpenFolder()
         {
             try { Directory.CreateDirectory(Folder); } catch (Exception) { }

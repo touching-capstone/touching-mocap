@@ -1,5 +1,5 @@
 // 위치 맞추기 화면용 숫자(CalibrationView · CameraCalibrator) 자동 확인 (개발 도구, Unity 창 없이)
-// 11/27 녹화(폰 4대)로: 보정 파일 → 위에서 본 폰 자리 · 보정 녹화 → 걸은 경로 · 춤 녹화 재생 → 폰마다 보임 · 화면 가로 자리 · 같이 본 시간
+// 녹화(폰 4대)로: 보정 파일 → 위에서 본 폰 자리 · 보정 녹화 → 걸은 경로 · 춤 녹화 재생 → 폰마다 보임 · 화면 가로 자리 · 같이 본 시간
 //
 // 사용법 (Unity 에디터를 닫은 상태에서, 저장소 맨 위에서)
 //   <Unity> -batchmode -projectPath unity -executeMethod Touching.EditorTools.CalibViewCheck.Run -logFile data/results/calib_view_check.log

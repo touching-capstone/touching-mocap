@@ -1,4 +1,4 @@
-<!-- WEIV 노트북 앱 화면 전체 (12/10 다시 짬). 기준 = Figma "시나리오 버전 ui" 의 데스크톱(수강생) 16장
+<!-- WEIV 노트북 앱 화면 전체 (다시 짬). 기준 = Figma "시나리오 버전 ui" 의 데스크톱(수강생) 16장
      로그인 → 오늘은 무엇을 할까요 → 초대 코드 → QR 연결 → 연결 확인 → 준비 · 측정 · 위치 보정 → 입장 미리보기 → 라이브 레슨 ⇄ 구간 재생 · 구간 기록
      모양은 Theme/WeivTheme.uss, 값 채우기 · 넘기기는 EntryScreens.cs · LessonRoomScreen.cs · LoginScreen.cs
      이름(name)은 코드에서 찾는 열쇠라 바꾸면 코드도 같이. only-teacher / only-student = 역할에 따라 숨김 -->

@@ -33,7 +33,7 @@
 | `POST /api/auth/social` `{"provider","token","role","name"}` | 소셜 로그인 (#238) → login과 같은 답. `provider` = `apple` · `google` · `kakao`, `token` = 애플 identityToken · 구글 id_token · 카카오 access_token. 처음이면 계정을 만든다 (아이디 자동 예: `kakao_3f9a1c07b2e4`, `role`은 처음에만). 틀린 증표 401 · 서버에 그 회사 설정 없음 503 |
 | `POST /api/rooms` | 레슨 방 만들기 → `{"code":"482913"}` (6자리) |
 | `GET /api/rooms/mine` | 내가 만든 방 (최근 순) |
-| `POST /api/rooms/{code}/join` `{"displayName":"민채"}` | 입장 → `{"serverUrl","token","room","code","identity","displayName","role"}`. 방을 만든 계정이면 `role`=`instructor`, 아니면 `student`. 없는 방 404 |
+| `POST /api/rooms/{code}/join` `{"displayName":"이름"}` | 입장 → `{"serverUrl","token","room","code","identity","displayName","role"}`. 방을 만든 계정이면 `role`=`instructor`, 아니면 `student`. 없는 방 404 |
 
 - 계정·방은 `server/data/` (H2 파일 DB, git 제외). **지우면 계정이 모두 사라진다**
 - 한 계정으로 노트북 여러 대가 동시에 로그인해도 된다 (전시: 강사용·학생용 계정을 미리 로그인)

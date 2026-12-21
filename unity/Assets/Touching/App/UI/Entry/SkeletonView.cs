@@ -1,5 +1,5 @@
-// 카메라 칸에 폰이 보낸 2D 관절(몸 17점)을 막대 인형으로 그리는 UI Toolkit 요소 (#142).
-// 영상은 아직 보내지 않으므로(결정 0009 시험 중) 그 자리에 "폰이 보는 사람"을 관절로 보여 준다.
+// 카메라 칸에 폰이 보낸 2D 관절(몸 17점)을 막대 인형으로 그리는 UI Toolkit 요소.
+// 영상은 아직 보내지 않으므로(시험 중) 그 자리에 "폰이 보는 사람"을 관절로 보여 준다.
 // 디자인의 막대 인형(흰 선 + 흰 점)과 같은 모양.
 
 using Touching.Core;
@@ -21,7 +21,7 @@ namespace Touching.App.UI
         const int Body = 17;
 
         public float MinScore = 0.3f;
-        public Color LineColor = new Color(0.16f, 0.21f, 0.24f, 0.9f);   // 밝은 바탕 (12/10 디자인)
+        public Color LineColor = new Color(0.16f, 0.21f, 0.24f, 0.9f);   // 밝은 바탕 (디자인)
 
         readonly float[] _kp = new float[Body * 3];
         int _w, _h;

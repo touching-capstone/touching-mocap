@@ -24,11 +24,11 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 	// LiveKit 공식 서버 SDK: 입장권(토큰) 만들기 (docs/decisions/0003)
 	implementation 'io.livekit:livekit-server:0.10.0'
-	// 로그인·레슨 방 (#48): 계정·방을 저장하는 DB(JPA + H2 파일 DB, 설치 필요 없음), 비밀번호 암호화(BCrypt)
+	// 로그인·레슨 방: 계정·방을 저장하는 DB(JPA + H2 파일 DB, 설치 필요 없음), 비밀번호 암호화(BCrypt)
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 	implementation 'org.springframework.security:spring-security-crypto'
 	runtimeOnly 'com.h2database:h2'
-	// 소셜 로그인 (#238): 애플 · 구글이 준 증표(JWT)의 서명을 그 회사 공개 키로 확인한다
+	// 소셜 로그인: 애플 · 구글이 준 증표(JWT)의 서명을 그 회사 공개 키로 확인한다
 	implementation 'com.nimbusds:nimbus-jose-jwt:10.11.1'
 	testImplementation 'org.springframework.boot:spring-boot-starter-actuator-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-validation-test'

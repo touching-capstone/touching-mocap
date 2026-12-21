@@ -1,4 +1,4 @@
-// 앱 서버(server/, Spring Boot) 부르기 — 로그인 · 레슨 방 (#48, 결정 0022)
+// 앱 서버(server/, Spring Boot) 부르기 — 로그인 · 레슨 방
 //
 //   가입      POST /api/auth/signup  {username, password, role}    → 201   role = "instructor" | "student"
 //   로그인    POST /api/auth/login   {username, password}          → {token, username, expiresAt, role}
@@ -30,13 +30,13 @@ namespace Touching.App.Server
 
     public static class AppServerClient
     {
-        // 12/4: 앱 서버를 인터넷에 올렸다 → 기본 주소로 쓰고, 예전에 칸에 쳐 둔 노트북 주소는 쓰지 않도록 저장 이름을 바꿨다
+        // 앱 서버를 인터넷에 올렸다 → 기본 주소로 쓰고, 예전에 칸에 쳐 둔 노트북 주소는 쓰지 않도록 저장 이름을 바꿨다
         const string KeyServer = "Touching.App.Server.Url2";
         const string KeyToken = "Touching.App.Auth.Token";
         const string KeyUser = "Touching.App.Auth.User";
         const string KeyRole = "Touching.App.Auth.Role";
-        /// <summary>인터넷에 올린 앱 서버 주소 (12/4). LiveKit Cloud 입장권을 준다 → 서로 다른 와이파이끼리도 된다.
-        /// 주소는 코드에 적지 않고 Assets/Resources/weiv_server.txt(git 제외, 한 줄)에서 읽는다 (#252).
+        /// <summary>인터넷에 올린 앱 서버 주소. LiveKit Cloud 입장권을 준다 → 서로 다른 와이파이끼리도 된다.
+        /// 주소는 코드에 적지 않고 Assets/Resources/weiv_server.txt(git 제외, 한 줄)에서 읽는다.
         /// 파일이 없으면 빈 문자열 → 로그인 화면이 주소 칸을 보인다</summary>
         public static string DefaultServer => _defaultServer ??= ReadDefaultServer();
         static string _defaultServer;
@@ -69,7 +69,7 @@ namespace Touching.App.Server
         public static string Token => ExhibitMode.On ? "exhibit" : PlayerPrefs.GetString(KeyToken, "");
         public static string Username => ExhibitMode.On ? ExhibitMode.Name : PlayerPrefs.GetString(KeyUser, "");
         public static bool LoggedIn => Token.Length > 0;
-        /// <summary>가입할 때 고른 역할 "instructor" | "student". 12/4 전에 만든 계정은 "" (방을 만든 사람이 강사)</summary>
+        /// <summary>가입할 때 고른 역할 "instructor" | "student". 전에 만든 계정은 "" (방을 만든 사람이 강사)</summary>
         public static string Role => ExhibitMode.On ? "student" : PlayerPrefs.GetString(KeyRole, "");
         /// <summary>강사 계정이면 true, 수강생 계정이면 false, 역할 없는 예전 계정이면 null</summary>
         /// <summary>강사 계정인가. 역할이 없는 예전 계정은 로그인 화면에서 고른 것(수강생 · 강사)을 따른다</summary>

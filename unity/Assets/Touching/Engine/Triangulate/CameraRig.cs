@@ -1,4 +1,4 @@
-// 카메라 여러 대의 위치·방향 (보정 결과) — Unity와 무관한 순수 C# (#39)
+// 카메라 여러 대의 위치·방향 (보정 결과) — Unity와 무관한 순수 C#
 //
 // 값은 tools/calibrate.py가 보정용 녹화로 구해 .cameras.json에 쓴다 (형식: shared/schema/README.md 2번).
 // 세계 좌표: 미터, +Y 위, +Z = 1번(정면) 카메라 쪽, 오른손 좌표계 (Joints17과 같은 규칙)

@@ -1,4 +1,4 @@
-// 수업 기록 · 체크포인트 · 다른 곳 · 핀(결정 0023) 자동 확인 (개발 도구, Unity 창 없이)
+// 수업 기록 · 체크포인트 · 다른 곳 · 핀 자동 확인 (개발 도구, Unity 창 없이)
 // 3D 무대 2개(강사 · 수강생 흉내)에 가짜 동작을 넣고, 강사 쪽에서 순서대로 눌러 보며 수강생 쪽이 신호로 따라오는지 본다
 //
 // 사용법 (Unity 에디터를 닫은 상태에서, 저장소 맨 위에서)
@@ -145,7 +145,7 @@ namespace Touching.EditorTools
                     if (T < 1.5f) return;
                     Check(tr.Begin(dirA) && sr.Begin(dirB) && tr.IsRecording && sr.IsRecording, "수업 기록 시작 (강사 · 수강생 폴더 따로)");
                     tr.OnPinPacket += b => { pinPackets.Add(b); pinSent++; };
-                    sr.OnPinPacket += b => { if (tr.ApplyPinPacket(b, b.Length)) studentPinsIn++; };   // 12/4: 수강생도 핀을 고친다 → 강사에게
+                    sr.OnPinPacket += b => { if (tr.ApplyPinPacket(b, b.Length)) studentPinsIn++; };   // 수강생도 핀을 고친다 → 강사에게
                     Next(); return;
                 case 1:
                     if (dt < 1.5f) return;
@@ -222,7 +222,7 @@ namespace Touching.EditorTools
                         // 리타게팅: 놓은 뒤 화면의 수강생 캐릭터 오른손목이 팔꿈치 바로 위로 와 있어야 한다
                         // 화면에서 보면: 팔꿈치 → 손목 방향 = 팔꿈치 → 놓은 마우스 자리
                         bool okE = teacher.JointPosition(true, Joints17.RElbow, out Vector3 e2), okW = teacher.JointPosition(true, Joints17.RWrist, out Vector3 w2);
-                        // 12/4: 손목을 잡으면 팔 전체가 따라간다(뼈 두 개 IK) → 손목 자체가 놓은 마우스 자리에 와야 한다
+                        // 손목을 잡으면 팔 전체가 따라간다(뼈 두 개 IK) → 손목 자체가 놓은 마우스 자리에 와야 한다
                         float miss = okE && okW ? (StagePx(w2) - dragMouse).magnitude : 999f;
                         float reach = okE && okW ? (StagePx(w2) - StagePx(e2)).magnitude : 0f;
                         Check(miss < Mathf.Max(6f, reach * 0.15f), $"핀 끌기: 리타게팅된 캐릭터 오른손목이 놓은 마우스 자리에 옴 ({miss:0.0}px 차이, 아래팔 {reach:0}px)");
@@ -230,7 +230,7 @@ namespace Touching.EditorTools
                         var sp = sr.Find(1);
                         Check(sp != null && sp.Pins.Count == 1 && sr.ActivePin != null && sr.ActivePin.Has(Joints17.RWrist), "핀 끌기: 수강생 쪽 핀에도 오른손목이 들어감");
                         Check(student.myAvatar.IsRecorded && sr.ActivePin != null && !sr.Playing, "수강생 화면: 멈춘 동안 내 캐릭터(수강생)에 잡아 준 자세");
-                        // 12/4: 옮기기 전 자리(흰 막대 · 점)와 다른 곳(빨간 막대)이 수강생 몸에 그려진다
+                        // 옮기기 전 자리(흰 막대 · 점)와 다른 곳(빨간 막대)이 수강생 몸에 그려진다
                         {
                             bool okB = teacher.BeforePosition(Joints17.RWrist, out Vector3 bw);
                             float moved = okB && okW ? (bw - w2).magnitude : 0f;
@@ -357,7 +357,7 @@ namespace Touching.EditorTools
             var sb = LessonSignalCodec.Encode(x); var y = new LessonSignal();
             Check(LessonSignalCodec.TryDecode(sb, sb.Length, y) && y.Marking && y.InCheckpoint && !y.Review && y.CheckpointNo == 12 && y.Playing
                   && Mathf.Abs(y.CheckpointPos - 3.5f) < 1e-6f && y.LoopFrom == 1f && y.LoopTo == 6f && y.Speed == 0.5f && sb.Length == LessonSignalCodec.Size && !y.HasView, $"레슨 신호 2판 왕복 ({sb.Length}바이트)");
-            // 4판 (12/14): 강사가 돌리고 확대한 시점
+            // 4판: 강사가 돌리고 확대한 시점
             var v = new LessonSignal { Seq = 8, HasView = true, ViewMirror = true, ViewYaw = 75f, ViewPitch = 12f, ViewDist = 0.4f, PanX = 0.1f, PanY = -0.3f, PanZ = 0.2f };
             var vb = LessonSignalCodec.Encode(v); var vw = new LessonSignal();
             Check(LessonSignalCodec.TryDecode(vb, vb.Length, vw) && vw.HasView && vw.ViewMirror && vw.ViewYaw == 75f && vw.ViewPitch == 12f && vw.ViewDist == 0.4f

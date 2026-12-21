@@ -1,4 +1,4 @@
-/* WEIV 노트북 앱 모양 (12/10 다시 짬). 기준 = Figma "시나리오 버전 ui" 데스크톱(수강생) 1440×900
+/* WEIV 노트북 앱 모양 (다시 짬). 기준 = Figma "시나리오 버전 ui" 데스크톱(수강생) 1440×900
    밝은 파스텔 바탕 · 흰 유리 카드 · 검은 알약 단추 · 어두운 도구막대. 아이콘 · 배경 · 카드 색 번짐은 Theme/Icons 의 PNG (Figma에서 받음)
    USS에는 그라데이션이 없어서 색 번짐은 작은 그림(grad-*.png)을 늘려 쓴다. 아이콘은 흰색 그림에 색(tint)을 입힌다 */
 
@@ -524,26 +524,26 @@ TextField { margin: 0; }
 .role-student .only-teacher { display: none; }
 .lesson--take .only-live { display: none; }
 
-/* 위치 정확도 (12/10): 미리보기 = 늘 보임, 레슨룸 = 나쁠 때만 */
+/* 위치 정확도: 미리보기 = 늘 보임, 레슨룸 = 나쁠 때만 */
 .quality-chip { position: absolute; right: 22px; top: 18px; height: 36px; padding: 0 16px; border-radius: 18px; font-size: 13px; -unity-text-align: middle-center; -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); background-color: #E9F4F0; color: #25644F; }
 .quality-chip--room { left: 14px; right: auto; top: 12px; height: 30px; border-radius: 15px; }
 .quality--mid { background-color: #FFF3D6; color: #8A5A00; }
 .quality--bad { background-color: #FBE3E4; color: #B4232A; }
 .quality--none { display: none; }
 
-/* 나란히 보기 = 가운데 선으로 나눈 두 칸 (실시간 포함, 12/10) */
+/* 나란히 보기 = 가운데 선으로 나눈 두 칸 (실시간 포함) */
 .lesson--split .room-tile--stage .stage-divider { display: flex; background-color: rgba(150, 165, 185, 0.9); }
 
-/* 녹화 취소 (12/11): 녹화 중에만, 구간 기록 단추 왼쪽 */
+/* 녹화 취소: 녹화 중에만, 구간 기록 단추 왼쪽 */
 .rec-cancel { position: absolute; right: 356px; bottom: 45px; height: 59px; padding: 0 24px; border-radius: 30px; border-width: 1px; border-color: rgba(203, 213, 226, 0.86); background-color: #FFFFFF; color: #29353D; font-size: 16px; -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); }
 .rec-cancel:hover { background-color: #F1F3F6; }
 .calib-guide { margin-top: 8px; white-space: normal; color: #B4232A; }
 
-/* 나만의 연습실 (12/11): 복습 카드 안의 단추 */
+/* 나만의 연습실: 복습 카드 안의 단추 */
 .part__practice { position: absolute; left: 22px; right: 22px; bottom: 104px; height: 52px; margin: 0; padding: 0; border-radius: 26px; border-width: 0; background-color: #F56CB0; color: #FFFFFF; font-size: 17px; -unity-text-align: middle-center; -unity-font-definition: url("project://database/Assets/Touching/Art/Fonts/NotoSansKR-Bold.otf"); }
 .part__practice:hover { background-color: #E85AA0; }
 
-/* ───────── 재생 막대 미리보기 (12/14 안무가 피드백: 끌면서 그 자리 장면 보기) ───────── */
+/* ───────── 재생 막대 미리보기 (안무가 피드백: 끌면서 그 자리 장면 보기) ───────── */
 .scrub { position: absolute; width: 188px; padding: 6px; border-radius: 12px; background-color: rgba(28, 32, 40, 0.94); border-width: 1px; border-color: #424A57; }
 .scrub__img { width: 176px; height: 99px; border-radius: 8px; background-color: #1C2028; }
 .scrub__time { margin-top: 4px; color: #FFFFFF; font-size: 13px; -unity-text-align: middle-center; }

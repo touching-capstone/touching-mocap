@@ -9,21 +9,21 @@ using Touching.Phone.Pose;
 namespace Touching.Phone.Net
 {
     /// <summary>
-    /// #102 폰 → 노트북 영상 보내기 (결정 0009 확정 조건을 재는 시험). 제품 기능이 아니다.
+    /// 폰 → 노트북 영상 보내기 (확정 조건을 재는 시험). 제품 기능이 아니다.
     /// Swift(RtmwVideo.swift)가 센터 스테이지 칸을 480p JPEG로 만들어 두면, 이 스레드가 가장 최근 장만 TCP로 보낸다.
     ///
-    /// 통로 (#102 B 제안 그대로)
+    /// 통로 (B 제안 그대로)
     /// - TCP 9871, 폰이 노트북으로 연결. 관절(UDP 9870)과 다른 통로이고 관절 전송은 그대로
     /// - 한 장 = [길이 4바이트][찍은 시각 8바이트][카메라 번호 1바이트][JPEG], 리틀 엔디언, 길이 = 뒤에 오는 바이트 수
     /// - 찍은 시각 = Frame2D.Time과 같은 값 (시계를 맞췄으면 노트북 시계, 초) → 노트북이 지연을 바로 계산
     /// - 밀리면 버린다: 보내는 중에 새로 만든 장은 다음 장으로 덮인다 (쌓지 않음)
-    /// - 영상은 내 노트북으로만, 저장하지 않는다 (결정 0009)
+    /// - 영상은 내 노트북으로만, 저장하지 않는다
     /// 주소·카메라 번호·시계는 PoseSender 것을 쓴다 → 관절 보내기를 먼저 켜야 시계가 맞는다.
     /// </summary>
     public class VideoSender : MonoBehaviour
     {
         public const int Port = 9871;
-        /// <summary>#102 시작값 15fps</summary>
+        /// <summary>시작값 15fps</summary>
         public float fps = 15f;
         /// <summary>JPEG 품질 (0~1)</summary>
         [Range(0.1f, 1f)] public float quality = 0.6f;
@@ -82,7 +82,7 @@ namespace Touching.Phone.Net
             int lastSeq = -1;
             while (_on)
             {
-                // 결정 0012: 영상은 인사(HELLO)가 승인된 노트북에만 보낸다 (#170)
+                // 영상은 인사(HELLO)가 승인된 노트북에만 보낸다
                 if (_pose != null && !_pose.Joined) { _state = "노트북 승인 기다리는 중 (관절 보내기 먼저)"; Thread.Sleep(50); continue; }
                 Socket s = null;
                 try

@@ -1,4 +1,4 @@
-// 카메라 화면 자동 확인 (12/17): 연결 확인 · 측정 · 입장 미리보기에 카메라 영상이 뜨는지. 진짜 카메라는 켜지 않는다 (시험 영상은 밖에서 보낸다)
+// 카메라 화면 자동 확인: 연결 확인 · 측정 · 입장 미리보기에 카메라 영상이 뜨는지. 진짜 카메라는 켜지 않는다 (시험 영상은 밖에서 보낸다)
 //   <Unity> -projectPath unity -executeMethod Touching.EditorTools.CamVideoShot.Run -logFile <로그>   (창을 띄운다)
 //   로그의 "[카메라 화면 확인] 확인 번호 NNNN"을 보고 tools/fake_phone.py --cams 1,2,3 --scene --code NNNN + 시험 영상(TCP 9871)을 보낸다
 using System.IO;

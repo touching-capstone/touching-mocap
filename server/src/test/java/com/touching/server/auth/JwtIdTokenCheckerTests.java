@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-/** 애플 · 구글 증표(JWT) 확인 (#238). 진짜 회사 대신 메모리에 만든 키로 서명해서 시험한다 */
+/** 애플 · 구글 증표(JWT) 확인. 진짜 회사 대신 메모리에 만든 키로 서명해서 시험한다 */
 class JwtIdTokenCheckerTests {
 
     static final String ISS = "https://appleid.apple.com";

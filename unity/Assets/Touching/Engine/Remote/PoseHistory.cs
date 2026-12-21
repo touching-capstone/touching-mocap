@@ -1,4 +1,4 @@
-// 최근 자세 기록 (#166 3D 보기 2차: 멈춤 · 되감기 · 느리게). 순수 C#
+// 최근 자세 기록 (3D 보기 2차: 멈춤 · 되감기 · 느리게). 순수 C#
 //
 // 받은 자세를 시각과 함께 고리 모양 버퍼에 쌓아 두고, 원하는 시각의 자세를 앞뒤 두 프레임에서 섞어 돌려준다.
 // 시각은 넣는 쪽이 정한다 (RemoteAvatar는 "기록이 흐른 시간"을 넣는다 — 멈춰 둔 동안은 흐르지 않는다).
@@ -75,7 +75,7 @@ namespace Touching.Remote
                 for (int i = side * PoseFrame.HandFloats; i < (side + 1) * PoseFrame.HandFloats; i++)
                     into.Hands[i] = both ? a.Hands[i] + (b.Hands[i] - a.Hands[i]) * w : near.Hands[i];
             }
-            PoseLog.LerpExtra(a, b, w, into);   // 발 방향 · 손가락 굽힘 (12/9)
+            PoseLog.LerpExtra(a, b, w, into);   // 발 방향 · 손가락 굽힘
             return true;
         }
     }

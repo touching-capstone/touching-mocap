@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 /**
- * LiveKit 입장권(토큰) 만들기 — 개발용 토큰 API(#34)와 레슨 방 입장(#48)이 같이 쓴다.
+ * LiveKit 입장권(토큰) 만들기 — 개발용 토큰 API와 레슨 방 입장이 같이 쓴다.
  * 시크릿은 서버에만 있고, 앱에는 서명된 토큰과 LiveKit 주소만 보낸다.
  */
 @Component

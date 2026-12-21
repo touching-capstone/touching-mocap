@@ -24,7 +24,7 @@ import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * POST /api/auth/social (#238): 처음이면 계정 만들기 → 다음부터 같은 계정 → 출입증으로 /me.
+ * POST /api/auth/social: 처음이면 계정 만들기 → 다음부터 같은 계정 → 출입증으로 /me.
  * 회사 확인은 가짜(증표 "ok:<사용자 번호>"만 통과)로 바꿔 끼운다. 진짜 서명 확인은 JwtIdTokenCheckerTests
  */
 @SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:social")

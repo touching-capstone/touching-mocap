@@ -1,20 +1,20 @@
-// 폰 → 노트북 UDP 수신기 (포트 9870, 결정 0004) — Unity와 무관한 순수 C# (테스트·재사용용)
+// 폰 → 노트북 UDP 수신기 (포트 9870) — Unity와 무관한 순수 C# (테스트·재사용용)
 //
 // 하는 일
 //   1) Ping이 오면 받은 스레드에서 바로 Pong을 돌려준다 (ClockSync). 계산은 폰이 한다
 //   2) Frame2D(709바이트)가 오면 카메라별로 "가장 최근 프레임 하나"만 남긴다 (밀린 것·순서가 뒤바뀐 것은 버림)
 //   3) 카메라별 상태를 1초마다 계산한다: fps · 빠진 프레임 · 시계 오차 · 지연(찍음 → 노트북 도착)
 // 메인 스레드는 TryTake로 새 프레임을, GetStatus로 상태를 가져간다. 둘 다 메모리를 새로 잡지 않는다.
-//   TryTake는 3D 계산(PhoneMocap) 하나만 쓴다 (가져가면 "새 프레임" 표시가 지워짐). 화면에 그리기만 할 때는 TryPeek (#143)
+//   TryTake는 3D 계산(PhoneMocap) 하나만 쓴다 (가져가면 "새 프레임" 표시가 지워짐). 화면에 그리기만 할 때는 TryPeek
 //
 // 노트북 시계 = LaptopClock.Now (단조 시계, 초). Frame2D.Time과 비교하는 모든 곳이 이 시계를 쓴다.
 //
-// 녹화·다시 틀기 (#117)
+// 녹화·다시 틀기
 //   StartRecording(경로): 받은 패킷을 그대로 파일(.tmr)에 적는다 (PhoneRecording.cs). 받기는 그대로 계속된다
 //   StartReplay(경로):    소켓 대신 녹화 파일을 녹화 때와 같은 간격으로 읽어 같은 길(OnPing·OnFrame)로 넣는다
 //   다시 틀 때는 시계도 녹화 때의 시계로 흐른다 → Frame2D.Time과 비교할 때는 LaptopClock.Now 대신 receiver.Now를 쓴다
 //
-// 폰 연결 인사 (HELLO, #116 · 결정 0012)
+// 폰 연결 인사 (HELLO)
 //   SetConfirmCode("1234")를 부르면 "인사 필수"가 된다: 그 확인 번호로 인사한 폰의 Ping·Frame2D만 받는다.
 //   부르지 않으면(기본) 지금까지처럼 인사 없이 다 받는다 (예전 폰 앱 · 다시 틀기 · 개발용)
 //   카메라 번호 하나는 폰 하나(주소+포트)가 차지한다. 그 폰이 OwnerHoldSec 동안 조용하면 다른 폰이 가져갈 수 있다
@@ -92,7 +92,7 @@ namespace Touching.Sources
         /// </summary>
         public volatile ushort Session;
 
-        /// <summary>0이 아니면 인사의 방 번호가 이것과 같아야 한다 (방 코드 단계 #120)</summary>
+        /// <summary>0이 아니면 인사의 방 번호가 이것과 같아야 한다 (방 코드 단계)</summary>
         public volatile uint Room;
 
         /// <summary>인사(HELLO)를 한 폰만 받는가</summary>
@@ -372,7 +372,7 @@ namespace Touching.Sources
 
         /// <summary>
         /// 이 카메라의 가장 최근 프레임을 into에 복사만 한다 ("새 프레임" 표시는 그대로 → TryTake가 놓치지 않는다).
-        /// 화면에 2D 관절을 그릴 때처럼 보기만 하는 곳에서 쓴다 (#143). 같은 프레임이 여러 번 나올 수 있다 (Seq로 구분).
+        /// 화면에 2D 관절을 그릴 때처럼 보기만 하는 곳에서 쓴다. 같은 프레임이 여러 번 나올 수 있다 (Seq로 구분).
         /// 아직 받은 프레임이 없으면 false
         /// </summary>
         public bool TryPeek(int cam, Frame2D into)
@@ -628,7 +628,7 @@ namespace Touching.Sources
         {
             if (f.Cam >= MaxCams) return;
             ushort want = Session;
-            // 다시 트는 녹화는 찍을 때의 세션 번호를 갖고 있다 → 번호를 보지 않는다 (12/17: 확인 번호를 정한 뒤에는 비상용 녹화 재생이 전부 버려졌다)
+            // 다시 트는 녹화는 찍을 때의 세션 번호를 갖고 있다 → 번호를 보지 않는다 (확인 번호를 정한 뒤에는 비상용 녹화 재생이 전부 버려졌다)
             if (want != 0 && !replaying && f.Session != want) { Interlocked.Increment(ref wrongSession); return; }
             var c = cams[f.Cam];
             lock (gate)

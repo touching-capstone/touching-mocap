@@ -37,6 +37,6 @@
 .i-sc-torch-white { background-image: url("../../Images/sc_torch_white.png"); }
 .i-sc-keypad-down { background-image: url("../../Images/sc_keypad_down.png"); }
 
-/* 로그인 아이디 · 비밀번호 칸의 안내 글자 (Figma 1283:35040 muted #68746F, 12/10) */
+/* 로그인 아이디 · 비밀번호 칸의 안내 글자 (Figma 1283:35040 muted #68746F) */
 .weiv-line-field .unity-base-text-field__input, .weiv-line-field .unity-base-text-field__input TextElement { color: #29353D; }
 .weiv-line-field .unity-base-text-field__input--placeholder, .weiv-line-field .unity-base-text-field__input--placeholder TextElement { color: #68746F; }
