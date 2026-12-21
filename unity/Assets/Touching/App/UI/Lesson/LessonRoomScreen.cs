@@ -388,7 +388,7 @@ namespace Touching.App.UI
             // 밝은 디자인: 3D 칸 바탕을 비워서 카드 색이 비치게 한다
             stage.background = new Color(0.97f, 0.94f, 0.93f, 0f);
             if (stage.viewCamera != null) { stage.viewCamera.clearFlags = CameraClearFlags.SolidColor; stage.viewCamera.backgroundColor = stage.background; }
-            SetMain(0);   // 기본 = 3D(나 + 강사)가 큰 화면, 강사 · 내 영상이 오른쪽 작은 칸 (12/10 현수)
+            SetMain(0);   // 기본 = 3D(나 + 강사)가 큰 화면, 강사 · 내 영상이 오른쪽 작은 칸
             SetRole(_teacher);
             SetSource(_dance);
             SetMirror(PlayerPrefs.GetInt(KeyMirror, 1) == 1);   // 수정안 5: 거울 모드가 기본
@@ -764,7 +764,7 @@ namespace Touching.App.UI
         static string Ordinal(int n) => n == 1 ? "첫 번째" : n == 2 ? "두 번째" : n == 3 ? "세 번째" : n == 4 ? "네 번째" : n == 5 ? "다섯 번째" : $"{n}번째";
         static string Mmss(float sec) { int t = Mathf.Max(0, Mathf.FloorToInt(sec)); return $"{t / 60}:{t % 60:00}"; }
 
-        // 방 나가기 = "오늘은 무엇을 할까요?"로 (12/10 현수). 강사가 나가면 수강생도 같이 나간다
+        // 방 나가기 = "오늘은 무엇을 할까요?"로. 강사가 나가면 수강생도 같이 나간다
         void Leave()
         {
             if (_leaving) return;

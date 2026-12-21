@@ -389,7 +389,7 @@ namespace Touching.Phone.Pose
         /// #87 자동 초점 켬/끔 비교용 (스튜디오 11/16). 켜져 있으면 초점이 움직일 때 fx가 바뀐다 (결정 0006: 10초에 약 12%).
         /// 버튼에 지금 fx를 같이 보여 줘서 폰 화면만 보고 흔들림을 비교한다. 결정이 나면 정한 쪽만 남긴다.
         /// </summary>
-        // #87 현수 부탁: 초점 고정으로 30초 동안 fx 변화가 1% 이하인지 → 최근 30초 fx 흔들림을 버튼에 같이 보여 준다
+        // #87 초점 고정으로 30초 동안 fx 변화가 1% 이하인지 → 최근 30초 fx 흔들림을 버튼에 같이 보여 준다
         readonly System.Collections.Generic.Queue<(float t, float fx)> _fxHist = new System.Collections.Generic.Queue<(float, float)>();
         float _fxNextSample;
 

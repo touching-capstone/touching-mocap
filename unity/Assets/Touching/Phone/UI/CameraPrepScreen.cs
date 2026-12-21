@@ -165,7 +165,7 @@ namespace Touching.Phone.UI
             else
             {
                 Put(_header, 440, 12, 0.8125f);        // 47 → 38.19
-                Put(_card, 88.52f, (393f - 403f * 0.7267f) / 2f, 0.7267f);   // 356 → 258.71, 화면 높이 가운데 (Figma는 y 76 · 11/21 범관 "중간에")
+                Put(_card, 88.52f, (393f - 403f * 0.7267f) / 2f, 0.7267f);   // 356 → 258.71, 화면 높이 가운데 (Figma는 y 76)
                 Put(_tiles, 436, 76, 1.109f);          // 357 → 396
                 _footer.style.left = 437.5f; _footer.style.top = 306; _footer.style.bottom = StyleKeyword.Auto;
             }
@@ -327,7 +327,7 @@ namespace Touching.Phone.UI
             for (int i = 0; i < 17; i++)
             {
                 _on[i] = on[i];
-                _target[i] = center + (src[i] - mid) * k;         // 카메라가 본 그대로 (거울로 뒤집지 않음, 11/21 범관 결정)
+                _target[i] = center + (src[i] - mid) * k;         // 카메라가 본 그대로 (거울로 뒤집지 않음)
                 _pts[i] = snap || !_hasPts ? _target[i] : Vector2.Lerp(_pts[i], _target[i], 0.5f);
             }
             _hasPts = true;
