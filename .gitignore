@@ -30,10 +30,6 @@ server/**/out/
 **/application-local.yml
 **/application-local.properties
 
-# 개인 설정
-.claude/settings.local.json
-CLAUDE.local.md
-
 # OS / 에디터
 .DS_Store
 Thumbs.db

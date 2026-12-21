@@ -4,14 +4,14 @@ using UnityEngine.UIElements;
 namespace Touching.Phone.UI
 {
     /// <summary>
-    /// 01 스플래시 등장 움직임 (Figma에는 정지 화면 · 11/21 범관 요청 "날아오게").
+    /// 01 스플래시 등장 움직임 (Figma에는 정지 화면).
     /// (Stretch 2.07 기준) 0~1.55초 로고가 위에서 날아와 살짝 튕기며 앉고 → 후광이 번지고 → "weiv" 글자 → "시작하기" 버튼.
     /// 그 뒤에는 로고가 아주 살짝 떠다니고 후광이 숨 쉬듯 밝아졌다 어두워진다.
     /// USS의 translate(가운데 맞춤)를 건드리지 않게 위치는 margin으로만 움직인다
     /// </summary>
     public class SplashIntro
     {
-        /// <summary>등장 전체를 이만큼 느리게 (1 = 1.45초, 2.07 = 3초 · 11/21 범관 "3초")</summary>
+        /// <summary>등장 전체를 이만큼 느리게 (1 = 1.45초, 2.07 = 3초)</summary>
         const float Stretch = 2.07f;
 
         readonly VisualElement _symbol, _halo, _wordmark, _action;
