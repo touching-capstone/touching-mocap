@@ -48,13 +48,11 @@ git lfs install
 ```
 (brew가 없으면 [brew.sh](https://brew.sh) 첫 줄 명령으로 먼저 설치)
 
-### 5. Claude Code + GitHub CLI (개발자)
+### 5. GitHub CLI (개발자)
 ```
-curl -fsSL https://claude.ai/install.sh | bash
 brew install gh
 gh auth login
 ```
-새 터미널에서 `claude --version`이 나오면 성공. 개인 Claude Pro 이상 계정 필요. 역할 설정과 첫 실행은 README "Claude로 작업하기".
 
 ### 6. 코드 편집기 (하나 선택)
 - **VS Code** + 확장 `Unity`(Microsoft) — 가볍다
@@ -114,14 +112,12 @@ git clone https://github.com/rhslxkd/touching-mocap.git
 ```
 Unity Hub → Projects → **Add → Add project from disk** → `C:\dev\touching-mocap\unity` → 열기 → 상단 **Touching** 메뉴가 보이면 성공
 
-### 5. Claude Code + GitHub CLI (개발자)
+### 5. GitHub CLI (개발자)
 **PowerShell**에서 (관리자 권한 필요 없음):
 ```
-irm https://claude.ai/install.ps1 | iex
 winget install --id GitHub.cli
 ```
-새 터미널에서 `claude --version`이 나오면 성공 (안 나오면 PC 재시작 후 다시). 그다음 Git Bash에서 `gh auth login`. 개인 Claude Pro 이상 계정 필요.
-- Git for Windows(3번)가 깔려 있어야 Claude가 Git Bash로 명령을 실행한다 → 우리 훅도 이걸로 돈다 Claude 훅이 파이썬을 쓰므로 [python.org](https://www.python.org/downloads/)에서 Python 3도 설치 (설치 화면에서 **Add python.exe to PATH** 체크).
+그다음 Git Bash에서 `gh auth login`.
 
 ### 6. 코드 편집기
 - Visual Studio Community (Hub에서 같이 설치했으면 끝) 또는 Rider / VS Code

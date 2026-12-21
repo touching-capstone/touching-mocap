@@ -20,7 +20,7 @@ namespace Touching.Phone.UI
         public enum Go { Prep, Room, Settings, Chat, Lesson, Practice, Notes, Plan }
 
         const float LandScale = 0.9f;
-        /// <summary>가로 칸 너비: 칸 안 모든 줄(위 메뉴·카드·가로로 넘기는 칸)의 왼쪽·오른쪽 끝을 맞춤 = 361 × 0.9 (11/21 범관 "7처럼 가로 길이 맞추기")</summary>
+        /// <summary>가로 칸 너비: 칸 안 모든 줄(위 메뉴·카드·가로로 넘기는 칸)의 왼쪽·오른쪽 끝을 맞춤 = 361 × 0.9</summary>
         const float ColW = 361f * LandScale;
 
         readonly Action<Go, string> _go;

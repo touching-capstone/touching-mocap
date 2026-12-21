@@ -10,12 +10,6 @@
 [앱 서버]   로그인 · 레슨 방 · LiveKit 입장권 · 클립 저장     [상대 노트북 앱]
 ```
 
-> **개발자(범관·현수·민채)가 기억할 것은 두 개뿐**
-> 1. 작업 시작: Claude Code에서 **`/start`** → 이번 주 내 이슈 확인 + 그 이슈로 브랜치 만들기
-> 2. 작업 끝: **`/handoff`** → 진행 상황 기록 + 커밋·push·PR
->
-> 처음 한 번 설정은 아래 [Claude로 작업하기](#claude로-작업하기-abc-공통) · 설치는 [`docs/INSTALL.md`](docs/INSTALL.md)
-
 - 파이프라인·코어 기술: [`docs/pipeline.md`](docs/pipeline.md) · 용어집: [`docs/glossary.md`](docs/glossary.md) · 데이터 약속: [`shared/schema/README.md`](shared/schema/README.md)
 - 설치(컴퓨터별): [`docs/INSTALL.md`](docs/INSTALL.md) · 처음 프로젝트 세팅(B가 한 번): [`docs/SETUP.md`](docs/SETUP.md)
 
@@ -135,9 +129,7 @@ Core ← Engine ← App 화면(App)은 엔진을 쓰고, 엔진은 화면을 모
 | 범관 · 민채 (각자 개발) | 브랜치 만들기 → 개발 → push → **PR 열기** |
 | 현수 (코드 관리) | PR 확인 → **화·금에 main에 합치기** |
 
-**방법 1 — Claude (추천):** `/start` → 이번 주 내 이슈로 브랜치 이름을 제안하고 만들어 준다 → 작업 → `/handoff` → 커밋·push·PR까지
-
-**방법 2 — GitHub 이슈 화면**
+**방법 1 — GitHub 이슈 화면**
 1. 이슈(예: #27) 열기 → 오른쪽 **Development** → **Create a branch**
 2. 이름을 `27-A-rtmw-speed` 형식으로 고치고 → **Create branch**
 3. 화면에 나오는 명령을 터미널에 붙여 넣기
@@ -153,7 +145,7 @@ Core ← Engine ← App 화면(App)은 엔진을 쓰고, 엔진은 화면을 모
    ```
 5. GitHub에서 **Compare & pull request** → PR 열기 (이슈에서 만든 브랜치라 이슈와 자동 연결, 합쳐지면 이슈가 자동으로 닫힘)
 
-**방법 3 — GitHub Desktop:** 방법 2의 1~2로 브랜치를 만든 뒤 Fetch origin → Current branch에서 그 브랜치 선택 → 작업 → Commit → Push origin → **Create Pull Request**
+**방법 2 — GitHub Desktop:** 방법 1의 1~2로 브랜치를 만든 뒤 Fetch origin → Current branch에서 그 브랜치 선택 → 작업 → Commit → Push origin → **Create Pull Request**
 
 **main의 최신 내용을 내 브랜치로 가져오기** (합치기 날 이후에 꼭)
 ```
@@ -178,52 +170,6 @@ pull 전에: Unity에서 저장 → 내 작업 commit. pull 후 Unity가 "Reload
 5. **`main`에 직접 push 하지 않는다.** 항상 브랜치 + PR
 
 데이터 형식(`Core/`, `shared/schema/`)을 바꾸는 PR은 **보내는 쪽과 받는 쪽 코드를 같은 PR에서** 함께 고친다.
-
----
-
-## Claude로 작업하기 (A·B·C 공통)
-
-각자의 Claude는 **서로의 대화를 볼 수 없고, 세션이 끝나면 기억도 사라진다.** 셋이 공유하는 기억은 이 저장소뿐이다.
-그래서 같아야 하는 정보는 전부 파일로 남기고, Claude가 시작·끝에 그걸 읽고 쓰게 한다.
-
-| 무엇 | 어디 | 누가 읽나 |
-|---|---|---|
-| 프로젝트 구조·규칙 | `CLAUDE.md` | 모든 Claude가 자동으로 |
-| 내 폴더의 규칙·현재 결정 | `Phone/` `Engine/` `App/` `Core/` `server/` 안의 `CLAUDE.md` | 그 폴더에서 일할 때 자동으로 |
-| 팀 진행 상황 (역할별 상태·막힌 것·요청) | `docs/STATUS.md` | `/start` 때 |
-| 결정과 이유 | `docs/decisions/` | `/start` 때 |
-| 데이터 약속 | `Core/` 코드 (문서가 아니라 코드가 정답) | 필요할 때 |
-| 다른 역할에게 요청 | GitHub 이슈 (`role:A`~`role:E` 라벨) | `/start` 때 |
-
-**처음 한 번: Claude Code 설정 (현수가 직접 해 본 순서 그대로)**
-
-1. **Claude Code 설치** — 개인 Claude **Pro 이상 계정**이 필요하다 (무료 플랜은 Claude Code 불가)
-   - Mac (터미널): `curl -fsSL https://claude.ai/install.sh | bash`
-   - Windows (**PowerShell**): `irm https://claude.ai/install.ps1 | iex`
-   - 새 터미널을 열고 `claude --version` → 버전이 나오면 성공
-2. **GitHub CLI 로그인** (Claude가 이슈·PR을 읽고 쓰기 위해): `gh auth login` (설치는 [`docs/INSTALL.md`](docs/INSTALL.md))
-3. **내 역할 파일 만들기** — 저장소 폴더에서 자기 줄 **하나만** 실행 (Mac 터미널 / Windows Git Bash 둘 다 됨, git에 안 올라감)
-   ```
-   echo '{ "env": { "TOUCHING_ROLE": "A" } }' > .claude/settings.local.json
-   ```
-   범관 `A` · 현수 `B` · 민채 `C` 로 바꿔서. 확인: `cat .claude/settings.local.json`
-   - `.claude`는 점으로 시작하는 숨김 폴더라 Finder·탐색기에서 안 보인다 (Mac: Cmd+Shift+. 로 보기)
-4. **Claude 켜기**: 저장소 폴더에서 `claude`
-   - 처음 켤 때 나오는 질문: 이 폴더 신뢰 → **허용** · 화면 표시 방식 → 아무거나 · 크롬 브라우저 도구 → **끄기**
-   - 로그인 만료(`401 ... token has expired`)가 뜨면 입력창에 `/login`
-5. **확인**: `내 역할이 뭐야` → "A 범관(폰 앱)"처럼 내 역할을 말하면 성공
-   - 역할 파일을 바꿨다면 Claude를 **껐다 켜야** 반영된다 (`/exit` → `claude`)
-6. 이제 **`/start`** 로 첫 작업 시작
-
-**매일**
-1. Claude를 켜면 자동으로 알려 준다: 내 역할, main에 새 커밋이 있는지, 데이터 약속·패키지가 바뀌었는지
-2. **`/start`** — main 받기 → 다른 역할이 바꾼 것 요약 → 나에게 온 요청 → 이번 주 내 이슈 → **그 이슈로 브랜치 만들기**
-3. 작업 — 내 폴더만. 남의 폴더를 고치려 하면 **자동으로 막히고** 이슈로 요청하라고 안내된다
-4. **`/handoff`** (개발이 끝나면 꼭) — STATUS 내 칸 갱신 → 결정 기록 → 다른 역할 요청 이슈 → 커밋·push·**PR 열기** → 현수가 화·금에 합침
-
-**왜 이렇게 하나:** A가 자기 Claude와 정한 것을 B의 Claude는 절대 모른다. `/handoff`가 "정한 것을 파일로 남기는" 습관을 대신 해 준다.
-
-**한계:** 폴더 주인 확인은 Claude의 파일 편집에만 걸린다 (터미널 명령이나 사람이 직접 고치는 건 못 막는다). 최종 방어선은 PR 리뷰.
 
 ---
 
@@ -291,6 +237,3 @@ Unity: `Sandbox_B` 씬 → Mixamo 캐릭터(Humanoid) 배치 → `Bodycheck Reta
 
 ## 터미널 명령 붙여 넣을 때
 `#` 주석은 빼고 넣는다 (zsh는 기본적으로 `#`을 주석으로 처리하지 않는다).
-
-## Claude Code 설정 파일
-`CLAUDE.md`(규칙·구조), `.claude/settings.json`(공용 권한·훅), `.claude/commands/`(`/start`, `/handoff`), `.claude/hooks/`(폴더 주인 확인, 시작 알림). 팀 규칙을 바꾸려면 이 파일을 고쳐 PR로 올린다. 개인 설정은 `.claude/settings.local.json`, `CLAUDE.local.md` (git 제외).

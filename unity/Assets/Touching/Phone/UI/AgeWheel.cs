@@ -12,7 +12,7 @@ namespace Touching.Phone.UI
     /// </summary>
     public class AgeWheel : VisualElement
     {
-        // Figma 목록은 18~80. 만 14세 미만은 개인정보 수집에 보호자 동의가 필요해서(개인정보보호법) 14세부터 (11/20 범관 결정)
+        // Figma 목록은 18~80. 만 14세 미만은 개인정보 수집에 보호자 동의가 필요해서(개인정보보호법) 14세부터
         public const int Min = 14, Max = 80;
         const float Item = 44f, CenterY = 131f, LabelH = 34f;
 
