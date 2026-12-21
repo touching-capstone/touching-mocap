@@ -68,7 +68,7 @@
 - 아직 없음: 기록 지우기 · 보관 기간 · 동의 기록 (결정 0023 남은 질문), 홈 화면용 표(프로필 · 계획 · 노트)
 
 ## Railway에 올린 서버 (다른 노트북·전시용, 결정 0024)
-- 주소: https://app-server-production-2644e361.up.railway.app
+- 주소: 저장소에 적지 않는다 (팀 안에서만 공유). 앱은 `unity/Assets/Resources/weiv_server.txt`(git 제외, 주소 한 줄)에서 읽는다 (#252)
 - 살아 있는지 확인: 위 주소 + `/actuator/health` → `{"status":"UP"}`
 - 이 서버가 주는 LiveKit은 LiveKit Cloud(WEIV_01)다
 - 노트북 앱 로그인 화면의 서버 주소에 이 주소를 넣는다

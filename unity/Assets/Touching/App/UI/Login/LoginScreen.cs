@@ -18,7 +18,7 @@ namespace Touching.App.UI
         [SerializeField] EntryScreens entry;
         [Tooltip("\"로그인 없이 (개발용)\" 단추를 보인다. 전시에서는 끈다 (체험객이 누르면 로그인 흐름을 벗어난다, 12/4). 개발할 때만 Inspector에서 켠다")]
         [SerializeField] bool showDevLogin;
-        [Tooltip("앱 서버 주소 칸을 보인다. 기본은 숨김 = 인터넷 앱 서버(AppServerClient.DefaultServer)로 바로 간다 (12/4). 맥에서 서버를 켜고 시험할 때만 켠다")]
+        [Tooltip("앱 서버 주소 칸을 보인다. 기본은 숨김 = 인터넷 앱 서버(AppServerClient.DefaultServer)로 바로 간다 (12/4). 맥에서 서버를 켜고 시험할 때만 켠다. 주소 파일(Resources/weiv_server.txt)이 없으면 꺼 두어도 보인다")]
         [SerializeField] bool showServerField;
 
         TextField _user, _pass, _server;
@@ -50,7 +50,7 @@ namespace Touching.App.UI
 
             _server.SetValueWithoutNotify(AppServerClient.ServerUrl);
             var serverBox = root.Q("login-server-box");
-            if (serverBox != null) serverBox.style.display = showServerField ? DisplayStyle.Flex : DisplayStyle.None;
+            if (serverBox != null) serverBox.style.display = showServerField || AppServerClient.DefaultServer.Length == 0 ? DisplayStyle.Flex : DisplayStyle.None;
             _user.SetValueWithoutNotify(AppServerClient.Username);
             _switchLead = root.Q<Label>("login-switch-lead");
             _userHint = root.Q<Label>("login-user-hint");
